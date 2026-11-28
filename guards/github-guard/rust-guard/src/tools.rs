@@ -789,9 +789,13 @@ mod tests {
         assert!(READ_WRITE_OPERATIONS
             .binary_search(&tool_names::PULL_REQUEST_ARTIFACT_WRITE)
             .is_ok());
-        assert!(is_read_write_operation(tool_names::PULL_REQUEST_ARTIFACT_WRITE));
+        assert!(is_read_write_operation(
+            tool_names::PULL_REQUEST_ARTIFACT_WRITE
+        ));
         assert!(!is_write_operation(tool_names::PULL_REQUEST_ARTIFACT_WRITE));
-        assert!(!is_read_write_operation(tool_names::PULL_REQUEST_ARTIFACT_READ));
+        assert!(!is_read_write_operation(
+            tool_names::PULL_REQUEST_ARTIFACT_READ
+        ));
         assert!(!is_write_operation(tool_names::PULL_REQUEST_ARTIFACT_READ));
     }
 
