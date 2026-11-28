@@ -2201,7 +2201,11 @@ mod tests {
                 false,
             ),
             (tool_names::LIST_AVAILABLE_AUTOMATION_TOOLS, "read", false),
-            (tool_names::LIST_AVAILABLE_AUTOMATION_TRIGGERS, "read", false),
+            (
+                tool_names::LIST_AVAILABLE_AUTOMATION_TRIGGERS,
+                "read",
+                false,
+            ),
         ];
 
         for private in [false, true] {

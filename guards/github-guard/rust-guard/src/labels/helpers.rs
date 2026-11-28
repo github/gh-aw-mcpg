@@ -2650,13 +2650,7 @@ mod tests {
             );
         }
         // Empty candidate fields must not match empty configured fields either.
-        assert!(!repo_matches_scope(
-            ScopeKind::Owner,
-            "",
-            "hello",
-            "",
-            ""
-        ));
+        assert!(!repo_matches_scope(ScopeKind::Owner, "", "hello", "", ""));
         assert!(!repo_matches_scope(
             ScopeKind::Repo,
             "",

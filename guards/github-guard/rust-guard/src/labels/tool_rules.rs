@@ -2022,8 +2022,7 @@ mod tests {
                 ),
             ] {
                 for method in methods {
-                    for pull_number in
-                        [serde_json::json!(42), serde_json::json!("42"), Value::Null]
+                    for pull_number in [serde_json::json!(42), serde_json::json!("42"), Value::Null]
                     {
                         let mut args = serde_json::json!({
                             "owner": "octocat",
