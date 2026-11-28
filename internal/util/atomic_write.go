@@ -15,6 +15,11 @@ type atomicWriteTempFile interface {
 	Close() error
 }
 
+type atomicWriteDir interface {
+	Sync() error
+	Close() error
+}
+
 // These hooks keep filesystem error paths testable without relying on
 // platform-specific failures from os.File methods.
 var (
@@ -22,6 +27,9 @@ var (
 		return os.CreateTemp(dir, pattern)
 	}
 	atomicWriteRemoveTemp = removeTempFile
+	atomicWriteOpenDir    = func(path string) (atomicWriteDir, error) {
+		return os.Open(path)
+	}
 )
 
 // AtomicWriteFile writes data to filePath by syncing a uniquely named
@@ -90,7 +98,7 @@ func removeTempFile(tempPath string) error {
 }
 
 func syncParentDir(filePath string) error {
-	dir, err := os.Open(filepath.Dir(filePath))
+	dir, err := atomicWriteOpenDir(filepath.Dir(filePath))
 	if err != nil {
 		return err
 	}

@@ -22,6 +22,23 @@ type fakeAtomicWriteTempFile struct {
 	closeCalls int
 }
 
+type fakeAtomicWriteDir struct {
+	syncErr    error
+	closeErr   error
+	syncCalls  int
+	closeCalls int
+}
+
+func (f *fakeAtomicWriteDir) Sync() error {
+	f.syncCalls++
+	return f.syncErr
+}
+
+func (f *fakeAtomicWriteDir) Close() error {
+	f.closeCalls++
+	return f.closeErr
+}
+
 func (f *fakeAtomicWriteTempFile) Name() string {
 	return f.name
 }
@@ -165,4 +182,67 @@ func TestAtomicWriteFile_CleanupFailureJoinsWithOperationFailure(t *testing.T) {
 	require.Error(t, err)
 	require.ErrorIs(t, err, operationErr)
 	require.ErrorIs(t, err, cleanupErr)
+}
+
+func TestSyncParentDir_DirectoryOperationFailures(t *testing.T) {
+	tests := []struct {
+		name          string
+		openErr       error
+		syncErr       error
+		closeErr      error
+		wantFragments []string
+	}{
+		{
+			name:          "open failure",
+			openErr:       errors.New("open failed"),
+			wantFragments: []string{"open failed"},
+		},
+		{
+			name:          "sync failure",
+			syncErr:       errors.New("sync failed"),
+			wantFragments: []string{"sync: sync failed"},
+		},
+		{
+			name:          "close failure",
+			closeErr:      errors.New("close failed"),
+			wantFragments: []string{"close: close failed"},
+		},
+		{
+			name:     "sync and close failures are joined",
+			syncErr:  errors.New("sync failed"),
+			closeErr: errors.New("close failed"),
+			wantFragments: []string{
+				"sync: sync failed",
+				"close: close failed",
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := &fakeAtomicWriteDir{syncErr: tt.syncErr, closeErr: tt.closeErr}
+			originalOpenDir := atomicWriteOpenDir
+			t.Cleanup(func() { atomicWriteOpenDir = originalOpenDir })
+			atomicWriteOpenDir = func(string) (atomicWriteDir, error) {
+				if tt.openErr != nil {
+					return nil, tt.openErr
+				}
+				return dir, nil
+			}
+
+			err := syncParentDir("state.json")
+			if tt.openErr == nil {
+				require.Error(t, err)
+				assert.Equal(t, 1, dir.syncCalls)
+				assert.Equal(t, 1, dir.closeCalls)
+			} else {
+				require.ErrorIs(t, err, tt.openErr)
+				assert.Zero(t, dir.syncCalls)
+				assert.Zero(t, dir.closeCalls)
+			}
+			for _, fragment := range tt.wantFragments {
+				assert.Contains(t, err.Error(), fragment)
+			}
+		})
+	}
 }
