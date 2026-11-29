@@ -165,7 +165,7 @@ func TestGetOrLaunch_ConcurrentTimeout(t *testing.T) {
 
 	for i, err := range errs {
 		require.Error(t, err, "goroutine %d should observe a timeout", i)
-		assert.ErrorContains(t, err, "timeout", "goroutine %d error should mention timeout", i)
+		require.ErrorContains(t, err, "timeout", "goroutine %d error should mention timeout", i)
 		assert.Nil(t, conns[i], "goroutine %d should not receive a connection", i)
 	}
 
