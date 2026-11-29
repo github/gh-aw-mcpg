@@ -41,6 +41,9 @@ var serverFileLoggerFactory = newLoggerFactory(
 )
 
 func newServerFileLogger(logDir string, useFallback bool) *ServerFileLogger {
+	if useFallback {
+		logServerFile.Printf("Server file logger in fallback mode: per-server log files disabled, logDir=%s", logDir)
+	}
 	return &ServerFileLogger{
 		logDir:      logDir,
 		loggers:     make(map[string]*log.Logger),
@@ -60,7 +63,6 @@ func (sfl *ServerFileLogger) getOrCreateLogger(serverID string) (*log.Logger, er
 	return syncutil.MapGetOrCreate(&sfl.mu, sfl.loggers, serverID, func() (*log.Logger, error) {
 		// If in fallback mode, return nil to indicate no per-server logging
 		if sfl.useFallback {
-			logServerFile.Printf("Skipping per-server log file for %s: fallback mode", serverID)
 			return nil, fmt.Errorf("server file logger in fallback mode")
 		}
 
