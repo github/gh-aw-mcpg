@@ -722,11 +722,6 @@
       "digest": "sha256:b4d2856018959c798b3e3f81ae4ab5b275e06354e123e1f7971de931f2f450f2",
       "pinned_image": "ghcr.io/github/gh-aw-mcpg:v0.4.36@sha256:b4d2856018959c798b3e3f81ae4ab5b275e06354e123e1f7971de931f2f450f2"
     },
-    "ghcr.io/github/gh-aw-mcpg:v0.5.14": {
-      "image": "ghcr.io/github/gh-aw-mcpg:v0.5.14",
-      "digest": "sha256:716b41d53a20660e945c351c08140380430d65d98d3263596e45114c29fa7a43",
-      "pinned_image": "ghcr.io/github/gh-aw-mcpg:v0.5.14@sha256:716b41d53a20660e945c351c08140380430d65d98d3263596e45114c29fa7a43"
-    },
     "ghcr.io/github/gh-aw-mcpg:v0.5.15": {
       "image": "ghcr.io/github/gh-aw-mcpg:v0.5.15",
       "digest": "sha256:3f6567e6db31d820e43031fa17a745e5a056fd074604192a884ac12a443ff5c1",
