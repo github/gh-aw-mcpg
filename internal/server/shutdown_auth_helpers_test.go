@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -87,27 +88,49 @@ func TestRejectIfShutdown_ContentTypeIsJSON(t *testing.T) {
 }
 
 func TestRejectIfShutdown_ConcurrentSafety(t *testing.T) {
+	const numRequests = 20
+
 	us := minimalUnifiedServer()
-	// Flip shutdown mid-way through concurrent requests; the test just
-	// verifies there are no data races (run with -race).
-	var wg sync.WaitGroup
+	var nextCalls atomic.Int64
 	handler := rejectIfShutdown(us, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		nextCalls.Add(1)
 		w.WriteHeader(http.StatusOK)
 	}), "test")
 
-	for i := 0; i < 20; i++ {
+	// Requests race against a concurrent shutdown flip (run with -race). The
+	// interleaving is nondeterministic, so each response is only constrained to
+	// one of the two valid outcomes; next must run exactly for the 200s.
+	codes := make([]int, numRequests)
+	var wg sync.WaitGroup
+	for i := 0; i < numRequests; i++ {
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
-			if i == 10 {
+			if i == numRequests/2 {
 				markShutdown(us)
 			}
-			req := httptest.NewRequest(http.MethodPost, "/mcp", nil)
 			w := httptest.NewRecorder()
-			handler.ServeHTTP(w, req)
+			handler.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/mcp", nil))
+			codes[i] = w.Code
 		}(i)
 	}
 	wg.Wait()
+
+	okCount := 0
+	for i, code := range codes {
+		assert.Contains(t, []int{http.StatusOK, http.StatusServiceUnavailable}, code, "request %d returned unexpected status", i)
+		if code == http.StatusOK {
+			okCount++
+		}
+	}
+	assert.Equal(t, int64(okCount), nextCalls.Load(), "next handler should run exactly for requests that were admitted")
+
+	// After every racing request has finished, shutdown is terminal: a new
+	// request must deterministically be rejected and never reach next.
+	w := httptest.NewRecorder()
+	handler.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/mcp", nil))
+	assert.Equal(t, http.StatusServiceUnavailable, w.Code, "request after shutdown should be rejected")
+	assert.Equal(t, int64(okCount), nextCalls.Load(), "rejected request must not reach next")
 }
 
 func TestRejectIfShutdown_LogNamespaceDoesNotAffectBehavior(t *testing.T) {
