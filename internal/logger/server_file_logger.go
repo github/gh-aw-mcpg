@@ -9,6 +9,8 @@ import (
 	"github.com/github/gh-aw-mcpg/internal/syncutil"
 )
 
+var logServerFile = ForFile()
+
 // ServerFileLogger manages per-serverID log files
 type ServerFileLogger struct {
 	logDir      string
@@ -39,6 +41,9 @@ var serverFileLoggerFactory = newLoggerFactory(
 )
 
 func newServerFileLogger(logDir string, useFallback bool) *ServerFileLogger {
+	if useFallback {
+		logServerFile.Printf("Server file logger in fallback mode: per-server log files disabled, logDir=%s", logDir)
+	}
 	return &ServerFileLogger{
 		logDir:      logDir,
 		loggers:     make(map[string]*log.Logger),
@@ -49,6 +54,7 @@ func newServerFileLogger(logDir string, useFallback bool) *ServerFileLogger {
 
 // InitServerFileLogger initializes the global server file logger
 func InitServerFileLogger(logDir string) error {
+	logServerFile.Printf("Initializing server file logger: logDir=%s", logDir)
 	return serverFileLoggerRef.initNoFile(logDir, serverFileLoggerFactory)
 }
 
@@ -62,8 +68,10 @@ func (sfl *ServerFileLogger) getOrCreateLogger(serverID string) (*log.Logger, er
 
 		// Create log file for this serverID
 		fileName := fmt.Sprintf("%s.log", serverID)
+		logServerFile.Printf("Creating per-server log file: serverID=%s, fileName=%s", serverID, fileName)
 		file, err := initLogFile(sfl.logDir, fileName, os.O_APPEND)
 		if err != nil {
+			logServerFile.Printf("Failed to create per-server log file: serverID=%s, error=%v", serverID, err)
 			return nil, fmt.Errorf("failed to open log file for server %s: %w", serverID, err)
 		}
 
@@ -108,9 +116,12 @@ func (sfl *ServerFileLogger) Close() error {
 	sfl.mu.Lock()
 	defer sfl.mu.Unlock()
 
+	logServerFile.Printf("Closing %d per-server log files", len(sfl.files))
+
 	var firstErr error
 	for serverID, file := range sfl.files {
 		if err := closeLogFile(file, nil, "server "+serverID); err != nil {
+			logServerFile.Printf("Error closing per-server log file: serverID=%s, error=%v", serverID, err)
 			if firstErr == nil {
 				firstErr = err
 			}
