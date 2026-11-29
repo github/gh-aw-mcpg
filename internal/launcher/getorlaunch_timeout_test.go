@@ -2,6 +2,7 @@ package launcher
 
 import (
 	"context"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -12,270 +13,200 @@ import (
 	"github.com/github/gh-aw-mcpg/internal/config"
 )
 
-// TestGetOrLaunch_Timeout tests timeout behavior during stdio connection creation
-func TestGetOrLaunch_Timeout(t *testing.T) {
-	// Create a config with a stdio server that will timeout
-	// Using a command that hangs to simulate timeout
+// newStdioTimeoutLauncher returns a Launcher with a single stdio server that runs
+// `sleep <sleepSeconds>` and a startup timeout of timeoutSeconds. It is closed on cleanup.
+func newStdioTimeoutLauncher(t *testing.T, serverID string, sleepSeconds, timeoutSeconds int) *Launcher {
+	t.Helper()
+
 	cfg := newTestConfig(map[string]*config.ServerConfig{
-		"slow-server": {
+		serverID: {
 			Type:    "stdio",
 			Command: "sleep",
-			Args:    []string{"300"}, // Sleep for 5 minutes to guarantee timeout
+			Args:    []string{strconv.Itoa(sleepSeconds)},
 		},
 	})
-
-	// Set custom gateway config with very short timeout
 	cfg.Gateway = &config.GatewayConfig{
 		Port:           3001,
 		Domain:         "localhost",
-		StartupTimeout: 1, // 1 second timeout
+		StartupTimeout: timeoutSeconds,
 	}
 
-	ctx := context.Background()
-	l := New(ctx, cfg)
-	defer l.Close()
-
-	// Attempt to launch - should timeout
-	start := time.Now()
-	conn, err := GetOrLaunch(l, "slow-server")
-	elapsed := time.Since(start)
-
-	// Verify timeout error
-	require.Error(t, err, "Expected timeout error")
-	assert.Nil(t, conn, "Connection should be nil on timeout")
-	require.ErrorContains(t, err, "timeout", "Error should mention timeout")
-
-	// Verify timeout duration is approximately correct (within reasonable margin)
-	expectedTimeout := 1 * time.Second
-	assert.Greater(t, elapsed, expectedTimeout, "Should wait at least the timeout duration")
-	assert.Less(t, elapsed, expectedTimeout+500*time.Millisecond, "Should not wait too long past timeout")
-
-	// Verify no connection was stored
-	l.mu.RLock()
-	assert.Empty(t, l.connections, "No connection should be stored on timeout")
-	l.mu.RUnlock()
+	l := New(context.Background(), cfg)
+	t.Cleanup(l.Close)
+	return l
 }
 
-// TestGetOrLaunch_TimeoutWithDefaultTimeout tests timeout with default config value
+// TestGetOrLaunch_StdioStartupTimeout verifies that a stdio backend that does not
+// become ready within the configured startup timeout fails with a timeout error,
+// stores no connection, and returns within the expected window.
+func TestGetOrLaunch_StdioStartupTimeout(t *testing.T) {
+	tests := []struct {
+		name           string
+		sleepSeconds   int
+		timeoutSeconds int
+		minElapsed     time.Duration
+		maxElapsed     time.Duration
+	}{
+		{
+			name:           "long-running command exceeds 1s timeout",
+			sleepSeconds:   300,
+			timeoutSeconds: 1,
+			minElapsed:     time.Second,
+			maxElapsed:     1500 * time.Millisecond,
+		},
+		{
+			name:           "10s command exceeds 1s timeout",
+			sleepSeconds:   10,
+			timeoutSeconds: 1,
+			minElapsed:     time.Second,
+			maxElapsed:     1500 * time.Millisecond,
+		},
+		{
+			name:           "10s command exceeds 2s timeout before completing",
+			sleepSeconds:   10,
+			timeoutSeconds: 2,
+			minElapsed:     2 * time.Second,
+			maxElapsed:     3 * time.Second,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			l := newStdioTimeoutLauncher(t, "slow-server", tt.sleepSeconds, tt.timeoutSeconds)
+
+			start := time.Now()
+			conn, err := GetOrLaunch(l, "slow-server")
+			elapsed := time.Since(start)
+
+			require.Error(t, err, "Expected timeout error")
+			assert.Nil(t, conn, "Connection should be nil on timeout")
+			require.ErrorContains(t, err, "timeout", "Error should mention timeout")
+
+			assert.GreaterOrEqual(t, elapsed, tt.minElapsed, "Should wait at least the timeout duration")
+			assert.Less(t, elapsed, tt.maxElapsed, "Should not wait too long past timeout")
+
+			l.mu.RLock()
+			assert.Empty(t, l.connections, "No connection should be stored on timeout")
+			l.mu.RUnlock()
+		})
+	}
+}
+
+// TestGetOrLaunch_TimeoutWithDefaultTimeout verifies the default startup timeout is applied
+// when the gateway config does not set one. The timeout itself is not awaited.
 func TestGetOrLaunch_TimeoutWithDefaultTimeout(t *testing.T) {
 	cfg := newTestConfig(map[string]*config.ServerConfig{
 		"default-timeout-server": {
 			Type:    "stdio",
 			Command: "sleep",
-			Args:    []string{"120"}, // Sleep for 2 minutes
+			Args:    []string{"120"},
 		},
 	})
 
-	// No custom timeout - should use default
-	ctx := context.Background()
-	l := New(ctx, cfg)
-	defer l.Close()
+	l := New(context.Background(), cfg)
+	t.Cleanup(l.Close)
 
-	// Verify default timeout was set correctly
 	expectedDefault := time.Duration(config.DefaultStartupTimeout) * time.Second
 	assert.Equal(t, expectedDefault, l.startupTimeout, "Should use default startup timeout")
-
-	// We won't actually wait for default timeout in test (30s), just verify it's set
-	// The test would take too long to actually timeout
 }
 
-// TestGetOrLaunch_TimeoutMultipleServers tests timeout handling with multiple servers
+// TestGetOrLaunch_TimeoutMultipleServers verifies that each stdio server times out
+// independently and that no connections are stored for either.
 func TestGetOrLaunch_TimeoutMultipleServers(t *testing.T) {
 	cfg := newTestConfig(map[string]*config.ServerConfig{
-		"timeout-server-1": {
-			Type:    "stdio",
-			Command: "sleep",
-			Args:    []string{"300"},
-		},
-		"timeout-server-2": {
-			Type:    "stdio",
-			Command: "sleep",
-			Args:    []string{"300"},
-		},
+		"timeout-server-1": {Type: "stdio", Command: "sleep", Args: []string{"300"}},
+		"timeout-server-2": {Type: "stdio", Command: "sleep", Args: []string{"300"}},
 	})
-
 	cfg.Gateway = &config.GatewayConfig{
 		Port:           3001,
 		Domain:         "localhost",
-		StartupTimeout: 1, // 1 second timeout
+		StartupTimeout: 1,
 	}
 
-	ctx := context.Background()
-	l := New(ctx, cfg)
-	defer l.Close()
+	l := New(context.Background(), cfg)
+	t.Cleanup(l.Close)
 
-	// Both servers should timeout independently
-	conn1, err1 := GetOrLaunch(l, "timeout-server-1")
-	require.Error(t, err1)
-	assert.Nil(t, conn1)
-	require.ErrorContains(t, err1, "timeout")
+	for _, serverID := range []string{"timeout-server-1", "timeout-server-2"} {
+		conn, err := GetOrLaunch(l, serverID)
+		require.Error(t, err, "server %s should time out", serverID)
+		assert.Nil(t, conn, "server %s should not return a connection", serverID)
+		require.ErrorContains(t, err, "timeout", "server %s error should mention timeout", serverID)
+	}
 
-	conn2, err2 := GetOrLaunch(l, "timeout-server-2")
-	require.Error(t, err2)
-	assert.Nil(t, conn2)
-	require.ErrorContains(t, err2, "timeout")
-
-	// Verify no connections were stored
 	l.mu.RLock()
-	assert.Empty(t, l.connections)
+	assert.Empty(t, l.connections, "No connections should be stored after timeouts")
 	l.mu.RUnlock()
 }
 
-// TestGetOrLaunch_ConcurrentTimeout tests concurrent timeout scenarios
+// TestGetOrLaunch_ConcurrentTimeout verifies that concurrent callers for the same
+// stdio server all observe the timeout error (singleflight shares the single launch),
+// and that no connection is stored afterwards.
 func TestGetOrLaunch_ConcurrentTimeout(t *testing.T) {
-	cfg := newTestConfig(map[string]*config.ServerConfig{
-		"concurrent-timeout-server": {
-			Type:    "stdio",
-			Command: "sleep",
-			Args:    []string{"300"},
-		},
-	})
+	const serverID = "concurrent-timeout-server"
+	l := newStdioTimeoutLauncher(t, serverID, 300, 1)
 
-	cfg.Gateway = &config.GatewayConfig{
-		Port:           3001,
-		Domain:         "localhost",
-		StartupTimeout: 1, // 1 second timeout
-	}
-
-	ctx := context.Background()
-	l := New(ctx, cfg)
-	defer l.Close()
-
-	// Launch multiple goroutines trying to connect simultaneously
 	const numGoroutines = 5
 	var wg sync.WaitGroup
-	errors := make([]error, numGoroutines)
+	errs := make([]error, numGoroutines)
+	conns := make([]any, numGoroutines)
 
 	wg.Add(numGoroutines)
-	for i := 0; i < numGoroutines; i++ {
+	for i := range numGoroutines {
 		go func(idx int) {
 			defer wg.Done()
-			_, err := GetOrLaunch(l, "concurrent-timeout-server")
-			errors[idx] = err
+			conn, err := GetOrLaunch(l, serverID)
+			errs[idx] = err
+			if conn != nil {
+				conns[idx] = conn
+			}
 		}(i)
 	}
 	wg.Wait()
 
-	// Only the first goroutine should actually timeout (others hit double-check lock)
-	// At least one should timeout, others may get the same timeout error or nil
-	foundTimeout := false
-	for _, err := range errors {
-		if err != nil && assert.ErrorContains(t, err, "timeout") {
-			foundTimeout = true
-		}
+	for i, err := range errs {
+		require.Error(t, err, "goroutine %d should observe a timeout", i)
+		require.ErrorContains(t, err, "timeout", "goroutine %d error should mention timeout", i)
+		assert.Nil(t, conns[i], "goroutine %d should not receive a connection", i)
 	}
-	assert.True(t, foundTimeout, "At least one goroutine should encounter timeout")
 
-	// Verify no connection was stored
 	l.mu.RLock()
-	assert.Empty(t, l.connections)
+	assert.Empty(t, l.connections, "No connection should be stored after concurrent timeouts")
 	l.mu.RUnlock()
 }
 
-// TestGetOrLaunch_TimeoutDoesNotBlockOtherServers tests that timeout on one server doesn't affect others
+// TestGetOrLaunch_TimeoutDoesNotBlockOtherServers verifies that a stdio server timing out
+// does not prevent a separate HTTP server from launching in the same launcher.
 func TestGetOrLaunch_TimeoutDoesNotBlockOtherServers(t *testing.T) {
-	// Create a mock HTTP server for testing (won't timeout)
-	cfg := newTestConfig(map[string]*config.ServerConfig{
-		"timeout-server": {
-			Type:    "stdio",
-			Command: "sleep",
-			Args:    []string{"300"},
-		},
-		"working-server": {
-			Type: "http",
-			URL:  "http://example.com/mcp",
-		},
-	})
+	mockServer := newTestHTTPMCPServer(t, nil)
+	t.Cleanup(mockServer.Close)
 
+	cfg := newTestConfig(map[string]*config.ServerConfig{
+		"timeout-server": {Type: "stdio", Command: "sleep", Args: []string{"300"}},
+		"working-server": {Type: "http", URL: mockServer.URL},
+	})
 	cfg.Gateway = &config.GatewayConfig{
 		Port:           3001,
 		Domain:         "localhost",
-		StartupTimeout: 1, // 1 second timeout
+		StartupTimeout: 1,
 	}
 
-	ctx := context.Background()
-	l := New(ctx, cfg)
-	defer l.Close()
+	l := New(context.Background(), cfg)
+	t.Cleanup(l.Close)
 
-	// First server should timeout
 	conn1, err1 := GetOrLaunch(l, "timeout-server")
 	require.Error(t, err1)
 	assert.Nil(t, conn1)
 	require.ErrorContains(t, err1, "timeout")
 
-	// Second server should work independently (HTTP connection)
 	conn2, err2 := GetOrLaunch(l, "working-server")
-	// HTTP connection may fail for other reasons (no actual server), but not timeout
-	if err2 != nil {
-		// If it fails, it shouldn't be a timeout error from the first server
-		assert.NotContains(t, err2.Error(), "timeout after")
-	} else {
-		assert.NotNil(t, conn2)
-	}
+	require.NoError(t, err2, "HTTP backend should launch independently of the timed-out stdio backend")
+	require.NotNil(t, conn2)
+	assert.True(t, conn2.IsHTTP())
 }
 
-// TestGetOrLaunch_ShortTimeout tests very short timeout (edge case)
-func TestGetOrLaunch_ShortTimeout(t *testing.T) {
-	cfg := newTestConfig(map[string]*config.ServerConfig{
-		"instant-timeout-server": {
-			Type:    "stdio",
-			Command: "sleep",
-			Args:    []string{"10"},
-		},
-	})
-
-	cfg.Gateway = &config.GatewayConfig{
-		Port:           3001,
-		Domain:         "localhost",
-		StartupTimeout: 1, // Minimum practical timeout (1 second)
-	}
-
-	ctx := context.Background()
-	l := New(ctx, cfg)
-	defer l.Close()
-
-	conn, err := GetOrLaunch(l, "instant-timeout-server")
-	require.Error(t, err)
-	assert.Nil(t, conn)
-	assert.ErrorContains(t, err, "timeout")
-}
-
-// TestGetOrLaunch_LongTimeout tests longer timeout (verify it waits appropriately)
-func TestGetOrLaunch_LongTimeout(t *testing.T) {
-	cfg := newTestConfig(map[string]*config.ServerConfig{
-		"medium-slow-server": {
-			Type:    "stdio",
-			Command: "sleep",
-			Args:    []string{"10"}, // 10 second sleep
-		},
-	})
-
-	cfg.Gateway = &config.GatewayConfig{
-		Port:           3001,
-		Domain:         "localhost",
-		StartupTimeout: 2, // 2 second timeout (shorter than sleep)
-	}
-
-	ctx := context.Background()
-	l := New(ctx, cfg)
-	defer l.Close()
-
-	start := time.Now()
-	conn, err := GetOrLaunch(l, "medium-slow-server")
-	elapsed := time.Since(start)
-
-	// Should timeout after approximately 2 seconds
-	require.Error(t, err)
-	assert.Nil(t, conn)
-	require.ErrorContains(t, err, "timeout")
-
-	// Verify we waited approximately 2 seconds, not 10
-	assert.Greater(t, elapsed, 2*time.Second)
-	assert.Less(t, elapsed, 3*time.Second, "Should timeout before command completes")
-}
-
-// TestGetOrLaunch_TimeoutWithInvalidCommand tests timeout with invalid command
-func TestGetOrLaunch_TimeoutWithInvalidCommand(t *testing.T) {
+// TestGetOrLaunch_InvalidCommandFailsFast verifies that a stdio command that cannot be
+// executed fails immediately with a command error rather than waiting for the startup timeout.
+func TestGetOrLaunch_InvalidCommandFailsFast(t *testing.T) {
 	cfg := newTestConfig(map[string]*config.ServerConfig{
 		"invalid-server": {
 			Type:    "stdio",
@@ -283,133 +214,115 @@ func TestGetOrLaunch_TimeoutWithInvalidCommand(t *testing.T) {
 			Args:    []string{},
 		},
 	})
-
 	cfg.Gateway = &config.GatewayConfig{
 		Port:           3001,
 		Domain:         "localhost",
-		StartupTimeout: 2, // 2 second timeout
+		StartupTimeout: 2,
 	}
 
-	ctx := context.Background()
-	l := New(ctx, cfg)
-	defer l.Close()
+	l := New(context.Background(), cfg)
+	t.Cleanup(l.Close)
 
 	start := time.Now()
 	conn, err := GetOrLaunch(l, "invalid-server")
 	elapsed := time.Since(start)
 
-	// Should fail quickly with command error, not timeout
 	require.Error(t, err)
 	assert.Nil(t, conn)
-	// Should fail immediately (command not found), not wait for timeout
-	assert.Less(t, elapsed, 2*time.Second, "Invalid command should fail fast, not timeout")
+	assert.Less(t, elapsed, 2*time.Second, "Invalid command should fail fast, not wait for timeout")
 	assert.NotContains(t, err.Error(), "timeout", "Should be command error, not timeout error")
 }
 
-// TestGetOrLaunch_HTTPNoTimeout tests that HTTP connections don't trigger timeout logic
+// TestGetOrLaunch_HTTPNoTimeout verifies that HTTP backends are launched synchronously
+// and do not go through the stdio startup-timeout path.
 func TestGetOrLaunch_HTTPNoTimeout(t *testing.T) {
-	cfg := newTestConfig(map[string]*config.ServerConfig{
-		"http-server": {
-			Type: "http",
-			URL:  "http://slow.example.com/mcp",
-		},
-	})
+	mockServer := newTestHTTPMCPServer(t, nil)
+	t.Cleanup(mockServer.Close)
 
+	cfg := newTestConfig(map[string]*config.ServerConfig{
+		"http-server": {Type: "http", URL: mockServer.URL},
+	})
 	cfg.Gateway = &config.GatewayConfig{
 		Port:           3001,
 		Domain:         "localhost",
-		StartupTimeout: 1, // Short timeout
+		StartupTimeout: 1,
 	}
 
-	ctx := context.Background()
-	l := New(ctx, cfg)
-	defer l.Close()
+	l := New(context.Background(), cfg)
+	t.Cleanup(l.Close)
 
-	// HTTP connections don't use the timeout goroutine pattern
-	// They may fail for other reasons, but not via the timeout mechanism
 	conn, err := GetOrLaunch(l, "http-server")
-
-	// HTTP creation is synchronous and fast - no timeout delay
-	// It may fail due to network issues, but won't hit startup timeout
-	if err != nil {
-		// If there's an error, it should NOT be the startup timeout error
-		assert.NotContains(t, err.Error(), "server startup timeout after")
-	} else {
-		assert.NotNil(t, conn)
-		assert.True(t, conn.IsHTTP())
-	}
+	require.NoError(t, err)
+	require.NotNil(t, conn)
+	assert.True(t, conn.IsHTTP())
 }
 
-// TestGetOrLaunch_ContextCancellationDuringTimeout tests behavior when context is cancelled during timeout wait
+// TestGetOrLaunch_ContextCancellationDuringTimeout verifies that cancelling the launcher
+// context while a stdio launch is pending makes GetOrLaunch return well before the
+// configured startup timeout elapses.
 func TestGetOrLaunch_ContextCancellationDuringTimeout(t *testing.T) {
+	const serverID = "cancel-test-server"
 	cfg := newTestConfig(map[string]*config.ServerConfig{
-		"cancel-test-server": {
-			Type:    "stdio",
-			Command: "sleep",
-			Args:    []string{"300"},
-		},
+		serverID: {Type: "stdio", Command: "sleep", Args: []string{"300"}},
 	})
-
 	cfg.Gateway = &config.GatewayConfig{
 		Port:           3001,
 		Domain:         "localhost",
-		StartupTimeout: 10, // 10 second timeout
+		StartupTimeout: 10,
 	}
 
-	// Create a cancellable context
 	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
 	l := New(ctx, cfg)
-	defer l.Close()
+	t.Cleanup(l.Close)
 
-	// Start a goroutine to cancel context after 1 second
-	go func() {
-		time.Sleep(1 * time.Second)
-		cancel()
-	}()
+	time.AfterFunc(time.Second, cancel)
 
 	start := time.Now()
-	conn, err := GetOrLaunch(l, "cancel-test-server")
+	conn, err := GetOrLaunch(l, serverID)
 	elapsed := time.Since(start)
 
-	// Should fail (either timeout or context cancellation)
 	require.Error(t, err)
 	assert.Nil(t, conn)
-
-	// Should complete within reasonable time (not wait full 10 second timeout)
-	// The actual behavior depends on how the connection goroutine handles context
-	assert.Less(t, elapsed, 3*time.Second, "Should fail relatively quickly")
+	assert.Less(t, elapsed, 3*time.Second, "Should return well before the 10s startup timeout")
 }
 
-// TestGetOrLaunch_TimeoutRespectsBufferedChannel tests that buffered channel prevents goroutine leak
-func TestGetOrLaunch_TimeoutRespectsBufferedChannel(t *testing.T) {
-	cfg := newTestConfig(map[string]*config.ServerConfig{
-		"buffered-test-server": {
-			Type:    "stdio",
-			Command: "sleep",
-			Args:    []string{"5"},
-		},
-	})
+// TestGetOrLaunch_TimeoutLeavesLauncherUsable verifies that after a startup timeout the
+// launcher is not left holding a pending result: Close completes promptly and a later
+// launch of a different server still succeeds.
+func TestGetOrLaunch_TimeoutLeavesLauncherUsable(t *testing.T) {
+	mockServer := newTestHTTPMCPServer(t, nil)
+	t.Cleanup(mockServer.Close)
 
+	cfg := newTestConfig(map[string]*config.ServerConfig{
+		"buffered-test-server": {Type: "stdio", Command: "sleep", Args: []string{"5"}},
+		"http-after-timeout":   {Type: "http", URL: mockServer.URL},
+	})
 	cfg.Gateway = &config.GatewayConfig{
 		Port:           3001,
 		Domain:         "localhost",
-		StartupTimeout: 1, // 1 second timeout
+		StartupTimeout: 1,
 	}
 
-	ctx := context.Background()
-	l := New(ctx, cfg)
-	defer l.Close()
+	l := New(context.Background(), cfg)
 
-	// Launch and timeout
 	conn, err := GetOrLaunch(l, "buffered-test-server")
 	require.Error(t, err)
 	require.Nil(t, conn)
 	require.ErrorContains(t, err, "timeout")
 
-	// Wait a bit longer to ensure the goroutine can complete and send to buffered channel
-	time.Sleep(2 * time.Second)
+	httpConn, err := GetOrLaunch(l, "http-after-timeout")
+	require.NoError(t, err)
+	require.NotNil(t, httpConn)
 
-	// The goroutine should have been able to send its result without blocking
-	// (This is more of a goroutine leak test - hard to assert directly)
-	// The test passing without hanging is the success condition
+	closed := make(chan struct{})
+	go func() {
+		l.Close()
+		close(closed)
+	}()
+	select {
+	case <-closed:
+	case <-time.After(5 * time.Second):
+		require.Fail(t, "Launcher.Close blocked after a startup timeout")
+	}
 }
