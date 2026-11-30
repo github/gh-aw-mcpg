@@ -124,15 +124,27 @@ func New(ctx context.Context, cfg *config.Config) *Launcher {
 	}
 }
 
+// lookupIfOpen runs get under l.mu's read lock unless shutdown has begun.
+func lookupIfOpen[V any](l *Launcher, get func() (V, bool)) (V, bool, error) {
+	l.mu.RLock()
+	defer l.mu.RUnlock()
+	if l.closed {
+		var zero V
+		return zero, false, ErrLauncherClosed
+	}
+	value, ok := get()
+	return value, ok, nil
+}
+
 // getServerConfig looks up the configuration for serverID under a read lock.
 func (l *Launcher) getServerConfig(serverID string) (*config.ServerConfig, error) {
-	l.mu.RLock()
-	if l.closed {
-		l.mu.RUnlock()
-		return nil, ErrLauncherClosed
+	cfg, ok, err := lookupIfOpen(l, func() (*config.ServerConfig, bool) {
+		cfg, ok := l.config.Servers[serverID]
+		return cfg, ok
+	})
+	if err != nil {
+		return nil, err
 	}
-	cfg, ok := l.config.Servers[serverID]
-	l.mu.RUnlock()
 	if !ok {
 		logger.LogErrorToServer(serverID, "backend", "Backend server not found in config: %s", serverID)
 		return nil, fmt.Errorf("server '%s': %w", serverID, ErrServerNotFound)
@@ -146,27 +158,17 @@ func (l *Launcher) getServerConfig(serverID string) (*config.ServerConfig, error
 // already hold the config (e.g. GetOrLaunchForSession for HTTP backends) do not
 // need to acquire the config read-lock a second time.
 func getOrLaunchWithConfig(l *Launcher, serverID string, serverCfg *config.ServerConfig) (*mcp.Connection, error) {
-	l.mu.RLock()
-	if l.closed {
-		l.mu.RUnlock()
-		return nil, ErrLauncherClosed
+	getConnection := func() (*mcp.Connection, bool) {
+		conn, ok := l.connections[serverID]
+		return conn, ok
 	}
-	conn, ok := l.connections[serverID]
-	l.mu.RUnlock()
-	if ok {
-		return conn, nil
+	if conn, ok, err := lookupIfOpen(l, getConnection); err != nil || ok {
+		return conn, err
 	}
 
 	result, err, _ := l.launchGroup.Do(serverID, func() (any, error) {
-		l.mu.RLock()
-		if l.closed {
-			l.mu.RUnlock()
-			return nil, ErrLauncherClosed
-		}
-		conn, ok := l.connections[serverID]
-		l.mu.RUnlock()
-		if ok {
-			return conn, nil
+		if conn, ok, err := lookupIfOpen(l, getConnection); err != nil || ok {
+			return conn, err
 		}
 
 		logLauncher.Printf("Connection not found in cache, launching new: serverID=%s", serverID)
@@ -283,14 +285,14 @@ func GetOrLaunchForSession(l *Launcher, serverID, sessionID string) (*mcp.Connec
 
 	logLauncher.Printf("Checking session pool: serverID=%s, sessionID=%s", serverID, util.HashIdentifierForLog(sessionID))
 	// For stdio backends, check the session pool first
-	l.mu.RLock()
-	if l.closed {
-		l.mu.RUnlock()
-		logLauncher.Printf("Rejecting session launch, launcher closed: serverID=%s", serverID)
-		return nil, ErrLauncherClosed
+	getConnection := func() (*mcp.Connection, bool) {
+		return l.sessionPool.Get(serverID, sessionID)
 	}
-	conn, exists := l.sessionPool.Get(serverID, sessionID)
-	l.mu.RUnlock()
+	conn, exists, err := lookupIfOpen(l, getConnection)
+	if err != nil {
+		logLauncher.Printf("Rejecting session launch, launcher closed: serverID=%s", serverID)
+		return nil, err
+	}
 	if exists {
 		logger.LogDebugToServer(serverID, "backend", "Reusing session connection: server=%s, session=%s", serverID, util.HashIdentifierForLog(sessionID))
 		return conn, nil
@@ -306,19 +308,16 @@ func GetOrLaunchForSession(l *Launcher, serverID, sessionID string) (*mcp.Connec
 
 	result, err, _ := l.sessionLaunchGroup.Do(serverID+"\x00"+sessionID, func() (any, error) {
 		// Double-check after joining the per-session launch group.
-		l.mu.RLock()
-		if l.closed {
-			l.mu.RUnlock()
-			return nil, ErrLauncherClosed
+		conn, exists, err := lookupIfOpen(l, getConnection)
+		if err != nil {
+			return nil, err
 		}
-		conn, exists := l.sessionPool.Get(serverID, sessionID)
-		l.mu.RUnlock()
 		if exists {
 			logger.LogDebugToServer(serverID, "backend", "Session connection created by another goroutine: server=%s, session=%s", serverID, util.HashIdentifierForLog(sessionID))
 			return conn, nil
 		}
 
-		conn, err := l.launchStdioConnection(serverID, sessionID, serverCfg)
+		conn, err = l.launchStdioConnection(serverID, sessionID, serverCfg)
 		if err != nil {
 			logLauncher.Printf("Session launch failed: serverID=%s, sessionID=%s, error=%s", serverID, util.HashIdentifierForLog(sessionID), sanitize.SanitizeString(sanitize.RedactErrorForLogIf(err, sanitize.ShouldRedactPayload(mcp.IsEnclaveSession(l.ctx)))))
 			// Record error in session pool and server state
