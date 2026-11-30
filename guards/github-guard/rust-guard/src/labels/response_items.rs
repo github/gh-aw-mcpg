@@ -11,7 +11,9 @@
 //! performance with large result sets.
 
 use super::apply_tool_labels;
-use super::constants::{desc_prefix, field_names, scope_names, tool_names, UNKNOWN_LABEL_FALLBACK};
+use super::constants::{
+    desc_prefix, desc_pull_request, field_names, scope_names, tool_names, UNKNOWN_LABEL_FALLBACK,
+};
 use super::extract_mcp_response;
 use super::helpers::*;
 use crate::{LabeledItem, ResourceLabels, SharedLabels};
@@ -327,7 +329,7 @@ pub fn label_response_items(
                     labeled_items.push(LabeledItem {
                         data: item.clone(),
                         labels: ResourceLabels {
-                            description: "pull-request-content".to_string(),
+                            description: desc_pull_request::CONTENT.to_string(),
                             secrecy: secrecy.clone(),
                             integrity: integrity.clone(),
                         },

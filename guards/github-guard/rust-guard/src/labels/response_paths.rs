@@ -9,8 +9,8 @@
 
 use super::apply_tool_labels;
 use super::constants::{
-    desc_default, desc_prefix, field_names, scope_names, tool_names, MAX_ITEMS_PER_RESPONSE,
-    UNKNOWN_LABEL_FALLBACK,
+    desc_default, desc_prefix, desc_pull_request, field_names, scope_names, tool_names,
+    MAX_ITEMS_PER_RESPONSE, UNKNOWN_LABEL_FALLBACK,
 };
 use super::extract_mcp_response;
 use super::helpers::*;
@@ -379,7 +379,7 @@ fn label_graphql_pull_request(
     Some(PathLabelResult {
         labeled_paths,
         default_labels: Some(repo_default_labels(
-            "pull-request-content",
+            desc_pull_request::CONTENT,
             secrecy,
             blocked_integrity(&repo_full, ctx),
         )),
@@ -870,7 +870,7 @@ pub fn label_response_paths(
                     pull_request_content_integrity(tool_args, &repo_full, ctx).into();
                 return Some(pull_request_items_result(
                     tool_name,
-                    "pull-request-content",
+                    desc_pull_request::CONTENT,
                     &actual_response,
                     secrecy,
                     integrity,
@@ -882,7 +882,7 @@ pub fn label_response_paths(
                 let integrity: crate::SharedLabels = writer_integrity(&repo_full, ctx).into();
                 return Some(pull_request_items_result(
                     tool_name,
-                    "pull-request-status",
+                    desc_pull_request::STATUS,
                     &actual_response,
                     secrecy,
                     integrity,
@@ -2886,16 +2886,16 @@ mod tests {
             },
         ] {
             for (method, key, description) in [
-                ("get_files", "files", "pull-request-content"),
-                ("get_diff", "items", "pull-request-content"),
-                ("get_check_runs", "check_runs", "pull-request-status"),
-                ("get_status", "statuses", "pull-request-status"),
+                ("get_files", "files", desc_pull_request::CONTENT),
+                ("get_diff", "items", desc_pull_request::CONTENT),
+                ("get_check_runs", "check_runs", desc_pull_request::STATUS),
+                ("get_status", "statuses", desc_pull_request::STATUS),
             ] {
                 let args = json!({
                     "owner": "octocat", "repo": "shared-pr-labels",
                     "pullNumber": 1, "method": method
                 });
-                let expected = if description == "pull-request-status" {
+                let expected = if description == desc_pull_request::STATUS {
                     writer_integrity(repo, &policy)
                 } else if policy.blocked_users.is_empty() {
                     none_integrity(repo, &policy)
