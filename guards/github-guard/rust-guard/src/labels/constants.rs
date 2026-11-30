@@ -419,6 +419,12 @@ pub mod desc_default {
     pub const GIST: &str = "gist";
 }
 
+/// Descriptions shared by pull-request sub-resource labels (files/diff vs. checks/status).
+pub mod desc_pull_request {
+    pub const CONTENT: &str = "pull-request-content";
+    pub const STATUS: &str = "pull-request-status";
+}
+
 /// Sensitive file patterns for detecting secret-containing files
 pub const SENSITIVE_FILE_PATTERNS: &[&str] = &[
     ".env",
