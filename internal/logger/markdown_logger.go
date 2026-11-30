@@ -9,6 +9,8 @@ import (
 	"github.com/github/gh-aw-mcpg/internal/sanitize"
 )
 
+var logMarkdown = ForFile()
+
 // MarkdownLogger manages logging to a markdown file for GitHub workflow previews
 type MarkdownLogger struct {
 	lockable
@@ -28,6 +30,7 @@ var (
 // markdownLoggerFactory bundles the setup and error-handler for MarkdownLogger.
 var markdownLoggerFactory = newLoggerFactory(
 	func(file *os.File, logDir, fileName string) (*MarkdownLogger, error) {
+		logMarkdown.Printf("Creating markdown logger: logDir=%s, fileName=%s", logDir, fileName)
 		ml := &MarkdownLogger{
 			logDir:      logDir,
 			fileName:    fileName,
@@ -36,7 +39,8 @@ var markdownLoggerFactory = newLoggerFactory(
 		}
 		return ml, nil
 	},
-	func(_ error, logDir, fileName string) (*MarkdownLogger, error) {
+	func(err error, logDir, fileName string) (*MarkdownLogger, error) {
+		logMarkdown.Printf("Markdown logger init failed, using fallback mode: logDir=%s, fileName=%s, error=%v", logDir, fileName, err)
 		// Sets fallback mode (no stdout redirect) when the file cannot be opened.
 		return silentFallbackLoggerOnInitError(&MarkdownLogger{
 			logDir:      logDir,
@@ -48,6 +52,7 @@ var markdownLoggerFactory = newLoggerFactory(
 
 // InitMarkdownLogger initializes the global markdown logger
 func InitMarkdownLogger(logDir, fileName string) error {
+	logMarkdown.Printf("Initializing markdown logger: logDir=%s, fileName=%s", logDir, fileName)
 	return markdownLoggerRef.initWithFallback(logDir, fileName, os.O_TRUNC, markdownLoggerFactory)
 }
 
@@ -58,6 +63,7 @@ func (ml *MarkdownLogger) initializeFile() error {
 	}
 
 	if ml.logFile != nil {
+		logMarkdown.Printf("Writing markdown log header: fileName=%s", ml.fileName)
 		header := "<details>\n<summary>MCP Gateway</summary>\n\n"
 		if _, err := ml.logFile.WriteString(header); err != nil {
 			return err
@@ -69,6 +75,7 @@ func (ml *MarkdownLogger) initializeFile() error {
 
 // Close closes the log file and writes the closing details tag
 func (ml *MarkdownLogger) Close() error {
+	logMarkdown.Printf("Closing markdown logger: fileName=%s", ml.fileName)
 	return closeLogFileWithCleanup(&ml.lockable, ml.logFile, "markdown", func(file *os.File) error {
 		_, err := file.WriteString("\n</details>\n")
 		return err
