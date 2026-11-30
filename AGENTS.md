@@ -513,8 +513,9 @@ DEBUG_COLORS=0 DEBUG=* ./awmg --config config.toml
 The [v1.8.0 release review](https://github.com/modelcontextprotocol/go-sdk/releases/tag/v1.8.0)
 retains the existing `go.mod` pin; no transport or session configuration changes are required.
 The gateway already configures stateful `StreamableHTTPOptions` with a session timeout and
-logger in `internal/server/middleware.go`. The 2026-11-23 review confirms v1.8.0 is still
-the latest stable release; v1.9.0-pre.1 is a prerelease, not an upgrade target.
+logger in `internal/server/middleware.go`. The 2026-11-30 review retains v1.8.0;
+[v1.9.0](https://github.com/modelcontextprotocol/go-sdk/releases/tag/v1.9.0) was released
+later that day, and upgrading is deferred pending review of its prompt validation change.
 Re-run the canaries below when evaluating v1.9.x
 or any other SDK upgrade, and keep tracking upstream for a supported argument-validation
 bypass (see `internal/server/tool_registry_helpers.go`).
@@ -536,11 +537,17 @@ legacy HTTP sessions but not on discovery-based `2026-07-28` sessions, which
 remain usable after idle intervals. Re-run it before upgrades that change `Ping`
 semantics. No custom keepalive implementation is needed.
 
+`TestPromptArgumentValidationCanary` checks that backend prompt argument metadata
+is preserved and that `prompts/get` forwards missing required arguments to the backend
+on v1.8.0. SDK v1.9.0 rejects these requests with `-32602` before invoking the
+handler. Before upgrading, explicitly review this client-visible change rather than
+silently enabling the temporary `disablepromptargsvalidation=1` opt-out.
+
 `CommandTransport` does not expose `MaxLineLength` in v1.8.0, but its inbound
 JSON-RPC frames already use the SDK's `DefaultMaxLineLength` (16 MiB), matching
 the gateway's HTTP `MaxEventSize` limit. No custom transport is needed.
 The v1.9.0-pre.1 additions `CommandTransport.MaxLineLength` and
-`StreamableHTTPOptions.StreamKeepAlive` are deferred until a stable upgrade.
+`StreamableHTTPOptions.StreamKeepAlive` are deferred until a separately reviewed stable upgrade.
 At that point, evaluate SSE keepalive comments for long tool calls behind
 idle-timeout proxies; they are distinct from client keepalive pings.
 No `MCPGODEBUG` settings were found in the repository during this review.
@@ -562,18 +569,20 @@ Before upgrading `github.com/modelcontextprotocol/go-sdk`, verify these tests st
 | `TestDisableStandaloneSSECanary` | `internal/mcp/http_transport_test.go` | POST-only backends do not receive an unsolicited standalone SSE GET |
 | `TestKeepAliveProtocolCanary` | `internal/mcp/http_connection_test.go` | Legacy keepalive pings do not run on discovery-based `2026-07-28` sessions |
 | `TestArgumentValidationBypassCanary` | `internal/server/tool_registry_test.go` | `Server.AddTool` (method receiver) skips argument validation, allowing draft-07 schemas from backends |
+| `TestPromptArgumentValidationCanary` | `internal/server/register_prompts_test.go` | Missing required prompt arguments reach the backend on v1.8.0; detects SDK-side rejection on upgrade |
 | `TestNewSDKServer_PrivateCacheScope` | `internal/server/http_server_test.go` | Cache scope stays private even when backend results are public |
 
 Run them explicitly after bumping the version:
 
 ```bash
 go test ./internal/mcp/      -run 'TestMaxRetriesSentinelCanary|TestDisableStandaloneSSECanary|TestKeepAliveProtocolCanary|TestNewHTTPConnection_RejectsRedirects' -v
-go test ./internal/server/   -run 'TestArgumentValidationBypassCanary|TestNewSDKServer_PrivateCacheScope' -v
+go test ./internal/server/   -run 'TestArgumentValidationBypassCanary|TestPromptArgumentValidationCanary|TestNewSDKServer_PrivateCacheScope' -v
 ```
 
 If any canary fails after an upgrade, **stop and investigate** before merging:
 - `TestMaxRetriesSentinelCanary` failure → SDK changed `MaxRetries: -1` semantics; update `streamableMaxRetries` and reconnect logic in `internal/mcp/http_transport.go`.
 - `TestArgumentValidationBypassCanary` failure → SDK added argument validation to the `AddTool` method path; switch to a different bypass mechanism and update `registerToolWithoutValidation` in `internal/server/tool_registry_helpers.go`.
+- `TestPromptArgumentValidationCanary` failure → review SDK-side required prompt argument validation and its effect on backend forwarding in `internal/server/prompt_call.go` before accepting the new behavior.
 - `TestKeepAliveProtocolCanary` failure → SDK changed protocol-specific keepalive behavior; investigate before enabling pings on `2026-07-28` backends.
 
 ### OpenTelemetry Upgrade Process

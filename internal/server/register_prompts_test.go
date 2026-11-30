@@ -462,6 +462,95 @@ func TestRegisterPromptsFromBackend_PromptHandlerInvocation(t *testing.T) {
 	assert.Equal(t, "Ada", gotPromptsGetArgs["name"])
 }
 
+// TestPromptArgumentValidationCanary locks in v1.8.0 forwarding behavior. SDK v1.9.0
+// rejects missing required arguments before invoking the gateway's prompt handler.
+func TestPromptArgumentValidationCanary(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	calls := make(chan *sdk.GetPromptParams, 1)
+	arguments := []*sdk.PromptArgument{
+		{Name: "name", Required: true},
+		{Name: "style"},
+	}
+	backendSDK := newSDKServer("prompt-argument-backend", logUnified)
+	backendSDK.AddPrompt(&sdk.Prompt{
+		Name:      "greet",
+		Arguments: arguments,
+	}, func(_ context.Context, req *sdk.GetPromptRequest) (*sdk.GetPromptResult, error) {
+		calls <- req.Params
+		return &sdk.GetPromptResult{
+			Description: "Backend handled the prompt",
+			Messages: []*sdk.PromptMessage{{
+				Role:    "user",
+				Content: &sdk.TextContent{Text: "Hello from the backend"},
+			}},
+		}, nil
+	})
+	backend := httptest.NewServer(sdk.NewStreamableHTTPHandler(func(*http.Request) *sdk.Server {
+		return backendSDK
+	}, nil))
+	defer backend.Close()
+
+	cfg := &config.Config{
+		Servers: map[string]*config.ServerConfig{
+			"prompts-server": {Type: "http", URL: backend.URL},
+		},
+	}
+	l := launcher.New(ctx, cfg)
+	defer l.Close()
+	conn, err := launcher.GetOrLaunch(l, "prompts-server")
+	require.NoError(t, err)
+	us := promptHandlerTestServer(t, "prompt-argument-canary", cfg, l)
+	require.NoError(t, us.registerPromptsFromBackend(ctx, "prompts-server", conn))
+
+	serverTransport, clientTransport := sdk.NewInMemoryTransports()
+	go func() { _ = us.server.Run(ctx, serverTransport) }()
+	client := sdk.NewClient(&sdk.Implementation{Name: "prompt-argument-client", Version: "1.0"}, nil)
+	session, err := client.Connect(ctx, clientTransport, nil)
+	require.NoError(t, err)
+	defer session.Close()
+
+	list, err := session.ListPrompts(ctx, &sdk.ListPromptsParams{})
+	require.NoError(t, err)
+	require.Len(t, list.Prompts, 1)
+	assert.Equal(t, "prompts-server___greet", list.Prompts[0].Name)
+	assert.Equal(t, arguments, list.Prompts[0].Arguments)
+
+	for _, tt := range []struct {
+		name string
+		args map[string]string
+	}{
+		{name: "arguments omitted"},
+		{name: "arguments empty", args: map[string]string{}},
+		{name: "required argument missing", args: map[string]string{"style": "formal"}},
+		{name: "required argument supplied", args: map[string]string{"name": "Ada"}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			assert := assert.New(t)
+			require := require.New(t)
+
+			result, err := session.GetPrompt(ctx, &sdk.GetPromptParams{
+				Name:      "prompts-server___greet",
+				Arguments: tt.args,
+			})
+			require.NoError(err, "SDK prompt validation changed; review prompts/get behavior before upgrading")
+			require.NotNil(result)
+			assert.Equal("Backend handled the prompt", result.Description)
+			require.Len(result.Messages, 1)
+			assert.Equal(&sdk.TextContent{Text: "Hello from the backend"}, result.Messages[0].Content)
+			require.Len(calls, 1, "prompts/get must reach the backend")
+			got := <-calls
+			assert.Equal("greet", got.Name)
+			if len(tt.args) == 0 {
+				assert.Empty(got.Arguments)
+			} else {
+				assert.Equal(tt.args, got.Arguments)
+			}
+		})
+	}
+}
+
 // TestRegisterPromptsFromBackend_PromptHandlerBackendError verifies that when the
 // backend prompts/get call fails, the registered prompt handler returns a wrapped
 // error to the client rather than panicking or silently succeeding.
