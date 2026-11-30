@@ -125,10 +125,10 @@
       "version": "v2.2.0",
       "sha": "0c5077e51419868618aeaa5fe8019c62421857d6"
     },
-    "ruby/setup-ruby@v1.345.0": {
+    "ruby/setup-ruby@v1.346.0": {
       "repo": "ruby/setup-ruby",
-      "version": "v1.345.0",
-      "sha": "145243922b4465b78e04dd66294782c7de45901f"
+      "version": "v1.346.0",
+      "sha": "13841a643d859a0b8166ebb0211afbf488121be4"
     }
   },
   "containers": {
