@@ -17,6 +17,20 @@ var logDomains = logger.ForFile()
 // url.Parse before hostname extraction.
 var urlPattern = regexp.MustCompile(`(?i)https?://[^\s/"'<>]+[^\s"'<>]*`)
 
+// AuditValue records URL domains for serverID when auditing is enabled.
+// It returns the extracted domains so callers can add contextual diagnostics.
+func AuditValue(serverID string, value any) []string {
+	if !logger.URLDomainAuditEnabled() || value == nil {
+		return nil
+	}
+	domains := ExtractURLDomainsFromValue(value)
+	if len(domains) == 0 {
+		return nil
+	}
+	logger.LogObservedURLDomains(serverID, domains)
+	return domains
+}
+
 // ExtractURLDomainsFromValue recursively extracts unique URL hostnames from string leaves.
 func ExtractURLDomainsFromValue(value any) []string {
 	domainSet := make(map[string]struct{})

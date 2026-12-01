@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -166,6 +167,63 @@ func TestCloseAllLoggers_FirstErrorIsReturned(t *testing.T) {
 	// not from the second closer (JSONLLogger, using secondLogDir).
 	assert.ErrorContains(t, err, firstLogDir,
 		"error should originate from the first closer (FileLogger)")
+}
+
+func TestGlobalLoggerInitializationPolicies(t *testing.T) {
+	for _, tt := range []struct {
+		name          string
+		onlyOnSuccess bool
+		fail          bool
+	}{
+		{name: "fallback policy success"},
+		{name: "fallback policy error", fail: true},
+		{name: "success-only policy success", onlyOnSuccess: true},
+		{name: "success-only policy error", onlyOnSuccess: true, fail: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			logDir := t.TempDir()
+			originalFile, err := os.Create(filepath.Join(logDir, "original.log"))
+			require.NoError(t, err)
+			t.Cleanup(func() { _ = originalFile.Close() })
+			original := &FileLogger{logFile: originalFile}
+			current := original
+			replacement := &FileLogger{}
+			t.Cleanup(func() { _ = replacement.Close() })
+			initErr := errors.New("initialization failed")
+			factory := newLoggerFactory(
+				func(file *os.File, _, _ string) (*FileLogger, error) {
+					replacement.logFile = file
+					return replacement, nil
+				},
+				func(error, string, string) (*FileLogger, error) {
+					return replacement, initErr
+				},
+			)
+			if tt.fail {
+				logDir = filepath.Join(logDir, "original.log", "not-a-directory")
+			}
+			var mu sync.RWMutex
+			ref := bindGlobalLogger(&mu, &current)
+			if tt.onlyOnSuccess {
+				err = ref.initOnSuccess(logDir, "new.log", os.O_APPEND, factory)
+			} else {
+				err = ref.initWithFallback(logDir, "new.log", os.O_APPEND, factory)
+			}
+			if tt.fail {
+				require.ErrorIs(t, err, initErr)
+			} else {
+				require.NoError(t, err)
+			}
+			_, statErr := originalFile.Stat()
+			if tt.fail && tt.onlyOnSuccess {
+				assert.Same(t, original, current)
+				assert.NoError(t, statErr, "preserved logger must remain open")
+			} else {
+				assert.Same(t, replacement, current)
+				assert.ErrorIs(t, statErr, os.ErrClosed, "replaced logger must be closed")
+			}
+		})
+	}
 }
 
 func TestInitAndSetGlobalLoggerOnSuccess_DoesNotOverwriteOnError(t *testing.T) {
