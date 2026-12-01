@@ -124,9 +124,11 @@ Use cache memory to avoid re-validating already-checked aspects:
 
 Download the public specification from an immutable commit without authentication, then extract only compliance-relevant lines. This avoids consuming untrusted free-form instructions while still capturing normative requirements:
 
+Use the pinned specification snapshot below directly; do not resolve `main` or discover a revision through GitHub MCP. Record the pinned revision in review results and cache so the compliance verdict identifies the specification snapshot reviewed.
+
 ```bash
 curl --fail --silent --show-error --connect-timeout 10 --max-time 60 \
-  https://raw.githubusercontent.com/github/gh-aw/COMMIT_SHA/docs/src/content/docs/reference/mcp-gateway.md \
+  https://raw.githubusercontent.com/github/gh-aw/c314c35aab971d728000ab098f624a52e2dfd58f/docs/src/content/docs/reference/mcp-gateway.md \
   --output /tmp/gh-aw/mcp-gateway-spec.md
 wc -l /tmp/gh-aw/mcp-gateway-spec.md
 grep -En '(^|[^A-Z])(MUST|REQUIRED|SHALL|SHOULD|RECOMMENDED|MAY|OPTIONAL)([^A-Z]|$)|Section 10|Compliance test' /tmp/gh-aw/mcp-gateway-spec.md
