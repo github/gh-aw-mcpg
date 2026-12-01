@@ -102,11 +102,7 @@ func (c *CollectionLabeledData) Overall() *LabeledResource {
 
 func (c *CollectionLabeledData) ToResult() (interface{}, error) {
 	logResource.Printf("CollectionLabeledData.ToResult: returning %d items", len(c.Items))
-	result := itemsToResult(c.Items)
-	if c.PreserveEnvelope {
-		return replaceCollectionAtPath(util.DeepCloneJSON(c.OriginalData), c.ItemsPath, result)
-	}
-	return result, nil
+	return resultWithEnvelope(c.Items, c.PreserveEnvelope, c.OriginalData, c.ItemsPath)
 }
 
 // FilteredItemDetail pairs a filtered item with the reason it was denied
@@ -159,9 +155,13 @@ func aggregateLabels(items []LabeledItem, emptyDescription, description string) 
 
 func (f *FilteredCollectionLabeledData) ToResult() (interface{}, error) {
 	logResource.Printf("FilteredCollectionLabeledData.ToResult: returning %d accessible items (filter_reason=%s)", len(f.Accessible), f.FilterReason)
-	result := itemsToResult(f.Accessible)
-	if f.PreserveEnvelope {
-		return replaceCollectionAtPath(util.DeepCloneJSON(f.OriginalData), f.ItemsPath, result)
+	return resultWithEnvelope(f.Accessible, f.PreserveEnvelope, f.OriginalData, f.ItemsPath)
+}
+
+func resultWithEnvelope(items []LabeledItem, preserve bool, original interface{}, itemsPath string) (interface{}, error) {
+	result := itemsToResult(items)
+	if preserve {
+		return replaceCollectionAtPath(util.DeepCloneJSON(original), itemsPath, result)
 	}
 	return result, nil
 }

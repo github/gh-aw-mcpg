@@ -100,3 +100,74 @@ func TestCollectionLabeledData_ToResult_PreserveEnvelope(t *testing.T) {
 		})
 	}
 }
+
+func TestFilteredCollectionLabeledData_ToResult_PreserveEnvelope(t *testing.T) {
+	newOriginal := func() map[string]interface{} {
+		return map[string]interface{}{
+			"totalCount": 3,
+			"data": map[string]interface{}{
+				"items": []interface{}{"a", "b", "c"},
+				"list":  []interface{}{"x", "y"},
+			},
+		}
+	}
+	tests := []struct {
+		name       string
+		accessible []LabeledItem
+		path       string
+		wantItems  []interface{}
+		wantErr    string
+	}{
+		{
+			name:       "replaces nested collection with accessible items only",
+			accessible: []LabeledItem{{Data: "a"}, {Data: "c"}},
+			path:       "/data/items",
+			wantItems:  []interface{}{"a", "c"},
+		},
+		{
+			name:      "all items filtered leaves empty collection",
+			path:      "/data/items",
+			wantItems: []interface{}{},
+		},
+		{
+			name:       "empty path returns accessible items",
+			accessible: []LabeledItem{{Data: "a"}},
+			wantItems:  []interface{}{"a"},
+		},
+		{
+			name:       "invalid path returns replacement error",
+			accessible: []LabeledItem{{Data: "a"}},
+			path:       "/missing/items",
+			wantErr:    "not found in response",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			original := newOriginal()
+			f := &FilteredCollectionLabeledData{
+				Accessible:       tt.accessible,
+				Filtered:         []FilteredItemDetail{{Item: LabeledItem{Data: "b"}, Reason: "denied"}},
+				OriginalData:     original,
+				ItemsPath:        tt.path,
+				PreserveEnvelope: true,
+			}
+
+			got, err := f.ToResult()
+
+			if tt.wantErr != "" {
+				require.ErrorContains(t, err, tt.wantErr)
+				assert.Nil(t, got)
+			} else {
+				require.NoError(t, err)
+				if tt.path == "" {
+					assert.Equal(t, tt.wantItems, got)
+				} else {
+					want := newOriginal()
+					want["data"].(map[string]interface{})["items"] = tt.wantItems
+					assert.Equal(t, want, got)
+				}
+			}
+			assert.Equal(t, newOriginal(), original, "the original envelope must not be mutated")
+		})
+	}
+}
