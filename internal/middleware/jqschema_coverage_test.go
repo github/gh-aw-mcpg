@@ -788,11 +788,16 @@ func TestAuditObservedURLDomains(t *testing.T) {
 	})
 
 	t.Run("calls LogObservedURLDomains when URLs are present in data", func(t *testing.T) {
+		logDir := t.TempDir()
+		require.NoError(t, logger.InitObservedURLDomainsLogger(logDir, "domains.json"))
 		logger.SetURLDomainAuditEnabled(true)
-		t.Cleanup(func() { logger.SetURLDomainAuditEnabled(false) })
-		// Data contains a URL; LogObservedURLDomains is invoked (it is a no-op
-		// when the global ObservedURLDomainsLogger is uninitialized, but the
-		// call site is exercised for coverage).
+		t.Cleanup(func() {
+			logger.SetURLDomainAuditEnabled(false)
+			require.NoError(t, logger.CloseAllLoggers())
+		})
 		auditObservedURLDomains("github___list_repos", map[string]any{"url": "https://example.com/api"})
+		data, err := os.ReadFile(filepath.Join(logDir, "domains.json"))
+		require.NoError(t, err)
+		assert.JSONEq(t, `{"github":["example.com"]}`, string(data))
 	})
 }

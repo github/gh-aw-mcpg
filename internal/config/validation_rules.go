@@ -3,6 +3,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"math"
 	"regexp"
 	"strings"
 
@@ -74,17 +75,7 @@ func validatePositiveIntegerRule(value int, fieldName, jsonPath, logLabel, failu
 }
 
 func validateMinimumRule(value, min int, fieldName, jsonPath, logLabel, failureLabel, failureReason, userMessage, suggestion string) *ValidationError {
-	logValidationRules.Printf("Validating %s: field=%s, value=%d, min=%d, jsonPath=%s", logLabel, fieldName, value, min, jsonPath)
-	if value < min {
-		return newValidationError(
-			fmt.Sprintf("%s validation failed: %s=%d %s", failureLabel, fieldName, value, failureReason),
-			fieldName,
-			userMessage,
-			jsonPath,
-			suggestion,
-		)
-	}
-	return nil
+	return validateInclusiveRangeRule(value, min, math.MaxInt, fieldName, jsonPath, logLabel, failureLabel, failureReason, userMessage, suggestion)
 }
 
 func validateInclusiveRangeRule(value, min, max int, fieldName, jsonPath, logLabel, failureLabel, failureReason, userMessage, suggestion string) *ValidationError {

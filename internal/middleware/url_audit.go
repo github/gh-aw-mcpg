@@ -18,11 +18,10 @@ func auditObservedURLDomains(toolName string, data any) {
 		return
 	}
 	serverID := util.ParseServerIDFromToolName(toolName)
-	domains := urlutil.ExtractURLDomainsFromValue(data)
+	domains := urlutil.AuditValue(serverID, data)
 	if len(domains) == 0 {
 		logURLAudit.Printf("No URL domains observed: server=%s, tool=%s", serverID, toolName)
 		return
 	}
 	logURLAudit.Printf("Recording observed URL domains: server=%s, tool=%s, count=%d", serverID, toolName, len(domains))
-	logger.LogObservedURLDomains(serverID, domains)
 }

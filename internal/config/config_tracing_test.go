@@ -236,6 +236,7 @@ func TestExpandTracingVariables_UndefinedVar(t *testing.T) {
 	}
 	err := expandTracingVariables(cfg)
 	require.Error(t, err, "Undefined variable must cause expansion error")
+	assert.ErrorContains(t, err, "gateway.opentelemetry.endpoint")
 }
 
 // TestExpandTracingVariables_PreservesEarlierFieldExpansionOnLaterError verifies

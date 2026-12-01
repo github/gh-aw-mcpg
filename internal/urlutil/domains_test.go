@@ -1,10 +1,63 @@
 package urlutil
 
 import (
+	"encoding/json"
+	"os"
+	"path/filepath"
 	"testing"
 
+	"github.com/github/gh-aw-mcpg/internal/logger"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
+
+func TestAuditValue(t *testing.T) {
+	tests := []struct {
+		name    string
+		enabled bool
+		value   any
+		want    []string
+	}{
+		{name: "disabled", value: "https://example.com"},
+		{name: "nil value", enabled: true},
+		{name: "no URLs", enabled: true, value: map[string]any{"text": "no links"}},
+		{
+			name:    "nested URLs are normalized and deduplicated",
+			enabled: true,
+			value: map[string]any{
+				"body": "https://Example.com/path",
+				"items": []any{"http://example.com/other", map[string]any{
+					"url": "https://docs.example.com",
+				}},
+			},
+			want: []string{"docs.example.com", "example.com"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			previous := logger.URLDomainAuditEnabled()
+			logger.SetURLDomainAuditEnabled(tt.enabled)
+			t.Cleanup(func() {
+				logger.SetURLDomainAuditEnabled(previous)
+				require.NoError(t, logger.CloseAllLoggers())
+			})
+			logDir := t.TempDir()
+			require.NoError(t, logger.InitObservedURLDomainsLogger(logDir, "domains.json"))
+
+			assert.Equal(t, tt.want, AuditValue("backend", tt.value))
+
+			data, err := os.ReadFile(filepath.Join(logDir, "domains.json"))
+			require.NoError(t, err)
+			var observed map[string][]string
+			require.NoError(t, json.Unmarshal(data, &observed))
+			if len(tt.want) == 0 {
+				assert.Empty(t, observed)
+			} else {
+				assert.Equal(t, map[string][]string{"backend": tt.want}, observed)
+			}
+		})
+	}
+}
 
 func TestExtractURLDomains(t *testing.T) {
 	t.Parallel()

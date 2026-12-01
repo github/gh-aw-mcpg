@@ -79,13 +79,13 @@ func bindGlobalLogger[T closableLogger](mu *sync.RWMutex, current *T) globalLogg
 // initWithFallback initializes a global logger and installs fallback instances
 // even when initLogger reports an error.
 func (r globalLoggerRef[T]) initWithFallback(logDir, fileName string, flags int, factory loggerFactory[T]) error {
-	return initAndSetGlobalLogger(r.mu, r.current, logDir, fileName, flags, factory)
+	return initAndSetGlobalLogger(r.mu, r.current, logDir, fileName, flags, factory, false)
 }
 
 // initOnSuccess initializes a global logger and preserves the current global
 // instance when initialization fails.
 func (r globalLoggerRef[T]) initOnSuccess(logDir, fileName string, flags int, factory loggerFactory[T]) error {
-	return initAndSetGlobalLoggerOnSuccess(r.mu, r.current, logDir, fileName, flags, factory)
+	return initAndSetGlobalLogger(r.mu, r.current, logDir, fileName, flags, factory, true)
 }
 
 // initNoFile initializes a global logger that creates files lazily or not at all.
@@ -161,31 +161,18 @@ func initGlobalLogger[T closableLogger](mu *sync.RWMutex, current *T, newLogger 
 }
 
 // initAndSetGlobalLogger initializes a logger via initLogger and sets it as the
-// global logger regardless of whether initialization returned an error (for
-// loggers that can return a fallback logger on error).
+// global logger. When onlyOnSuccess is false, fallback loggers are installed
+// even if initialization returned an error.
 func initAndSetGlobalLogger[T closableLogger](
 	mu *sync.RWMutex,
 	current *T,
 	logDir, fileName string,
 	flags int,
 	factory loggerFactory[T],
+	onlyOnSuccess bool,
 ) error {
 	logger, err := initLogger(logDir, fileName, flags, factory)
-	initGlobalLogger(mu, current, logger)
-	return err
-}
-
-// initAndSetGlobalLoggerOnSuccess initializes a logger via initLogger and sets
-// it as the global logger only when initialization succeeds.
-func initAndSetGlobalLoggerOnSuccess[T closableLogger](
-	mu *sync.RWMutex,
-	current *T,
-	logDir, fileName string,
-	flags int,
-	factory loggerFactory[T],
-) error {
-	logger, err := initLogger(logDir, fileName, flags, factory)
-	if err == nil {
+	if !onlyOnSuccess || err == nil {
 		initGlobalLogger(mu, current, logger)
 	}
 	return err

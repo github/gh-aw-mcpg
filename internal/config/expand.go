@@ -114,6 +114,25 @@ func expandMapInPlace(m *map[string]string, serverName, fieldDesc string) error 
 	return nil
 }
 
+type envField struct {
+	jsonPath string
+	value    *string
+}
+
+func expandFieldTable(fields []envField) error {
+	for _, field := range fields {
+		if *field.value == "" {
+			continue
+		}
+		expanded, err := expandVariables(*field.value, field.jsonPath)
+		if err != nil {
+			return err
+		}
+		*field.value = expanded
+	}
+	return nil
+}
+
 // expandTracingVariables expands ${VAR} expressions in TracingConfig fields.
 // This is called for TOML-loaded configs before validation, mirroring the
 // stdin JSON path where ExpandRawJSONVariables handles expansion.
@@ -125,29 +144,13 @@ func expandTracingVariables(cfg *TracingConfig) error {
 	logExpand.Printf("Expanding tracing config variables: hasEndpoint=%v, hasTraceID=%v, hasSpanID=%v, hasHeaders=%v",
 		cfg.Endpoint != "", cfg.TraceID != "", cfg.SpanID != "", cfg.Headers != "")
 
-	fields := []struct {
-		name     string
-		jsonPath string
-		value    *string
-	}{
-		{name: "endpoint", jsonPath: "gateway.opentelemetry.endpoint", value: &cfg.Endpoint},
-		{name: "traceId", jsonPath: "gateway.opentelemetry.traceId", value: &cfg.TraceID},
-		{name: "spanId", jsonPath: "gateway.opentelemetry.spanId", value: &cfg.SpanID},
-		{name: "headers", jsonPath: "gateway.opentelemetry.headers", value: &cfg.Headers},
-	}
-
-	for _, field := range fields {
-		if *field.value == "" {
-			continue
-		}
-
-		expanded, err := expandVariables(*field.value, field.jsonPath)
-		if err != nil {
-			return err
-		}
-
-		logExpand.Printf("Expanded tracing %s variable", field.name)
-		*field.value = expanded
+	if err := expandFieldTable([]envField{
+		{jsonPath: "gateway.opentelemetry.endpoint", value: &cfg.Endpoint},
+		{jsonPath: "gateway.opentelemetry.traceId", value: &cfg.TraceID},
+		{jsonPath: "gateway.opentelemetry.spanId", value: &cfg.SpanID},
+		{jsonPath: "gateway.opentelemetry.headers", value: &cfg.Headers},
+	}); err != nil {
+		return err
 	}
 
 	logExpand.Print("Tracing config variable expansion completed")
@@ -159,26 +162,12 @@ func expandAuthVariables(auth *AuthConfig, serverName string) error {
 		return nil
 	}
 
-	fields := []struct {
-		name  string
-		value *string
-	}{
-		{name: "audience", value: &auth.Audience},
-		{name: "azureTenantId", value: &auth.AzureTenantID},
-		{name: "azureClientId", value: &auth.AzureClientID},
-		{name: "azureScope", value: &auth.AzureScope},
-		{name: "azureCloud", value: &auth.AzureCloud},
-	}
-	for _, field := range fields {
-		if *field.value == "" {
-			continue
-		}
-		path := fmt.Sprintf("servers.%s.auth.%s", serverName, field.name)
-		expanded, err := expandVariables(*field.value, path)
-		if err != nil {
-			return err
-		}
-		*field.value = expanded
-	}
-	return nil
+	path := fmt.Sprintf("servers.%s.auth.", serverName)
+	return expandFieldTable([]envField{
+		{jsonPath: path + "audience", value: &auth.Audience},
+		{jsonPath: path + "azureTenantId", value: &auth.AzureTenantID},
+		{jsonPath: path + "azureClientId", value: &auth.AzureClientID},
+		{jsonPath: path + "azureScope", value: &auth.AzureScope},
+		{jsonPath: path + "azureCloud", value: &auth.AzureCloud},
+	})
 }

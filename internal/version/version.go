@@ -16,6 +16,17 @@ var readBuildInfo = debug.ReadBuildInfo
 
 const shortHashLength = 7
 
+func buildSetting(buildInfo *debug.BuildInfo, key string) (string, bool) {
+	if buildInfo != nil {
+		for _, setting := range buildInfo.Settings {
+			if setting.Key == key {
+				return setting.Value, true
+			}
+		}
+	}
+	return "", false
+}
+
 // vcsCommitFromBuildInfo extracts the vcs.revision setting from build info,
 // truncating it to shortHashLength characters when longer.
 // Returns an empty string when the setting is absent.
@@ -25,15 +36,12 @@ func vcsCommitFromBuildInfo(buildInfo *debug.BuildInfo) string {
 		return ""
 	}
 
-	for _, setting := range buildInfo.Settings {
-		if setting.Key == "vcs.revision" {
-			commitHash := setting.Value
-			if len(commitHash) > shortHashLength {
-				commitHash = commitHash[:shortHashLength]
-			}
-			logVersion.Printf("vcsCommitFromBuildInfo: found vcs.revision, commit=%s", commitHash)
-			return commitHash
+	if commitHash, ok := buildSetting(buildInfo, "vcs.revision"); ok {
+		if len(commitHash) > shortHashLength {
+			commitHash = commitHash[:shortHashLength]
 		}
+		logVersion.Printf("vcsCommitFromBuildInfo: found vcs.revision, commit=%s", commitHash)
+		return commitHash
 	}
 	logVersion.Print("vcsCommitFromBuildInfo: vcs.revision not found in build settings")
 	return ""
@@ -47,11 +55,9 @@ func vcsTimeFromBuildInfo(buildInfo *debug.BuildInfo) string {
 		return ""
 	}
 
-	for _, setting := range buildInfo.Settings {
-		if setting.Key == "vcs.time" {
-			logVersion.Printf("vcsTimeFromBuildInfo: found vcs.time, vcsTime=%s", setting.Value)
-			return setting.Value
-		}
+	if vcsTime, ok := buildSetting(buildInfo, "vcs.time"); ok {
+		logVersion.Printf("vcsTimeFromBuildInfo: found vcs.time, vcsTime=%s", vcsTime)
+		return vcsTime
 	}
 	logVersion.Print("vcsTimeFromBuildInfo: vcs.time not found in build settings")
 	return ""
