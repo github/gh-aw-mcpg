@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"math"
 	"strings"
 	"testing"
 
@@ -285,6 +286,21 @@ func TestValidateMinimumRule(t *testing.T) {
 			shouldErr: false,
 		},
 		{
+			name:  "maximum int passes",
+			value: math.MaxInt,
+			min:   10,
+		},
+		{
+			name:  "maximum int minimum passes",
+			value: math.MaxInt,
+			min:   math.MaxInt,
+		},
+		{
+			name:  "minimum int minimum passes",
+			value: math.MinInt,
+			min:   math.MinInt,
+		},
+		{
 			name:       "value below minimum returns expected message",
 			value:      9,
 			min:        10,
@@ -312,6 +328,8 @@ func TestValidateMinimumRule(t *testing.T) {
 				require.NotNil(t, err, "Expected validation error but got none")
 				assert.Contains(t, err.Message, tt.errMsg, "Error message should contain expected text")
 				assert.Equal(t, tt.suggestion, err.Suggestion, "Suggestion should match")
+				assert.Equal(t, "toolTimeout", err.Field)
+				assert.Equal(t, "gateway.toolTimeout", err.JSONPath)
 				return
 			}
 

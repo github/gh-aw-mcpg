@@ -198,6 +198,40 @@ func TestBuildVersionString_FallbackFromBuildInfo(t *testing.T) {
 	})
 }
 
+func TestBuildSetting(t *testing.T) {
+	tests := []struct {
+		name   string
+		info   *debug.BuildInfo
+		key    string
+		want   string
+		wantOK bool
+	}{
+		{name: "nil build info", key: "vcs.revision"},
+		{name: "missing setting", info: &debug.BuildInfo{}, key: "vcs.time"},
+		{
+			name: "empty value is present",
+			info: &debug.BuildInfo{Settings: []debug.BuildSetting{{Key: "vcs.time"}}},
+			key:  "vcs.time", wantOK: true,
+		},
+		{
+			name: "first matching setting wins",
+			info: &debug.BuildInfo{Settings: []debug.BuildSetting{
+				{Key: "vcs.time", Value: "2024-01-01"},
+				{Key: "vcs.revision", Value: "abcdef123456"},
+				{Key: "vcs.revision", Value: "other"},
+			}},
+			key: "vcs.revision", want: "abcdef123456", wantOK: true,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			value, ok := buildSetting(tt.info, tt.key)
+			assert.Equal(t, tt.want, value)
+			assert.Equal(t, tt.wantOK, ok)
+		})
+	}
+}
+
 func TestVCSCommitFromBuildInfo(t *testing.T) {
 	tests := []struct {
 		name      string

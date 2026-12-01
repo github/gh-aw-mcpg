@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 	"time"
 
@@ -191,7 +192,7 @@ func buildAllowedSets(cfg *config.Config, kind string, namesFor func(*config.Ser
 		if len(names) == 0 {
 			continue
 		}
-		if hasWildcard(names) {
+		if slices.Contains(names, "*") {
 			logger.LogInfo("backend", "[allowed-%ss] Wildcard \"*\" configured for %s: allowing all %ss", kind, serverID, kind)
 			continue
 		}
@@ -213,14 +214,4 @@ func allowedByServerSet(sets map[string]map[string]bool, serverID, name string) 
 		return true
 	}
 	return set[name]
-}
-
-// hasWildcard reports whether the tools list contains a "*" entry.
-func hasWildcard(tools []string) bool {
-	for _, t := range tools {
-		if t == "*" {
-			return true
-		}
-	}
-	return false
 }
