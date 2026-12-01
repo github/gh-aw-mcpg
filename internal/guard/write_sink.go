@@ -177,8 +177,12 @@ func (g *WriteSinkGuard) SinkVisibility() string {
 }
 
 func (g *WriteSinkGuard) auditURLsInBody(toolName string, args interface{}) {
+	if !logger.URLDomainAuditEnabled() || args == nil {
+		return
+	}
 	domains := urlutil.AuditValue("write-sink", args)
 	if len(domains) == 0 {
+		logWriteSink.Printf("auditURLsInBody: no URL domains found: tool=%s", toolName)
 		return
 	}
 	logWriteSink.Printf("auditURLsInBody: tool=%s, domainCount=%d", toolName, len(domains))

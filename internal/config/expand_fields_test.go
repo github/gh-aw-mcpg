@@ -54,8 +54,8 @@ func TestExpandAuthVariables(t *testing.T) {
 		}
 		err := expandAuthVariables(auth, "my-backend")
 		require.Error(t, err)
-		assert.ErrorContains(t, err, "servers.my-backend.auth.azureClientId")
-		assert.ErrorContains(t, err, "UNDEFINED_AUTH_FIELD_XYZZY")
+		require.ErrorContains(t, err, "servers.my-backend.auth.azureClientId")
+		require.ErrorContains(t, err, "UNDEFINED_AUTH_FIELD_XYZZY")
 		assert.Equal(t, "expanded", auth.Audience)
 		assert.Equal(t, "${UNDEFINED_AUTH_FIELD_XYZZY}", auth.AzureClientID)
 		assert.Equal(t, "${LATER_UNDEFINED_AUTH_FIELD_XYZZY}", auth.AzureScope)
