@@ -8,6 +8,8 @@ import (
 	"sync"
 )
 
+var logFileLogger = ForFile()
+
 // FileLogger manages logging to a file with fallback to stderr
 type FileLogger struct {
 	lockable
@@ -34,9 +36,11 @@ var fileLoggerFactory = newLoggerFactory(
 			logger:   log.New(file, "", 0),
 		}
 		log.Printf("Logging to file: %s", filepath.Join(logDir, fileName))
+		logFileLogger.Printf("File logger created: logDir=%s, fileName=%s", logDir, fileName)
 		return fl, nil
 	},
 	func(err error, logDir, fileName string) (*FileLogger, error) {
+		logFileLogger.Printf("File logger init failed, falling back to stderr: logDir=%s, fileName=%s, error=%v", logDir, fileName, err)
 		// Stderr is used (not stdout) to avoid corrupting the stdout JSON channel that
 		// callers use to receive the gateway configuration output.
 		return fallbackLoggerOnInitError(err, "Failed to initialize log file", "Falling back to stderr for logging", &FileLogger{
@@ -51,6 +55,7 @@ var fileLoggerFactory = newLoggerFactory(
 // InitFileLogger initializes the global file logger
 // If the log directory doesn't exist and can't be created, falls back to stderr
 func InitFileLogger(logDir, fileName string) error {
+	logFileLogger.Printf("Initializing file logger: logDir=%s, fileName=%s", logDir, fileName)
 	return fileLoggerRef.initWithFallback(logDir, fileName, os.O_APPEND, fileLoggerFactory)
 }
 
