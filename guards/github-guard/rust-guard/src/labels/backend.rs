@@ -1982,6 +1982,29 @@ mod tests_dedup {
     }
 
     #[test]
+    fn repo_id_from_owner_login_or_string() {
+        for (mut item, expected) in [
+            (json!({"owner": {"login": "acme"}}), Some("acme/repo")),
+            (json!({"owner": "acme"}), Some("acme/repo")),
+            (json!({}), None),
+            (json!({"owner": null}), None),
+            (json!({"owner": 42}), None),
+            (json!({"owner": ""}), None),
+            (json!({"owner": {}}), None),
+            (json!({"owner": {"login": null}}), None),
+            (json!({"owner": {"login": ""}}), None),
+            (json!({"owner": {"login": 42}}), None),
+        ] {
+            item["name"] = json!("repo");
+            assert_eq!(
+                repo_id_from_repo_object(&item).as_deref(),
+                expected,
+                "{item}"
+            );
+        }
+    }
+
+    #[test]
     fn item_matches_repo_id_is_case_insensitive_and_requires_an_id() {
         assert!(item_matches_repo_id(
             &json!({"full_name": "Acme/Widget"}),

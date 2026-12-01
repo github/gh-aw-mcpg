@@ -3825,6 +3825,35 @@ mod tests {
     }
 
     #[test]
+    fn test_has_maintainer_reaction_skips_invalid_reactor_login() {
+        let ctx = ctx_with_endorsement_reactions(vec!["THUMBS_UP"]);
+        for mut node in [
+            serde_json::json!({}),
+            serde_json::json!({"user": null}),
+            serde_json::json!({"user": "alice"}),
+            serde_json::json!({"user": {}}),
+            serde_json::json!({"user": {"login": null}}),
+            serde_json::json!({"user": {"login": ""}}),
+            serde_json::json!({"user": {"login": 42}}),
+        ] {
+            node["content"] = serde_json::json!("THUMBS_UP");
+            let item = serde_json::json!({"reactions": {"nodes": [node]}});
+            assert!(
+                !has_maintainer_reaction_with_callback(
+                    &item,
+                    "owner/repo",
+                    &ctx.endorsement_reactions,
+                    "approved",
+                    &ctx,
+                    |_, _, _| panic!("invalid reactor login must not trigger a backend call"),
+                    ReactionKind::Endorsement
+                ),
+                "{item}"
+            );
+        }
+    }
+
+    #[test]
     fn test_has_maintainer_reaction_reactor_below_threshold() {
         let ctx = ctx_with_endorsement_reactions(vec!["THUMBS_UP"]);
         let item = serde_json::json!({
