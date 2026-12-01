@@ -25,6 +25,8 @@ import (
 	"github.com/github/gh-aw-mcpg/internal/util"
 )
 
+var logRPC = ForFile()
+
 // RPCMessageType represents the direction of an RPC message
 type RPCMessageType string
 
@@ -108,9 +110,13 @@ func logRPCMarkdown(info *RPCMessageInfo) {
 // reaches any sink: every format receives metadata only.
 func logRPCMessageToAll(direction RPCMessageDirection, messageType RPCMessageType, serverID, method string, payload []byte, err error, agentSecrecy, agentIntegrity []string, enclaveSession bool) {
 	if sanitize.ShouldRedactPayload(enclaveSession) {
+		logRPC.Printf("Routing RPC message with redacted payload: direction=%s, type=%s, server=%s, method=%s, payloadBytes=%d, enclave=%v",
+			direction, messageType, serverID, method, len(payload), enclaveSession)
 		logRedactedRPCMessageToAll(direction, messageType, serverID, method, payload, err, agentSecrecy, agentIntegrity)
 		return
 	}
+	logRPC.Printf("Routing RPC message to all sinks: direction=%s, type=%s, server=%s, method=%s, payloadBytes=%d, hasError=%v",
+		direction, messageType, serverID, method, len(payload), err != nil)
 	// Sanitize the payload string once, then share across all sinks.
 	// SanitizeString runs 10 compiled regex patterns; computing it once and
 	// passing the result to both preview builders and the JSONL logger avoids
@@ -136,6 +142,11 @@ func logRPCMessageToAll(direction RPCMessageDirection, messageType RPCMessageTyp
 // the call stays diagnosable without its content.
 func logRedactedRPCMessageToAll(direction RPCMessageDirection, messageType RPCMessageType, serverID, method string, payload []byte, err error, agentSecrecy, agentIntegrity []string) {
 	toolName := toolNameFromRequestPayload(method, payload)
+	if logRPC.Enabled() {
+		safeToolName := sanitize.SanitizeString(toolName)
+		logRPC.Printf("Redacting RPC payload: server=%s, method=%s, toolName=%s, secrecyTags=%d, integrityTags=%d",
+			serverID, method, safeToolName, len(agentSecrecy), len(agentIntegrity))
+	}
 	info := &RPCMessageInfo{
 		Direction:   direction,
 		MessageType: messageType,
