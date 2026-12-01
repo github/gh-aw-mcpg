@@ -449,6 +449,45 @@ func TestDailyComplianceCheckerReviewInputs(t *testing.T) {
 	assert.True(t, found, "agent checkout must fetch the history required by HEAD~10..HEAD")
 }
 
+func TestTestCoverageImproverCompletionOutcomes(t *testing.T) {
+	t.Parallel()
+
+	content, err := os.ReadFile(filepath.Join(".github", "workflows", "test-coverage-improver.md"))
+	require.NoError(t, err)
+	parts := strings.SplitN(string(content), "---", 3)
+	require.Len(t, parts, 3)
+	body := parts[2]
+
+	build := strings.Index(body, "make build\n")
+	coverage := strings.Index(body, "go test -coverprofile=coverage.out ./...")
+	require.NotEqual(t, -1, build, "integration coverage requires a built gateway")
+	require.Greater(t, coverage, build, "build must precede repository-wide coverage")
+
+	selection := strings.SplitN(body, "## Step 3:", 2)[0]
+	for _, expected := range []string{
+		"coverage run succeeds",
+		"no eligible nontrivial function has coverage < 50%",
+		"call `noop`",
+		"stop without changing files or creating a PR",
+		"Do not lower the threshold",
+	} {
+		assert.Contains(t, selection, expected)
+	}
+
+	outcome := strings.SplitN(body, "## Output\n", 2)
+	require.Len(t, outcome, 2)
+	for _, expected := range []string{
+		"Call `noop`",
+		"Call `report_incomplete` only when",
+		"Do not treat a failed or",
+		"missing coverage report as evidence that no eligible functions exist",
+		"Create a PR using the safe output",
+	} {
+		assert.Contains(t, outcome[1], expected)
+	}
+	assert.NotContains(t, outcome[1], "Your output MUST include")
+}
+
 func assertWorkflowUsesPinnedRemoteActions(t *testing.T, name string) {
 	t.Helper()
 
