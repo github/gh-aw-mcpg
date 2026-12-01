@@ -12,14 +12,18 @@ import (
 )
 
 // RecordSpanError records err on span with a stack trace and sets the span status to Error.
-// Use this instead of calling RecordError + SetStatus individually to ensure consistent
-// behavior (stack traces enabled, status always set) across all error paths.
+// Use this instead of calling RecordError + SetStatus individually for failures
+// where a diagnostic stack trace is useful.
 func RecordSpanError(span oteltrace.Span, err error, msg string) {
+	recordSpanError(span, err, msg, true)
+}
+
+func recordSpanError(span oteltrace.Span, err error, msg string, withStackTrace bool) {
 	if !span.IsRecording() {
 		return
 	}
 	logTracing.Printf("Recording span error: msg=%s, err=%v", msg, err)
-	span.RecordError(err, oteltrace.WithStackTrace(true))
+	span.RecordError(err, oteltrace.WithStackTrace(withStackTrace))
 	if err != nil {
 		span.SetAttributes(ErrorType(err))
 	}

@@ -104,7 +104,8 @@ func wrapHTTPHandler(next http.Handler, spanName string, includePath bool, extra
 					msg = fmt.Sprintf("HTTP %d", srw.StatusCode)
 				}
 				logHTTP.Printf("5xx response observed: span=%s, statusCode=%d, msg=%s", spanName, srw.StatusCode, msg)
-				RecordSpanError(span, errors.New(msg), msg)
+				// A status-only error has no failure-site stack to capture.
+				recordSpanError(span, errors.New(msg), msg, false)
 			}
 		}()
 		next.ServeHTTP(srw, r.WithContext(ctx))
