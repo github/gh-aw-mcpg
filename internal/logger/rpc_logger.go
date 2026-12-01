@@ -142,8 +142,11 @@ func logRPCMessageToAll(direction RPCMessageDirection, messageType RPCMessageTyp
 // the call stays diagnosable without its content.
 func logRedactedRPCMessageToAll(direction RPCMessageDirection, messageType RPCMessageType, serverID, method string, payload []byte, err error, agentSecrecy, agentIntegrity []string) {
 	toolName := toolNameFromRequestPayload(method, payload)
-	logRPC.Printf("Redacting RPC payload: server=%s, method=%s, toolName=%s, secrecyTags=%d, integrityTags=%d",
-		serverID, method, toolName, len(agentSecrecy), len(agentIntegrity))
+	if logRPC.Enabled() {
+		safeToolName := sanitize.SanitizeString(toolName)
+		logRPC.Printf("Redacting RPC payload: server=%s, method=%s, toolName=%s, secrecyTags=%d, integrityTags=%d",
+			serverID, method, safeToolName, len(agentSecrecy), len(agentIntegrity))
+	}
 	info := &RPCMessageInfo{
 		Direction:   direction,
 		MessageType: messageType,
