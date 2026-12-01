@@ -110,6 +110,10 @@ func registerPropagator() {
 //
 // The returned Provider must be shut down on application exit to flush buffered spans.
 func InitProvider(ctx context.Context, cfg *config.TracingConfig) (*Provider, error) {
+	otel.SetErrorHandler(otel.ErrorHandlerFunc(func(err error) {
+		logger.LogWarn("tracing", "OpenTelemetry SDK error: %v", err)
+	}))
+
 	endpoint := resolveEndpoint(cfg)
 	extraEndpoints := resolveExtraEndpointConfigs(cfg)
 	serviceName := resolveServiceName(cfg)
@@ -238,10 +242,9 @@ func InitProvider(ctx context.Context, cfg *config.TracingConfig) (*Provider, er
 	}
 
 	sdkTP := sdktrace.NewTracerProvider(
-		// NOTE: panic recording (added in otel v1.44.0, disabled via
-		// sdktrace.WithoutPanicRecording) is intentionally left enabled: the gateway has no
-		// panic-recovery middleware that records equivalent span error attributes, so the
-		// SDK's automatic exception events are the only panic telemetry available.
+		// Keep SDK panic recording enabled: a directly deferred span.End records
+		// an exception event and then propagates the panic. The opt-out,
+		// sdktrace.WithoutPanicRecording, was added in v1.45.0.
 		sdktrace.WithBatcher(exporter,
 			// Tune batch processor for gateway throughput: halve the default batch
 			// size (512→256) and reduce the flush interval (5s→2s) to lower tail

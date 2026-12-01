@@ -593,6 +593,7 @@ The `go.opentelemetry.io/otel*` modules (`otel`, `otel/sdk`, `otel/trace`, `otel
 |---|---|---|
 | `TestSpanExporterInterfaceCanary` | `internal/tracing/otel_upgrade_canary_test.go` | `sdktrace.SpanExporter` method set/signatures that `fanoutExporter` implements by hand |
 | `TestTracerProviderShutdownFlushesCanary` | `internal/tracing/otel_upgrade_canary_test.go` | `TracerProvider.Shutdown` flushes buffered spans and is idempotent (`Provider.Shutdown` never calls `ForceFlush`) |
+| `TestTracerProviderPanicRecordingCanary` | `internal/tracing/otel_upgrade_canary_test.go` | Directly deferred `span.End` records panic exception events without swallowing the panic |
 | `TestSchemaURL_MatchesPinnedSemconvVersion` | `internal/tracing/semconv_test.go` | semconv version stays in lockstep with the pinned `otel/sdk` (avoids "conflicting Schema URL" resource errors) |
 
 ```bash
@@ -602,6 +603,7 @@ go test ./internal/tracing/ -run 'Canary|TestSchemaURL' -v
 If a canary fails after an upgrade, **stop and investigate** before merging:
 - `TestSpanExporterInterfaceCanary` failure → the SDK reshaped `SpanExporter`; update `fanoutExporter` in `internal/tracing/fanout.go`.
 - `TestTracerProviderShutdownFlushesCanary` failure → shutdown no longer flushes; add an explicit `ForceFlush` in `Provider.Shutdown` (`internal/tracing/provider.go`).
+- `TestTracerProviderPanicRecordingCanary` failure → review SDK panic recording and the provider options in `internal/tracing/provider.go` before accepting the change.
 - `TestSchemaURL` failure → follow the semconv upgrade steps documented at the top of `internal/tracing/semconv.go`.
 
 ## Resources
