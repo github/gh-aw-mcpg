@@ -3,9 +3,12 @@ package tracing_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -22,8 +25,66 @@ import (
 	"go.opentelemetry.io/otel/trace/noop"
 
 	"github.com/github/gh-aw-mcpg/internal/config"
+	"github.com/github/gh-aw-mcpg/internal/logger"
 	"github.com/github/gh-aw-mcpg/internal/tracing"
 )
+
+func TestInitProvider_LogsSDKErrors(t *testing.T) {
+	for _, enabled := range []bool{false, true} {
+		t.Run(fmt.Sprintf("enabled=%t", enabled), func(t *testing.T) {
+			t.Setenv("GH_AW_OTLP_ENDPOINTS", "")
+			t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "")
+
+			previousHandler := otel.GetErrorHandler()
+			previousProvider := otel.GetTracerProvider()
+			previousPropagator := otel.GetTextMapPropagator()
+			t.Cleanup(func() {
+				otel.SetErrorHandler(previousHandler)
+				otel.SetTracerProvider(previousProvider)
+				otel.SetTextMapPropagator(previousPropagator)
+			})
+
+			logDir := t.TempDir()
+			require.NoError(t, logger.InitFileLogger(logDir, "tracing.log"))
+			t.Cleanup(func() { assert.NoError(t, logger.CloseAllLoggers()) })
+
+			var cfg *config.TracingConfig
+			if enabled {
+				collector := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+					http.Error(w, "collector rejected traces", http.StatusBadRequest)
+				}))
+				defer collector.Close()
+				cfg = &config.TracingConfig{Endpoint: collector.URL, SampleRate: ptrFloat64(1)}
+			}
+
+			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+			defer cancel()
+			provider, err := tracing.InitProvider(ctx, cfg)
+			require.NoError(t, err)
+			t.Cleanup(func() { assert.NoError(t, provider.Shutdown(context.Background())) })
+
+			sensitiveValue := strings.Repeat("s", 24)
+			otel.Handle(errors.New("synthetic SDK failure: password" + "=" + sensitiveValue))
+			if enabled {
+				_, span := provider.Tracer().Start(ctx, "failed-export")
+				span.End()
+			}
+			require.NoError(t, provider.Shutdown(ctx))
+
+			logBytes, err := os.ReadFile(filepath.Join(logDir, "tracing.log"))
+			require.NoError(t, err)
+			logged := string(logBytes)
+			assert.Contains(t, logged, "[WARN] [tracing] OpenTelemetry SDK error:")
+			assert.Contains(t, logged, "synthetic SDK failure:")
+			assert.Contains(t, logged, "[REDACTED]")
+			assert.NotContains(t, logged, sensitiveValue)
+			if enabled {
+				assert.Contains(t, logged, "collector rejected traces",
+					"batch export failures must reach the gateway file logger")
+			}
+		})
+	}
+}
 
 // TestInitProvider_IsEnabled_Noop verifies that IsEnabled returns false for a noop provider.
 func TestInitProvider_IsEnabled_Noop(t *testing.T) {

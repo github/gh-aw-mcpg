@@ -110,6 +110,10 @@ func registerPropagator() {
 //
 // The returned Provider must be shut down on application exit to flush buffered spans.
 func InitProvider(ctx context.Context, cfg *config.TracingConfig) (*Provider, error) {
+	otel.SetErrorHandler(otel.ErrorHandlerFunc(func(err error) {
+		logger.LogWarn("tracing", "OpenTelemetry SDK error: %v", err)
+	}))
+
 	endpoint := resolveEndpoint(cfg)
 	extraEndpoints := resolveExtraEndpointConfigs(cfg)
 	serviceName := resolveServiceName(cfg)
