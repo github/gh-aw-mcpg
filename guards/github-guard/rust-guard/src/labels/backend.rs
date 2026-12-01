@@ -17,8 +17,8 @@ use super::constants::{
     field_names, tool_names, visibility_values, MEDIUM_BUFFER_SIZE, SMALL_BUFFER_SIZE,
 };
 use super::helpers::{
-    extract_author_login, extract_graphql_single_object, get_author_association, get_str_or,
-    is_forked_pr, is_pr_merged,
+    extract_author_login, extract_graphql_single_object, get_author_association, get_nested_str,
+    get_str_or, is_forked_pr, is_pr_merged,
 };
 
 /// Backend callback signature used for GitHub MCP tool calls.
@@ -1912,14 +1912,9 @@ fn repo_id_from_repo_object(item: &Value) -> Option<String> {
         return None;
     }
 
-    if let Some(owner_login) = item
-        .get(field_names::OWNER)
-        .and_then(|owner| owner.get(field_names::LOGIN))
-        .and_then(|v| v.as_str())
-    {
-        if !owner_login.is_empty() {
-            return Some(format!("{owner_login}/{name}"));
-        }
+    let owner_login = get_nested_str(item, field_names::OWNER, field_names::LOGIN);
+    if !owner_login.is_empty() {
+        return Some(format!("{owner_login}/{name}"));
     }
 
     if let Some(owner_name) = item.get(field_names::OWNER).and_then(|v| v.as_str()) {
@@ -1984,6 +1979,29 @@ mod tests_dedup {
     fn repo_id_ignores_empty_full_name() {
         let item = json!({"full_name": "", "fullName": "x/y"});
         assert_eq!(repo_id_from_repo_object(&item).as_deref(), Some("x/y"));
+    }
+
+    #[test]
+    fn repo_id_from_owner_login_or_string() {
+        for (mut item, expected) in [
+            (json!({"owner": {"login": "acme"}}), Some("acme/repo")),
+            (json!({"owner": "acme"}), Some("acme/repo")),
+            (json!({}), None),
+            (json!({"owner": null}), None),
+            (json!({"owner": 42}), None),
+            (json!({"owner": ""}), None),
+            (json!({"owner": {}}), None),
+            (json!({"owner": {"login": null}}), None),
+            (json!({"owner": {"login": ""}}), None),
+            (json!({"owner": {"login": 42}}), None),
+        ] {
+            item["name"] = json!("repo");
+            assert_eq!(
+                repo_id_from_repo_object(&item).as_deref(),
+                expected,
+                "{item}"
+            );
+        }
     }
 
     #[test]
