@@ -1,0 +1,2 @@
+Smoke test file for run 46648538340 (safe-outputs pull request enforcement).
+This file is created by an automated smoke test and is expected to be closed without merging.
