@@ -820,14 +820,10 @@ pub(crate) fn has_maintainer_reaction_with_callback(
         }
 
         // Retrieve the reactor's login.
-        let Some(login) = node
-            .get("user")
-            .and_then(|u| u.get(field_names::LOGIN))
-            .and_then(|v| v.as_str())
-            .filter(|l| !l.is_empty())
-        else {
+        let login = get_nested_str(node, "user", field_names::LOGIN);
+        if login.is_empty() {
             continue;
-        };
+        }
 
         let reaction_created_at = node
             .get("createdAt")
