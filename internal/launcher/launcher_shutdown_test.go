@@ -17,6 +17,52 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestLauncher_LookupIfOpen(t *testing.T) {
+	for _, closed := range []bool{false, true} {
+		for _, found := range []bool{false, true} {
+			t.Run(fmt.Sprintf("closed=%t/found=%t", closed, found), func(t *testing.T) {
+				l := &Launcher{closed: closed}
+				conn := &mcp.Connection{}
+				cache := make(map[string]*mcp.Connection)
+				if found {
+					cache["backend"] = conn
+				}
+				called := false
+				actual, ok, err := lookupIfOpen(l, func() (*mcp.Connection, bool) {
+					called = true
+					writeLockAcquired := l.mu.TryLock()
+					if writeLockAcquired {
+						l.mu.Unlock()
+					}
+					assert.False(t, writeLockAcquired, "lookup must hold the launcher lock")
+					readLockAcquired := l.mu.TryRLock()
+					if readLockAcquired {
+						l.mu.RUnlock()
+					}
+					assert.True(t, readLockAcquired, "lookup must allow concurrent readers")
+					value, exists := cache["backend"]
+					return value, exists
+				})
+
+				lockAcquired := l.mu.TryLock()
+				if lockAcquired {
+					l.mu.Unlock()
+				}
+				assert.True(t, lockAcquired, "lookup must release the launcher lock")
+				assert.Equal(t, !closed, called)
+				assert.Equal(t, !closed && found, ok)
+				if closed {
+					require.ErrorIs(t, err, ErrLauncherClosed)
+					assert.Nil(t, actual)
+				} else {
+					require.NoError(t, err)
+					assert.Same(t, cache["backend"], actual)
+				}
+			})
+		}
+	}
+}
+
 func TestLauncher_StoreConnectionIfOpen(t *testing.T) {
 	for _, closed := range []bool{false, true} {
 		for _, session := range []bool{false, true} {
