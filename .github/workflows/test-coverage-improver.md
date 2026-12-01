@@ -67,9 +67,10 @@ Find the most complex function with the lowest test coverage in the codebase and
 
 ## Step 1: Generate Coverage Report
 
-Run the test suite with coverage:
+Build the gateway binary required by integration tests, then run the test suite with coverage:
 
 ```bash
+make build
 go test -coverprofile=coverage.out ./...
 go tool cover -func=coverage.out
 ```
@@ -89,6 +90,11 @@ From the coverage report, extract functions with **low or zero coverage**:
 2. Identify functions with coverage < 50% (prioritize 0% coverage)
 3. Exclude test files (`*_test.go`)
 4. Exclude simple getters/setters and trivial functions
+
+If the coverage run succeeds but no eligible nontrivial function has coverage < 50%,
+call `noop` with the overall coverage and a brief explanation of the exclusions, then
+stop without changing files or creating a PR. This is a successful analysis, not an
+incomplete task. Do not lower the threshold or add trivial tests just to produce a PR.
 
 Create a list of candidate functions with their:
 - Package path
@@ -327,10 +333,18 @@ Use cache-memory to track progress:
 
 ## Output
 
-Your output MUST include:
-1. A pull request with comprehensive tests for the selected function
-2. Updated test files following Go conventions
-3. Verification that tests pass and coverage improved
+Choose the outcome supported by the evidence:
+
+- **No eligible target after a successful coverage run**: Call `noop` as described in
+  Step 2. A PR and test changes are not required for this outcome.
+- **Genuine blocker**: Call `report_incomplete` only when coverage collection, analysis,
+  test verification, or PR creation cannot be completed. Include the failing command
+  or operation, relevant error, and what remains unverified. Do not treat a failed or
+  missing coverage report as evidence that no eligible functions exist.
+- **Verified coverage improvement**: Create a PR using the safe output. Include:
+  1. A pull request with comprehensive tests for the selected function
+  2. Updated test files following Go conventions
+  3. Verification that tests pass and coverage improved
 
 Focus on one function at a time. Make the tests excellent.
 
