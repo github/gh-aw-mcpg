@@ -366,6 +366,36 @@ func TestReadOnlyProxyDoesNotFollowRedirects(t *testing.T) {
 	assert.Zero(t, redirectedRequests.Load())
 }
 
+func TestReadOnlyRequestBody_RejectsMalformedPaths(t *testing.T) {
+	tests := []struct {
+		name string
+		path string
+	}{
+		{"empty path", ""},
+		{"missing leading slash", "repos/org/repo/issues"},
+		{"empty path with query", "?x=1"},
+		{"protocol-relative path", "//example.com/repos/org/repo/issues"},
+		{"percent-encoded path", "/repos/org%2Frepo/issues"},
+		{"backslash in path", `/repos/org\repo/issues`},
+		{"carriage return in path", "/repos/org/repo/issues\r"},
+		{"newline in path", "/repos/org/repo/\nissues"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			body, err := readOnlyRequestBody(http.MethodGet, tt.path, nil, nil)
+			require.ErrorIs(t, err, errReadOnlyDenied)
+			assert.Nil(t, body)
+		})
+	}
+
+	t.Run("well-formed path is allowed", func(t *testing.T) {
+		body, err := readOnlyRequestBody(http.MethodGet, "/repos/org/repo/issues", nil, nil)
+		require.NoError(t, err)
+		assert.Nil(t, body)
+	})
+}
+
 func TestReadOnlyRequestBodySelectsOperation(t *testing.T) {
 	body := []byte(`{"operationName":"Read","query":"query Read { viewer { login } } mutation Write { createIssue(input: {}) { clientMutationId } }"}`)
 	selected, err := readOnlyRequestBody(http.MethodPost, "/graphql", body, nil)
