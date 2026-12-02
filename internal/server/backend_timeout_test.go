@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestWithToolTimeout(t *testing.T) {
+func TestWithToolTimeoutAdditionalCoverage(t *testing.T) {
 	for _, tt := range []struct {
 		name        string
 		cfg         *config.Config

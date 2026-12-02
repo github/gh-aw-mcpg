@@ -177,26 +177,26 @@ func (us *UnifiedServer) isToolAllowed(serverID, toolName string) bool {
 	return allowed
 }
 
-const securityAlertResponseWithheldMessage = "The security alert update was sent, but its response was withheld by data access policy. Verify the alert state before retrying."
-
-// withToolTimeout applies the per-server timeout, falling back to the gateway
-// timeout. The caller must invoke cancel, which is a no-op if neither is set.
-func (us *UnifiedServer) withToolTimeout(ctx context.Context, serverID, caller string) (context.Context, context.CancelFunc) {
+// withToolTimeout applies the per-server tool timeout, falling back to the gateway
+// timeout. With neither configured, it returns the original context and a no-op cancel.
+func (us *UnifiedServer) withToolTimeout(ctx context.Context, serverID, operation string) (context.Context, context.CancelFunc) {
 	toolTimeout := 0
 	if us.cfg != nil {
-		if serverCfg := us.cfg.Servers[serverID]; serverCfg != nil && serverCfg.ToolTimeout > 0 {
+		if serverCfg, ok := us.cfg.Servers[serverID]; ok && serverCfg != nil && serverCfg.ToolTimeout > 0 {
 			toolTimeout = serverCfg.ToolTimeout
-			logUnified.Printf("%s: using per-server tool_timeout=%d for serverID=%s", caller, toolTimeout, serverID)
+			logUnified.Printf("%s: using per-server tool_timeout=%d for serverID=%s", operation, toolTimeout, serverID)
 		} else if us.cfg.Gateway != nil && us.cfg.Gateway.ToolTimeout > 0 {
 			toolTimeout = us.cfg.Gateway.ToolTimeout
 		}
 	}
 	if toolTimeout > 0 {
-		logUnified.Printf("%s: applying timeout: serverID=%s, timeoutSeconds=%d", caller, serverID, toolTimeout)
+		logUnified.Printf("%s: applying timeout: serverID=%s, timeoutSeconds=%d", operation, serverID, toolTimeout)
 		return context.WithTimeout(ctx, time.Duration(toolTimeout)*time.Second)
 	}
 	return ctx, func() {}
 }
+
+const securityAlertResponseWithheldMessage = "The security alert update was sent, but its response was withheld by data access policy. Verify the alert state before retrying."
 
 // callBackendTool calls a tool on a backend server with DIFC enforcement
 func (us *UnifiedServer) callBackendTool(ctx context.Context, serverID, toolName string, args interface{}) (*sdk.CallToolResult, interface{}, error) {
