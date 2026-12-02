@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"time"
 
 	"github.com/github/gh-aw-mcpg/internal/difc"
 	"github.com/github/gh-aw-mcpg/internal/guard"
@@ -27,20 +26,8 @@ func (us *UnifiedServer) isPromptAllowed(serverID, promptName string) bool {
 func (us *UnifiedServer) callBackendPrompt(ctx context.Context, serverID, promptName string, args map[string]string) (*sdk.GetPromptResult, error) {
 	logUnified.Printf("callBackendPrompt: serverID=%s, promptName=%s", serverID, promptName)
 
-	toolTimeout := 0
-	if us.cfg != nil {
-		if serverCfg, ok := us.cfg.Servers[serverID]; ok && serverCfg != nil && serverCfg.ToolTimeout > 0 {
-			toolTimeout = serverCfg.ToolTimeout
-		} else if us.cfg.Gateway != nil && us.cfg.Gateway.ToolTimeout > 0 {
-			toolTimeout = us.cfg.Gateway.ToolTimeout
-		}
-	}
-	if toolTimeout > 0 {
-		logUnified.Printf("callBackendPrompt: applying timeout: serverID=%s, timeoutSeconds=%d", serverID, toolTimeout)
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, time.Duration(toolTimeout)*time.Second)
-		defer cancel()
-	}
+	ctx, cancel := us.withToolTimeout(ctx, serverID, "callBackendPrompt")
+	defer cancel()
 
 	sessionID := us.getSessionID(ctx)
 	agentID := guard.GetAgentIDFromContext(ctx)

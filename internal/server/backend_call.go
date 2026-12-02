@@ -177,6 +177,25 @@ func (us *UnifiedServer) isToolAllowed(serverID, toolName string) bool {
 	return allowed
 }
 
+// withToolTimeout applies the per-server tool timeout, falling back to the gateway
+// timeout. With neither configured, it returns the original context and a no-op cancel.
+func (us *UnifiedServer) withToolTimeout(ctx context.Context, serverID, operation string) (context.Context, context.CancelFunc) {
+	toolTimeout := 0
+	if us.cfg != nil {
+		if serverCfg, ok := us.cfg.Servers[serverID]; ok && serverCfg != nil && serverCfg.ToolTimeout > 0 {
+			toolTimeout = serverCfg.ToolTimeout
+			logUnified.Printf("%s: using per-server tool_timeout=%d for serverID=%s", operation, toolTimeout, serverID)
+		} else if us.cfg.Gateway != nil && us.cfg.Gateway.ToolTimeout > 0 {
+			toolTimeout = us.cfg.Gateway.ToolTimeout
+		}
+	}
+	if toolTimeout > 0 {
+		logUnified.Printf("%s: applying timeout: serverID=%s, timeoutSeconds=%d", operation, serverID, toolTimeout)
+		return context.WithTimeout(ctx, time.Duration(toolTimeout)*time.Second)
+	}
+	return ctx, func() {}
+}
+
 const securityAlertResponseWithheldMessage = "The security alert update was sent, but its response was withheld by data access policy. Verify the alert state before retrying."
 
 // callBackendTool calls a tool on a backend server with DIFC enforcement
@@ -185,25 +204,8 @@ func (us *UnifiedServer) callBackendTool(ctx context.Context, serverID, toolName
 	// The closure captures the request and validates before calling this method
 	logUnified.Printf("callBackendTool: serverID=%s, toolName=%s", serverID, toolName)
 
-	// Apply the configured tool timeout as a context deadline so backend calls
-	// (including HTTP backends) are bounded by toolTimeout rather than hanging
-	// indefinitely.  This is the primary enforcement point for the gateway's
-	// tool execution budget.
-	// Per-server tool_timeout takes precedence over the global gateway.tool_timeout.
-	toolTimeout := 0
-	if us.cfg != nil {
-		if serverCfg, ok := us.cfg.Servers[serverID]; ok && serverCfg != nil && serverCfg.ToolTimeout > 0 {
-			toolTimeout = serverCfg.ToolTimeout
-			logUnified.Printf("callBackendTool: using per-server tool_timeout=%d for serverID=%s", toolTimeout, serverID)
-		} else if us.cfg.Gateway != nil && us.cfg.Gateway.ToolTimeout > 0 {
-			toolTimeout = us.cfg.Gateway.ToolTimeout
-		}
-	}
-	if toolTimeout > 0 {
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, time.Duration(toolTimeout)*time.Second)
-		defer cancel()
-	}
+	ctx, cancel := us.withToolTimeout(ctx, serverID, "callBackendTool")
+	defer cancel()
 
 	// Start an OTEL span for the full tool call lifecycle (spans all phases 0–6)
 	// Attribute names follow the OpenTelemetry gen_ai semantic conventions
