@@ -102,7 +102,7 @@ func TestWithToolTimeout(t *testing.T) {
 			assert.False(t, deadline.Before(before.Add(tt.wantTimeout)))
 			assert.False(t, deadline.After(after.Add(tt.wantTimeout)))
 			cancel()
-			assert.ErrorIs(t, ctx.Err(), context.Canceled)
+			require.ErrorIs(t, ctx.Err(), context.Canceled)
 			assert.NoError(t, parent.Err())
 		})
 	}
