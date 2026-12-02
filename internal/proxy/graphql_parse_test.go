@@ -7,7 +7,62 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/vektah/gqlparser/v2/parser"
 )
+
+func TestGraphQLParserNestingDepthLimit(t *testing.T) {
+	const maxDepth = 1000
+	require.Equal(t, maxDepth, parser.MaxNestingDepth)
+	for _, depth := range []int{maxDepth, maxDepth + 1} {
+		query := strings.Repeat("{ viewer ", depth) + "login" + strings.Repeat("}", depth)
+		require.Less(t, 3*depth+2, graphqlTokenLimit, "the token limit must not mask the depth limit")
+		_, err := (&graphQLParseCache{}).parse(query)
+		if depth > maxDepth {
+			require.ErrorContains(t, err, "exceeded maximum nesting depth of 1000")
+		} else {
+			require.NoError(t, err, "queries at the nesting limit must remain valid")
+		}
+	}
+}
+
+func TestGraphQLParserBracedUnicodeEscapes(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		escape  string
+		invalid bool
+	}{
+		{name: "supplementary code point", escape: `\u{1F600}`},
+		{name: "eight digits", escape: `\u{0001F600}`},
+		{name: "nine digits", escape: `\u{00001F600}`, invalid: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			query := `query Read($text: String = "` + tc.escape + `") {
+				repository(owner:"o",name:"r") { pullRequest(number:42) { title } }
+			}`
+			parsed := &graphQLParseCache{}
+			doc, parseErr := parsed.parse(query)
+			body, err := json.Marshal(GraphQLRequest{Query: query})
+			require.NoError(t, err)
+			selected, selectionErr := selectReadOnlyGraphQLOperationParsed(body, parsed)
+			if tc.invalid {
+				require.Error(t, parseErr)
+				require.ErrorIs(t, selectionErr, errReadOnlyDenied)
+				assert.Empty(t, selected)
+				return
+			}
+			require.NoError(t, parseErr)
+			require.NoError(t, selectionErr)
+			assert.Equal(t, "😀", doc.Operations[0].VariableDefinitions.ForName("text").DefaultValue.Raw)
+			rewritten := injectGuardFields(selected, "pull_request_read", parsed)
+			var request GraphQLRequest
+			require.NoError(t, json.Unmarshal(rewritten, &request))
+			assert.Contains(t, request.Query, tc.escape, "rewrites must preserve the original escape")
+			assert.Contains(t, request.Query, "author{login},authorAssociation,number,merged,title")
+			_, err = parsed.parse(request.Query)
+			require.NoError(t, err)
+		})
+	}
+}
 
 func TestGraphQLParseCache(t *testing.T) {
 	parsed := &graphQLParseCache{}
