@@ -7,8 +7,33 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/vektah/gqlparser/v2/lexer"
 	"github.com/vektah/gqlparser/v2/parser"
 )
+
+func TestGraphQLTokens(t *testing.T) {
+	query := "# préface 日本語 😀\n\"description\" # before operation\nquery Read { viewer { login } } # tail"
+	tokens, err := graphQLTokens(query)
+	require.NoError(t, err)
+	source := []rune(query)
+	var values []string
+	for _, token := range tokens {
+		assert.NotEqual(t, lexer.Comment, token.Kind)
+		assert.NotEqual(t, lexer.EOF, token.Kind)
+		values = append(values, string(source[token.Pos.Start:token.Pos.End]))
+	}
+	assert.Equal(t, []string{`"description"`, "query", "Read", "{", "viewer", "{", "login", "}", "}"}, values)
+
+	for _, query := range []string{"", "# comment only"} {
+		tokens, err := graphQLTokens(query)
+		require.NoError(t, err)
+		assert.Empty(t, tokens)
+	}
+
+	tokens, err = graphQLTokens("{ viewer { login } } ?")
+	require.Error(t, err)
+	assert.Nil(t, tokens, "lexer errors must not return partial tokens")
+}
 
 func TestGraphQLParserNestingDepthLimit(t *testing.T) {
 	const maxDepth = 1000

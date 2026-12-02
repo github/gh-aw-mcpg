@@ -9,6 +9,7 @@ import (
 	"github.com/github/gh-aw-mcpg/internal/logger"
 	"github.com/github/gh-aw-mcpg/internal/util"
 	"github.com/vektah/gqlparser/v2/ast"
+	"github.com/vektah/gqlparser/v2/lexer"
 	"github.com/vektah/gqlparser/v2/parser"
 )
 
@@ -30,6 +31,26 @@ func (c *graphQLParseCache) parse(query string) (*ast.QueryDocument, error) {
 		c.doc, c.err = parser.ParseQueryWithTokenLimit(&ast.Source{Input: query}, graphqlTokenLimit)
 	}
 	return c.doc, c.err
+}
+
+// graphQLTokens returns non-comment tokens without EOF, preserving source positions.
+func graphQLTokens(query string) ([]lexer.Token, error) {
+	tokenLexer := lexer.New(&ast.Source{Input: query})
+	var tokens []lexer.Token
+	for {
+		token, err := tokenLexer.ReadToken()
+		if err != nil {
+			return nil, err
+		}
+		switch token.Kind {
+		case lexer.EOF:
+			return tokens, nil
+		case lexer.Comment:
+			continue
+		default:
+			tokens = append(tokens, token)
+		}
+	}
 }
 
 func hasGraphQLQueryOverride(rawQuery string) bool {
@@ -328,6 +349,7 @@ func graphqlOperationText(
 	if operation.Position == nil {
 		return "", false
 	}
+	// gqlparser positions are rune offsets, not byte offsets.
 	source := []rune(query)
 	start := operation.Position.Start
 	if start < 0 || start >= len(source) {
