@@ -109,7 +109,8 @@ func NewProvider(requestURL, requestToken string) *Provider {
 		requestURL:   requestURL,
 		requestToken: requestToken,
 		httpClient: &http.Client{
-			Timeout: 10 * time.Second,
+			Timeout:       10 * time.Second,
+			CheckRedirect: httputil.NoRedirectPolicy,
 		},
 		cache: make(map[string]*cachedToken),
 	}

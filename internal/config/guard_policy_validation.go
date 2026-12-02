@@ -12,6 +12,20 @@ import (
 
 const errMsgPolicyMissingKey = "policy must include allow-only or write-sink"
 
+// validateGuardPolicies validates all per-server guard policies in the config.
+// It iterates over cfg.Guards and calls ValidateGuardPolicy for each non-nil policy.
+func validateGuardPolicies(cfg *Config) error {
+	logGuardPolicy.Printf("Validating guard policies: count=%d", len(cfg.Guards))
+	for name, guardCfg := range cfg.Guards {
+		if guardCfg != nil && guardCfg.Policy != nil {
+			if err := ValidateGuardPolicy(guardCfg.Policy); err != nil {
+				return fmt.Errorf("invalid policy for guard '%s': %w", name, err)
+			}
+		}
+	}
+	return nil
+}
+
 // ValidateGuardPolicy validates AllowOnly or WriteSink policy input.
 func ValidateGuardPolicy(policy *GuardPolicy) error {
 	if policy == nil {

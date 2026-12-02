@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/github/gh-aw-mcpg/internal/httputil"
 	"github.com/github/gh-aw-mcpg/internal/logger"
 )
 
@@ -18,7 +19,10 @@ const GitHubUserAgent = "awmg/1.0"
 
 // defaultGitHubHTTPClient applies a finite timeout so outbound GitHub API
 // requests cannot hang indefinitely when no explicit context deadline is set.
-var defaultGitHubHTTPClient = &http.Client{Timeout: 30 * time.Second}
+var defaultGitHubHTTPClient = &http.Client{
+	Timeout:       30 * time.Second,
+	CheckRedirect: httputil.NoRedirectPolicy,
+}
 
 // TokenAuthHeader formats a token as a GitHub Authorization header value.
 // Callers are responsible for checking whether a token is available.
@@ -47,7 +51,8 @@ func ApplyGitHubAPIHeaders(req *http.Request, authHeader string) {
 // the response. apiBaseURL is the API root (e.g. "https://api.github.com"),
 // path is the request path (e.g. "/repos/owner/repo"), and authHeader is the
 // full Authorization header value (e.g. "token xyz"). The caller is responsible
-// for closing the response body. Request duration is bounded by whichever
+// for closing the response body. Redirects are returned without being followed.
+// Request duration is bounded by whichever
 // happens first: ctx cancellation/deadline or the helper client timeout.
 func DoGitHubGET(ctx context.Context, apiBaseURL, path, authHeader string) (*http.Response, error) {
 	logHTTP.Printf("GitHub GET: baseURL=%q, path=%q, hasAuth=%v", apiBaseURL, path, authHeader != "")
