@@ -300,8 +300,21 @@ a fresh parse before routing and field injection, so source offsets remain valid
 
 Parser and lexer positions are rune offsets, not byte offsets. Source-preserving
 rewrites retain lexer passes because operation/fragment positions exclude leading
-descriptions, and fragment-spread selections need the position of `...`.
+descriptions, and fragment-spread selections need the position of `...`. The AST's
+decoded `Description` strings do not preserve source spans or distinguish empty
+descriptions from absent ones, so they cannot replace this tracking.
 Unicode regression tests cover both operation selection and PR-field injection.
+
+The handler rejects parse and lexer errors during operation selection before
+routing or injecting guard fields, using the same exact-source parse cache.
+The PR-field injection helper's unchanged-query fallback therefore cannot forward
+malformed input through this path.
+
+Before upgrading gqlparser, re-run the depth-limit and braced-Unicode regression
+tests in `internal/proxy/graphql_parse_test.go` and verify release provenance
+against the module source. The v2.5.64 release notes name
+`StevenACoffman/gqlparser` as the signing identity, while the Go module origin is
+`vektah/gqlparser`; do not assume those identities are interchangeable.
 
 When the upstream API base is GHES-style `.../api/v3`, GraphQL forwarding is rewritten to `.../api/graphql` to match GHES routing.
 

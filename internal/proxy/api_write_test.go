@@ -37,6 +37,8 @@ func TestAPIWriteDeniedBeforeForwarding(t *testing.T) {
 		{"selected mutation", http.MethodPost, "/graphql", `{"query":"query Read { viewer { login } } mutation Write { viewer { login } }","operationName":"Write"}`},
 		{"ambiguous operation", http.MethodPost, "/graphql", `{"query":"query Read { viewer { login } } mutation Write { viewer { login } }"}`},
 		{"malformed graphql", http.MethodPost, "/graphql", `{"query":"mutation {"}`},
+		{"malformed graphql read", http.MethodPost, "/graphql", `{"query":"{ repository(owner:\"org\",name:\"repo\") { issues { nodes { title } } }"}`},
+		{"graphql read with lexer error", http.MethodPost, "/graphql", `{"query":"{ repository(owner:\"org\",name:\"repo\") { pullRequest(number:42) { title } } } ? "}`},
 		{"subscription", http.MethodPost, "/graphql", `{"query":"subscription { viewer { login } }"}`},
 		{"graphql query string override", http.MethodPost, "/graphql?query=mutation", `{"query":"{ viewer { login } }"}`},
 		{"graphql operation selection override", http.MethodPost, "/graphql?operationName=Write", `{"query":"query Read { viewer { login } }","operationName":"Read"}`},

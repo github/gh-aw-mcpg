@@ -7,7 +7,120 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/vektah/gqlparser/v2/lexer"
+	"github.com/vektah/gqlparser/v2/parser"
 )
+
+func TestGraphQLTokens(t *testing.T) {
+	query := "# préface 日本語 😀\n\"description\" # before operation\nquery Read { viewer { login } } # tail"
+	tokens, err := graphQLTokens(query)
+	require.NoError(t, err)
+	source := []rune(query)
+	var values []string
+	for _, token := range tokens {
+		assert.NotEqual(t, lexer.Comment, token.Kind)
+		assert.NotEqual(t, lexer.EOF, token.Kind)
+		values = append(values, string(source[token.Pos.Start:token.Pos.End]))
+	}
+	assert.Equal(t, []string{`"description"`, "query", "Read", "{", "viewer", "{", "login", "}", "}"}, values)
+
+	for _, query := range []string{"", "# comment only"} {
+		tokens, err := graphQLTokens(query)
+		require.NoError(t, err)
+		assert.Empty(t, tokens)
+	}
+
+	tokens, err = graphQLTokens("{ viewer { login } } ?")
+	require.Error(t, err)
+	assert.Nil(t, tokens, "lexer errors must not return partial tokens")
+}
+
+func TestGraphQLParserNestingDepthLimit(t *testing.T) {
+	const maxDepth = 1000
+	require.Equal(t, maxDepth, parser.MaxNestingDepth)
+	for _, tc := range []struct {
+		name  string
+		build func(int) string
+	}{
+		{
+			name: "selection sets",
+			build: func(depth int) string {
+				return strings.Repeat("{ viewer ", depth) + "login" + strings.Repeat("}", depth)
+			},
+		},
+		{
+			name: "list values",
+			build: func(depth int) string {
+				// The enclosing selection set also consumes one nesting level.
+				return "{ viewer(arg:" + strings.Repeat("[", depth-1) + "1" + strings.Repeat("]", depth-1) + ") }"
+			},
+		},
+		{
+			name: "object values",
+			build: func(depth int) string {
+				// The enclosing selection set also consumes one nesting level.
+				return "{ viewer(arg:" + strings.Repeat("{a:", depth-1) + "1" + strings.Repeat("}", depth-1) + ") }"
+			},
+		},
+		{
+			name: "variable types",
+			build: func(depth int) string {
+				return "query($v: " + strings.Repeat("[", depth) + "String" + strings.Repeat("]", depth) + ") { viewer }"
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, depth := range []int{maxDepth, maxDepth + 1} {
+				require.Less(t, 4*depth+10, graphqlTokenLimit, "the token limit must not mask the depth limit")
+				_, err := (&graphQLParseCache{}).parse(tc.build(depth))
+				if depth > maxDepth {
+					require.ErrorContains(t, err, "exceeded maximum nesting depth of 1000")
+				} else {
+					require.NoError(t, err, "queries at the nesting limit must remain valid")
+				}
+			}
+		})
+	}
+}
+
+func TestGraphQLParserBracedUnicodeEscapes(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		escape  string
+		invalid bool
+	}{
+		{name: "supplementary code point", escape: `\u{1F600}`},
+		{name: "eight digits", escape: `\u{0001F600}`},
+		{name: "nine digits", escape: `\u{00001F600}`, invalid: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			query := `query Read($text: String = "` + tc.escape + `") {
+				repository(owner:"o",name:"r") { pullRequest(number:42) { title } }
+			}`
+			parsed := &graphQLParseCache{}
+			doc, parseErr := parsed.parse(query)
+			body, err := json.Marshal(GraphQLRequest{Query: query})
+			require.NoError(t, err)
+			selected, selectionErr := selectReadOnlyGraphQLOperationParsed(body, parsed)
+			if tc.invalid {
+				require.Error(t, parseErr)
+				require.ErrorIs(t, selectionErr, errReadOnlyDenied)
+				assert.Empty(t, selected)
+				return
+			}
+			require.NoError(t, parseErr)
+			require.NoError(t, selectionErr)
+			assert.Equal(t, "😀", doc.Operations[0].VariableDefinitions.ForName("text").DefaultValue.Raw)
+			rewritten := injectGuardFields(selected, "pull_request_read", parsed)
+			var request GraphQLRequest
+			require.NoError(t, json.Unmarshal(rewritten, &request))
+			assert.Contains(t, request.Query, tc.escape, "rewrites must preserve the original escape")
+			assert.Contains(t, request.Query, "author{login},authorAssociation,number,merged,title")
+			_, err = parsed.parse(request.Query)
+			require.NoError(t, err)
+		})
+	}
+}
 
 func TestGraphQLParseCache(t *testing.T) {
 	parsed := &graphQLParseCache{}

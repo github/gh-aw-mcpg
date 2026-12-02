@@ -178,6 +178,7 @@ func selectReadOnlyGraphQLOperationParsed(body []byte, parsed *graphQLParseCache
 		return nil, errReadOnlyDenied
 	}
 
+	// gqlparser positions are rune offsets, not byte offsets.
 	runes := []rune(request.Query)
 	definitionStarts := make(map[int]int, len(doc.Operations)+len(doc.Fragments))
 	for _, operation := range doc.Operations {
@@ -186,14 +187,15 @@ func selectReadOnlyGraphQLOperationParsed(body []byte, parsed *graphQLParseCache
 	for _, fragment := range doc.Fragments {
 		definitionStarts[fragment.Position.Start] = fragment.Position.Start
 	}
-	tokenLexer := lexer.New(&ast.Source{Input: request.Query})
+	tokens, err := graphQLTokens(request.Query)
+	if err != nil {
+		return nil, errReadOnlyDenied
+	}
 	var previousToken lexer.Token
 	orderedDefinitionPositions := make([]int, 0, len(definitionStarts))
-	for {
-		token, err := tokenLexer.ReadToken()
-		if err != nil {
-			return nil, errReadOnlyDenied
-		}
+	// AST Description strings have no source span and cannot distinguish an
+	// empty description from no description, so track their tokens instead.
+	for _, token := range tokens {
 		if _, isDefinition := definitionStarts[token.Pos.Start]; isDefinition &&
 			(previousToken.Kind == lexer.String || previousToken.Kind == lexer.BlockString) {
 			definitionStarts[token.Pos.Start] = previousToken.Pos.Start
@@ -201,12 +203,7 @@ func selectReadOnlyGraphQLOperationParsed(body []byte, parsed *graphQLParseCache
 		if _, isDefinition := definitionStarts[token.Pos.Start]; isDefinition {
 			orderedDefinitionPositions = append(orderedDefinitionPositions, token.Pos.Start)
 		}
-		if token.Kind != lexer.Comment {
-			previousToken = token
-		}
-		if token.Kind == lexer.EOF {
-			break
-		}
+		previousToken = token
 	}
 
 	type definition struct {

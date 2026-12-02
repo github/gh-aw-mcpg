@@ -158,28 +158,23 @@ func injectGuardFields(body []byte, toolName string, parsed *graphQLParseCache) 
 
 // injectPRGuardFieldsParsed checks each resource selection independently: a nested
 // review's author fields must not satisfy the enclosing PR's requirements.
+// The handler rejects malformed queries before injection using the same parse cache.
 func injectPRGuardFieldsParsed(query string, parsed *graphQLParseCache) string {
 	doc, err := parsed.parse(query)
 	if err != nil {
 		return query
 	}
+	tokens, err := graphQLTokens(query)
+	if err != nil {
+		return query
+	}
 	spreadStarts := make(map[int]int)
-	tokenLexer := lexer.New(&ast.Source{Input: query})
 	var previous lexer.Token
-	for {
-		token, err := tokenLexer.ReadToken()
-		if err != nil {
-			return query
+	for _, token := range tokens {
+		if previous.Kind == lexer.Spread {
+			spreadStarts[token.Pos.Start] = previous.Pos.Start
 		}
-		if token.Kind == lexer.EOF {
-			break
-		}
-		if token.Kind != lexer.Comment {
-			if previous.Kind == lexer.Spread {
-				spreadStarts[token.Pos.Start] = previous.Pos.Start
-			}
-			previous = token
-		}
+		previous = token
 	}
 	type insertion struct {
 		offset int
@@ -270,6 +265,7 @@ func injectPRGuardFieldsParsed(query string, parsed *graphQLParseCache) string {
 		walk(operation.SelectionSet, "")
 	}
 	sort.Slice(insertions, func(i, j int) bool { return insertions[i].offset > insertions[j].offset })
+	// gqlparser positions are rune offsets, not byte offsets.
 	source := []rune(query)
 	for _, edit := range insertions {
 		source = append(source[:edit.offset], append([]rune(edit.text), source[edit.offset:]...)...)
