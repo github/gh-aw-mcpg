@@ -38,15 +38,48 @@ func TestGraphQLTokens(t *testing.T) {
 func TestGraphQLParserNestingDepthLimit(t *testing.T) {
 	const maxDepth = 1000
 	require.Equal(t, maxDepth, parser.MaxNestingDepth)
-	for _, depth := range []int{maxDepth, maxDepth + 1} {
-		query := strings.Repeat("{ viewer ", depth) + "login" + strings.Repeat("}", depth)
-		require.Less(t, 3*depth+2, graphqlTokenLimit, "the token limit must not mask the depth limit")
-		_, err := (&graphQLParseCache{}).parse(query)
-		if depth > maxDepth {
-			require.ErrorContains(t, err, "exceeded maximum nesting depth of 1000")
-		} else {
-			require.NoError(t, err, "queries at the nesting limit must remain valid")
-		}
+	for _, tc := range []struct {
+		name  string
+		build func(int) string
+	}{
+		{
+			name: "selection sets",
+			build: func(depth int) string {
+				return strings.Repeat("{ viewer ", depth) + "login" + strings.Repeat("}", depth)
+			},
+		},
+		{
+			name: "list values",
+			build: func(depth int) string {
+				// The enclosing selection set also consumes one nesting level.
+				return "{ viewer(arg:" + strings.Repeat("[", depth-1) + "1" + strings.Repeat("]", depth-1) + ") }"
+			},
+		},
+		{
+			name: "object values",
+			build: func(depth int) string {
+				// The enclosing selection set also consumes one nesting level.
+				return "{ viewer(arg:" + strings.Repeat("{a:", depth-1) + "1" + strings.Repeat("}", depth-1) + ") }"
+			},
+		},
+		{
+			name: "variable types",
+			build: func(depth int) string {
+				return "query($v: " + strings.Repeat("[", depth) + "String" + strings.Repeat("]", depth) + ") { viewer }"
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, depth := range []int{maxDepth, maxDepth + 1} {
+				require.Less(t, 4*depth+10, graphqlTokenLimit, "the token limit must not mask the depth limit")
+				_, err := (&graphQLParseCache{}).parse(tc.build(depth))
+				if depth > maxDepth {
+					require.ErrorContains(t, err, "exceeded maximum nesting depth of 1000")
+				} else {
+					require.NoError(t, err, "queries at the nesting limit must remain valid")
+				}
+			}
+		})
 	}
 }
 
