@@ -9,8 +9,28 @@ import (
 )
 
 func TestNewControlCapabilityRejectsShortSecret(t *testing.T) {
-	_, err := NewControlCapability("too-short")
-	assert.Error(t, err)
+	tests := []struct {
+		name   string
+		secret string
+	}{
+		{name: "short literal", secret: "too-short"},
+		{name: "empty", secret: ""},
+		{name: "one byte below floor", secret: strings.Repeat("a", minControlCapabilityBytes-1)},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			capability, err := NewControlCapability(tt.secret)
+			require.Error(t, err)
+			assert.Nil(t, capability)
+			assert.ErrorContains(t, err, "must be at least 32 bytes")
+		})
+	}
+}
+
+func TestNewControlCapabilityAcceptsFloorLengthSecret(t *testing.T) {
+	capability, err := NewControlCapability(strings.Repeat("a", minControlCapabilityBytes))
+	require.NoError(t, err)
+	require.NotNil(t, capability)
 }
 
 func TestControlCapabilityAuthenticate(t *testing.T) {
@@ -18,40 +38,39 @@ func TestControlCapabilityAuthenticate(t *testing.T) {
 	capability, err := NewControlCapability(secret)
 	require.NoError(t, err)
 
-	t.Run("accepts bearer scheme", func(t *testing.T) {
-		assert.NoError(t, capability.Authenticate("Bearer "+secret))
-	})
+	const missing = "missing delegation-control capability"
+	const invalid = "invalid delegation-control capability"
 
-	t.Run("accepts bare value per MCP spec 7.1", func(t *testing.T) {
-		assert.NoError(t, capability.Authenticate(secret))
-	})
-
-	t.Run("rejects empty header", func(t *testing.T) {
-		assert.ErrorContains(t, capability.Authenticate(""), "missing delegation-control capability")
-	})
-
-	t.Run("rejects empty bearer", func(t *testing.T) {
-		assert.ErrorContains(t, capability.Authenticate("Bearer "), "missing delegation-control capability")
-	})
-
-	for _, prefix := range []string{"bearer ", "BEARER ", "Bearer  ", "Bearer\t", " Bearer ", "Bearer " + "Bearer ", "token "} {
-		t.Run("rejects prefix "+prefix, func(t *testing.T) {
-			assert.ErrorContains(t, capability.Authenticate(prefix+secret), "invalid delegation-control capability")
+	tests := []struct {
+		name    string
+		header  string
+		wantErr string
+	}{
+		{name: "accepts bearer scheme", header: "Bearer " + secret},
+		{name: "accepts bare value per MCP spec 7.1", header: secret},
+		{name: "rejects empty header", header: "", wantErr: missing},
+		{name: "rejects empty bearer", header: "Bearer ", wantErr: missing},
+		{name: "rejects lowercase bearer prefix", header: "bearer " + secret, wantErr: invalid},
+		{name: "rejects uppercase bearer prefix", header: "BEARER " + secret, wantErr: invalid},
+		{name: "rejects bearer with double space", header: "Bearer  " + secret, wantErr: invalid},
+		{name: "rejects bearer with tab separator", header: "Bearer\t" + secret, wantErr: invalid},
+		{name: "rejects leading space before bearer", header: " Bearer " + secret, wantErr: invalid},
+		{name: "rejects nested bearer prefix", header: "Bearer Bearer " + secret, wantErr: invalid},
+		{name: "rejects token scheme", header: "token " + secret, wantErr: invalid},
+		{name: "rejects wrong secret", header: strings.Repeat("b", 40), wantErr: invalid},
+		{name: "rejects truncated secret", header: secret[:len(secret)-1], wantErr: invalid},
+		{name: "rejects arbitrary secret of same length", header: strings.Repeat("c", 40), wantErr: invalid},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := capability.Authenticate(tt.header)
+			if tt.wantErr == "" {
+				assert.NoError(t, err)
+				return
+			}
+			assert.ErrorContains(t, err, tt.wantErr)
 		})
 	}
-
-	t.Run("rejects wrong secret", func(t *testing.T) {
-		assert.Error(t, capability.Authenticate(strings.Repeat("b", 40)))
-	})
-
-	t.Run("rejects truncated secret", func(t *testing.T) {
-		assert.Error(t, capability.Authenticate(secret[:len(secret)-1]))
-	})
-
-	t.Run("rejects another arbitrary secret of the same length", func(t *testing.T) {
-		unrelatedSecret := strings.Repeat("c", 40)
-		assert.Error(t, capability.Authenticate(unrelatedSecret))
-	})
 }
 
 func TestControlCapabilityAuthenticateSecretWithBearerPrefix(t *testing.T) {
@@ -59,6 +78,6 @@ func TestControlCapabilityAuthenticateSecretWithBearerPrefix(t *testing.T) {
 	capability, err := NewControlCapability(secret)
 	require.NoError(t, err)
 
-	assert.NoError(t, capability.Authenticate("Bearer "+secret))
-	assert.Error(t, capability.Authenticate(secret))
+	assert.NoError(t, capability.Authenticate("Bearer "+secret), "one Bearer prefix is stripped from the header before comparison")
+	assert.Error(t, capability.Authenticate(secret), "bare secret that itself starts with Bearer must not match a stripped header")
 }
