@@ -37,6 +37,7 @@ const WRITE_OPERATIONS: &[&str] = &[
     tool_names::DELETE_REPOSITORY,
     tool_names::DISCUSSION_COMMENT_WRITE, // creates or edits GitHub Discussion comments
     "dismiss_notification",
+    "enable_pull_request_auto_merge", // enables GitHub auto-merge for a pull request
     tool_names::FORK_REPOSITORY,
     tool_names::LABEL_WRITE,
     "mark_all_notifications_read",
@@ -314,6 +315,15 @@ mod tests {
             assert!(is_write_operation(tool), "{tool}");
             assert!(!is_read_write_operation(tool), "{tool}");
         }
+    }
+
+    #[test]
+    fn test_enable_pull_request_auto_merge_is_upstream_write_operation() {
+        let tool = "enable_pull_request_auto_merge";
+        assert!(WRITE_OPERATIONS.binary_search(&tool).is_ok());
+        assert!(CLI_WRITE_OPERATIONS.binary_search(&tool).is_err());
+        assert!(is_write_operation(tool));
+        assert!(!is_read_write_operation(tool));
     }
 
     #[test]
