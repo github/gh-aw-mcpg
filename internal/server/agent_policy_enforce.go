@@ -1,8 +1,6 @@
 package server
 
 import (
-	"context"
-
 	"github.com/github/gh-aw-mcpg/internal/config"
 	"github.com/github/gh-aw-mcpg/internal/delegation"
 	"github.com/github/gh-aw-mcpg/internal/logger"
@@ -85,9 +83,7 @@ func createAgentFilteredUnifiedServer(us *UnifiedServer, agentID string) *sdk.Se
 		agentID,
 		unifiedToolIdentity,
 		us.agentCanUseTool,
-		func(toolInfo ToolInfo) func(context.Context, *sdk.CallToolRequest, interface{}) (*sdk.CallToolResult, interface{}, error) {
-			return toolInfo.Handler
-		},
+		toolInfoHandler,
 	)
 
 	logger.LogInfo("client", "Built per-agent unified tool view: agent=%s, tools=%d",
@@ -107,9 +103,7 @@ func createDelegationFilteredUnifiedServer(us *UnifiedServer) *sdk.Server {
 		func(_ string, serverID, toolName string) bool {
 			return serverID == "github" && delegation.IsDelegatedTool(toolName)
 		},
-		func(toolInfo ToolInfo) func(context.Context, *sdk.CallToolRequest, interface{}) (*sdk.CallToolResult, interface{}, error) {
-			return toolInfo.Handler
-		},
+		toolInfoHandler,
 	)
 
 	logger.LogInfo("client", "Built delegated unified tool view: tools=%d", registered)
@@ -128,9 +122,7 @@ func createDelegationFilteredServer(unifiedServer *UnifiedServer, backendID stri
 		server,
 		tools,
 		"delegation",
-		func(toolInfo ToolInfo) (string, string) {
-			return backendID, toolInfo.Name
-		},
+		backendToolIdentity(backendID),
 		func(_ string, _ string, toolName string) bool {
 			return delegation.IsDelegatedTool(toolName)
 		},

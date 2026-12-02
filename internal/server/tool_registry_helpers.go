@@ -74,6 +74,18 @@ func unifiedHandlerFor(us *UnifiedServer, backendID, handlerLabel string) func(T
 	}
 }
 
+// backendToolIdentity pairs a routed tool's name with its backend ID.
+func backendToolIdentity(backendID string) func(ToolInfo) (string, string) {
+	return func(toolInfo ToolInfo) (string, string) {
+		return backendID, toolInfo.Name
+	}
+}
+
+// toolInfoHandler selects the handler stored in a tool's metadata.
+func toolInfoHandler(toolInfo ToolInfo) func(context.Context, *sdk.CallToolRequest, interface{}) (*sdk.CallToolResult, interface{}, error) {
+	return toolInfo.Handler
+}
+
 // registerFilteredTools registers tools allowed for an agent and returns their count.
 func registerFilteredTools(
 	server *sdk.Server,

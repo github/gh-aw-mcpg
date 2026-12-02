@@ -53,9 +53,7 @@ func createAgentFilteredServer(unifiedServer *UnifiedServer, backendID, agentID 
 		server,
 		tools,
 		agentID,
-		func(toolInfo ToolInfo) (string, string) {
-			return backendID, toolInfo.Name
-		},
+		backendToolIdentity(backendID),
 		unifiedServer.agentCanUseTool,
 		unifiedHandlerFor(unifiedServer, backendID, "unified"),
 	)
