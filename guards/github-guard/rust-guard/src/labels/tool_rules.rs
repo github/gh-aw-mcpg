@@ -1002,7 +1002,10 @@ pub fn apply_tool_labels(
             secrecy = apply_repo_visibility_secrecy(owner, repo, repo_id, secrecy, ctx);
             integrity = writer_integrity(repo_id, ctx);
             if tool_name == "enable_pull_request_auto_merge" && !owner.is_empty() && !repo.is_empty() {
-                if let Some(number) = extract_number_as_string(tool_args, field_names::PULL_NUMBER) {
+                if let Some(number) = extract_number_as_string(tool_args, field_names::PULL_NUMBER)
+                    .and_then(|number| number.parse::<i32>().ok())
+                    .filter(|number| *number > 0)
+                {
                     desc = format!(
                         "{}{}#{}",
                         desc_prefix::PR,
