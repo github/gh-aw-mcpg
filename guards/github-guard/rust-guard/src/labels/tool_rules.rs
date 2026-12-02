@@ -114,30 +114,45 @@ fn graphql_has_repository_fields(tool_args: &Value) -> bool {
         .unwrap_or(false)
 }
 
-/// Returns the governance integrity; `secrecy` and `baseline_scope` are updated in place.
-fn apply_governance_labels(
+/// Result of applying governance label rules.
+struct GovernanceLabels<'a> {
+    secrecy: Vec<String>,
+    integrity: Vec<String>,
+    baseline_scope: Cow<'a, str>,
+}
+
+/// Returns the computed governance labels (secrecy, integrity, and baseline scope) together.
+fn apply_governance_labels<'a>(
     tool_args: &Value,
     owner: &str,
     repo: &str,
     repo_id: &str,
-    secrecy: &mut Vec<String>,
-    baseline_scope: &mut Cow<'_, str>,
+    secrecy: Vec<String>,
+    baseline_scope: Cow<'a, str>,
     ctx: &PolicyContext,
-) -> Vec<String> {
+) -> GovernanceLabels<'a> {
     let scope = match get_str_or(tool_args, "level", "") {
         "organization" => get_first_non_empty_field(tool_args, ORG_FIELD_ALIASES),
         "enterprise" => get_first_non_empty_field(tool_args, &["enterprise", "enterprise_name"]),
         _ => "",
     };
 
-    if scope.is_empty() {
-        *secrecy =
-            apply_repo_visibility_secrecy(owner, repo, repo_id, std::mem::take(secrecy), ctx);
-        writer_integrity(repo_id, ctx)
+    let mut baseline_scope = baseline_scope;
+    let (secrecy, integrity) = if scope.is_empty() {
+        let secrecy = apply_repo_visibility_secrecy(owner, repo, repo_id, secrecy, ctx);
+        let integrity = writer_integrity(repo_id, ctx);
+        (secrecy, integrity)
     } else {
-        *secrecy = private_scope_label(scope);
-        *baseline_scope = Cow::Owned(scope.to_string());
-        writer_integrity(scope, ctx)
+        let secrecy = private_scope_label(scope);
+        baseline_scope = Cow::Owned(scope.to_string());
+        let integrity = writer_integrity(scope, ctx);
+        (secrecy, integrity)
+    };
+
+    GovernanceLabels {
+        secrecy,
+        integrity,
+        baseline_scope,
     }
 }
 
