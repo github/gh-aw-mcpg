@@ -204,6 +204,11 @@ func (us *UnifiedServer) callBackendTool(ctx context.Context, serverID, toolName
 	// The closure captures the request and validates before calling this method
 	logUnified.Printf("callBackendTool: serverID=%s, toolName=%s", serverID, toolName)
 
+	// Apply the configured tool timeout as a context deadline so backend calls
+	// (including HTTP backends) are bounded by toolTimeout rather than hanging
+	// indefinitely.  This is the primary enforcement point for the gateway's
+	// tool execution budget.
+	// Per-server tool_timeout takes precedence over the global gateway.tool_timeout.
 	ctx, cancel := us.withToolTimeout(ctx, serverID, "callBackendTool")
 	defer cancel()
 

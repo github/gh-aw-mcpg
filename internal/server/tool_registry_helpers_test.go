@@ -20,6 +20,7 @@ func TestBackendToolIdentity(t *testing.T) {
 	}{
 		{"unprefixed", "github", ToolInfo{Name: "issue_read", BackendID: "github"}},
 		{"prefixed name preserved", "github", ToolInfo{Name: "github___issue_read"}},
+		{"separator preserved", "fetch", ToolInfo{Name: "test___tool", BackendID: "ignored"}},
 		{"backend metadata ignored", "fetch", ToolInfo{Name: "get", BackendID: "github"}},
 		{"empty", "", ToolInfo{}},
 	} {
