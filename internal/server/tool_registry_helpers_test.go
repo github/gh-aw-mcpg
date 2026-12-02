@@ -12,6 +12,46 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestBackendToolIdentity(t *testing.T) {
+	for _, backendID := range []string{"github", "fetch"} {
+		t.Run(backendID, func(t *testing.T) {
+			identity := backendToolIdentity(backendID)
+			for _, name := range []string{"issue_read", "test___tool"} {
+				gotBackend, gotName := identity(ToolInfo{BackendID: "ignored", Name: name})
+				assert.Equal(t, backendID, gotBackend)
+				assert.Equal(t, name, gotName)
+			}
+		})
+	}
+}
+
+func TestToolInfoHandler(t *testing.T) {
+	assert.Nil(t, toolInfoHandler(ToolInfo{}))
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	req := &sdk.CallToolRequest{}
+	wantResult := &sdk.CallToolResult{}
+	wantState := &struct{}{}
+	wantErr := errors.New("handler failure")
+	called := false
+	handler := toolInfoHandler(ToolInfo{
+		Handler: func(gotCtx context.Context, gotReq *sdk.CallToolRequest, state interface{}) (*sdk.CallToolResult, interface{}, error) {
+			called = true
+			assert.Same(t, ctx, gotCtx)
+			assert.Same(t, req, gotReq)
+			assert.Same(t, wantState, state)
+			return wantResult, state, wantErr
+		},
+	})
+	require.NotNil(t, handler)
+	result, state, err := handler(ctx, req, wantState)
+	assert.True(t, called)
+	assert.Same(t, wantResult, result)
+	assert.Same(t, wantState, state)
+	assert.ErrorIs(t, err, wantErr)
+}
+
 func TestUnifiedHandlerFor(t *testing.T) {
 	t.Setenv(logger.EnvDebug, "server:routed")
 	originalLogger := logRouted

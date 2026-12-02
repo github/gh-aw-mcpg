@@ -59,6 +59,16 @@ func registerToolWithoutValidation(server *sdk.Server, tool *sdk.Tool, handler f
 	})
 }
 
+func backendToolIdentity(backendID string) func(ToolInfo) (string, string) {
+	return func(toolInfo ToolInfo) (string, string) {
+		return backendID, toolInfo.Name
+	}
+}
+
+func toolInfoHandler(toolInfo ToolInfo) func(context.Context, *sdk.CallToolRequest, interface{}) (*sdk.CallToolResult, interface{}, error) {
+	return toolInfo.Handler
+}
+
 // unifiedHandlerFor resolves and wraps backend handlers for filtered routed tool views.
 func unifiedHandlerFor(us *UnifiedServer, backendID, handlerLabel string) func(ToolInfo) func(context.Context, *sdk.CallToolRequest, interface{}) (*sdk.CallToolResult, interface{}, error) {
 	return func(toolInfo ToolInfo) func(context.Context, *sdk.CallToolRequest, interface{}) (*sdk.CallToolResult, interface{}, error) {
