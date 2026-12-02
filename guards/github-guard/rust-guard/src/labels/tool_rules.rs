@@ -900,15 +900,18 @@ pub fn apply_tool_labels(
         tool_names::REPOSITORY_RULESET_READ | tool_names::CUSTOM_PROPERTIES_READ => {
             // Governance metadata is repository, organization, or enterprise scoped.
             // S = S(target); I = writer(target).
-            integrity = apply_governance_labels(
+            let labels = apply_governance_labels(
                 tool_args,
                 owner,
                 repo,
                 repo_id,
-                &mut secrecy,
-                &mut baseline_scope,
+                secrecy,
+                baseline_scope,
                 ctx,
             );
+            secrecy = labels.secrecy;
+            integrity = labels.integrity;
+            baseline_scope = labels.baseline_scope;
         }
 
         // === Repo-scoped write operations ===
@@ -1046,15 +1049,18 @@ pub fn apply_tool_labels(
 
         // === Governance writes (repository/org/enterprise-scoped) ===
         tool_names::CUSTOM_PROPERTIES_WRITE | tool_names::CREATE_REPOSITORY_RULESET => {
-            integrity = apply_governance_labels(
+            let labels = apply_governance_labels(
                 tool_args,
                 owner,
                 repo,
                 repo_id,
-                &mut secrecy,
-                &mut baseline_scope,
+                secrecy,
+                baseline_scope,
                 ctx,
             );
+            secrecy = labels.secrecy;
+            integrity = labels.integrity;
+            baseline_scope = labels.baseline_scope;
         }
 
         tool_names::DISCUSSION_COMMENT_WRITE => {
