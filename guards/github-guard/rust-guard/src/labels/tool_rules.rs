@@ -910,6 +910,7 @@ pub fn apply_tool_labels(
         | "create_pull_request_with_copilot"
         | "update_pull_request"
         | "merge_pull_request"
+        | "enable_pull_request_auto_merge"
         | "add_comment_to_pending_review"
         | "add_reply_to_pull_request_comment"
         // Discussion
@@ -1000,6 +1001,16 @@ pub fn apply_tool_labels(
         | "upload_release_asset" => {
             secrecy = apply_repo_visibility_secrecy(owner, repo, repo_id, secrecy, ctx);
             integrity = writer_integrity(repo_id, ctx);
+            if tool_name == "enable_pull_request_auto_merge" && !owner.is_empty() && !repo.is_empty() {
+                if let Some(number) = extract_number_as_string(tool_args, field_names::PULL_NUMBER) {
+                    desc = format!(
+                        "{}{}#{}",
+                        desc_prefix::PR,
+                        format_repo_id(owner, repo),
+                        number
+                    );
+                }
+            }
         }
 
         // === Issue/PR comment and review moderation ===
@@ -3718,6 +3729,44 @@ mod tests {
             super::super::helpers::none_integrity("", &ctx),
             "no-owner projects list should retain none-level integrity"
         );
+    }
+
+    #[test]
+    fn apply_tool_labels_enable_pull_request_auto_merge_is_repo_scoped_write() {
+        let ctx = default_ctx();
+        let owner = "octocat";
+        let repo = "auto-merge-labels";
+        let repo_id = "octocat/auto-merge-labels";
+
+        for private in [false, true] {
+            let _guard = super::super::backend::cache_repo_visibility_for_tests(repo_id, private);
+            let expected_secrecy = if private {
+                private_label(owner, repo, repo_id, &ctx)
+            } else {
+                vec![]
+            };
+            for pull_number in [serde_json::json!(42), serde_json::json!("42"), Value::Null] {
+                let mut args = serde_json::json!({"owner": owner, "repo": repo});
+                let expected_desc = if pull_number.is_null() {
+                    "auto-merge fallback"
+                } else {
+                    args["pull_number"] = pull_number;
+                    "pr:octocat/auto-merge-labels#42"
+                };
+                let (secrecy, integrity, desc) = apply_tool_labels(
+                    "enable_pull_request_auto_merge",
+                    &args,
+                    repo_id,
+                    vec!["private:stale".to_string()],
+                    none_integrity(repo_id, &ctx),
+                    "auto-merge fallback".to_string(),
+                    &ctx,
+                );
+                assert_eq!(secrecy, expected_secrecy, "private={private}");
+                assert_eq!(integrity, writer_integrity(repo_id, &ctx));
+                assert_eq!(desc, expected_desc);
+            }
+        }
     }
 
     #[test]
