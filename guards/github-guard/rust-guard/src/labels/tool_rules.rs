@@ -114,31 +114,45 @@ fn graphql_has_repository_fields(tool_args: &Value) -> bool {
         .unwrap_or(false)
 }
 
-#[allow(clippy::too_many_arguments)]
-fn apply_governance_labels(
+/// Result of applying governance label rules.
+struct GovernanceLabels<'a> {
+    secrecy: Vec<String>,
+    integrity: Vec<String>,
+    baseline_scope: Cow<'a, str>,
+}
+
+/// Returns the computed governance labels (secrecy, integrity, and baseline scope) together.
+fn apply_governance_labels<'a>(
     tool_args: &Value,
     owner: &str,
     repo: &str,
     repo_id: &str,
-    secrecy: &mut Vec<String>,
-    integrity: &mut Vec<String>,
-    baseline_scope: &mut Cow<'_, str>,
+    secrecy: Vec<String>,
+    baseline_scope: Cow<'a, str>,
     ctx: &PolicyContext,
-) {
+) -> GovernanceLabels<'a> {
     let scope = match get_str_or(tool_args, "level", "") {
         "organization" => get_first_non_empty_field(tool_args, ORG_FIELD_ALIASES),
         "enterprise" => get_first_non_empty_field(tool_args, &["enterprise", "enterprise_name"]),
         _ => "",
     };
 
-    if scope.is_empty() {
-        *secrecy =
-            apply_repo_visibility_secrecy(owner, repo, repo_id, std::mem::take(secrecy), ctx);
-        *integrity = writer_integrity(repo_id, ctx);
+    let mut baseline_scope = baseline_scope;
+    let (secrecy, integrity) = if scope.is_empty() {
+        let secrecy = apply_repo_visibility_secrecy(owner, repo, repo_id, secrecy, ctx);
+        let integrity = writer_integrity(repo_id, ctx);
+        (secrecy, integrity)
     } else {
-        *secrecy = private_scope_label(scope);
-        *integrity = writer_integrity(scope, ctx);
-        *baseline_scope = Cow::Owned(scope.to_string());
+        let secrecy = private_scope_label(scope);
+        baseline_scope = Cow::Owned(scope.to_string());
+        let integrity = writer_integrity(scope, ctx);
+        (secrecy, integrity)
+    };
+
+    GovernanceLabels {
+        secrecy,
+        integrity,
+        baseline_scope,
     }
 }
 
@@ -886,16 +900,18 @@ pub fn apply_tool_labels(
         tool_names::REPOSITORY_RULESET_READ | tool_names::CUSTOM_PROPERTIES_READ => {
             // Governance metadata is repository, organization, or enterprise scoped.
             // S = S(target); I = writer(target).
-            apply_governance_labels(
+            let labels = apply_governance_labels(
                 tool_args,
                 owner,
                 repo,
                 repo_id,
-                &mut secrecy,
-                &mut integrity,
-                &mut baseline_scope,
+                secrecy,
+                baseline_scope,
                 ctx,
             );
+            secrecy = labels.secrecy;
+            integrity = labels.integrity;
+            baseline_scope = labels.baseline_scope;
         }
 
         // === Repo-scoped write operations ===
@@ -1047,16 +1063,18 @@ pub fn apply_tool_labels(
 
         // === Governance writes (repository/org/enterprise-scoped) ===
         tool_names::CUSTOM_PROPERTIES_WRITE | tool_names::CREATE_REPOSITORY_RULESET => {
-            apply_governance_labels(
+            let labels = apply_governance_labels(
                 tool_args,
                 owner,
                 repo,
                 repo_id,
-                &mut secrecy,
-                &mut integrity,
-                &mut baseline_scope,
+                secrecy,
+                baseline_scope,
                 ctx,
             );
+            secrecy = labels.secrecy;
+            integrity = labels.integrity;
+            baseline_scope = labels.baseline_scope;
         }
 
         tool_names::DISCUSSION_COMMENT_WRITE => {
@@ -1514,7 +1532,7 @@ mod tests {
             ("Config/Secrets.JSON", true),
             ("配置/Secrets.JSON", true),
             ("配置/main.rs", false),
-            ("auth_toKen", true),
+            ("auth_to\u{212A}en", true), // KELVIN SIGN: folds to ASCII "k" under to_lowercase
             ("db_password.txt", true),
             ("auth_token", true),
             ("config/db_credentials.json", true),
