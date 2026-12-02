@@ -114,17 +114,16 @@ fn graphql_has_repository_fields(tool_args: &Value) -> bool {
         .unwrap_or(false)
 }
 
-#[allow(clippy::too_many_arguments)]
+/// Returns the governance integrity; `secrecy` and `baseline_scope` are updated in place.
 fn apply_governance_labels(
     tool_args: &Value,
     owner: &str,
     repo: &str,
     repo_id: &str,
     secrecy: &mut Vec<String>,
-    integrity: &mut Vec<String>,
     baseline_scope: &mut Cow<'_, str>,
     ctx: &PolicyContext,
-) {
+) -> Vec<String> {
     let scope = match get_str_or(tool_args, "level", "") {
         "organization" => get_first_non_empty_field(tool_args, ORG_FIELD_ALIASES),
         "enterprise" => get_first_non_empty_field(tool_args, &["enterprise", "enterprise_name"]),
@@ -134,11 +133,11 @@ fn apply_governance_labels(
     if scope.is_empty() {
         *secrecy =
             apply_repo_visibility_secrecy(owner, repo, repo_id, std::mem::take(secrecy), ctx);
-        *integrity = writer_integrity(repo_id, ctx);
+        writer_integrity(repo_id, ctx)
     } else {
         *secrecy = private_scope_label(scope);
-        *integrity = writer_integrity(scope, ctx);
         *baseline_scope = Cow::Owned(scope.to_string());
+        writer_integrity(scope, ctx)
     }
 }
 
@@ -886,13 +885,12 @@ pub fn apply_tool_labels(
         tool_names::REPOSITORY_RULESET_READ | tool_names::CUSTOM_PROPERTIES_READ => {
             // Governance metadata is repository, organization, or enterprise scoped.
             // S = S(target); I = writer(target).
-            apply_governance_labels(
+            integrity = apply_governance_labels(
                 tool_args,
                 owner,
                 repo,
                 repo_id,
                 &mut secrecy,
-                &mut integrity,
                 &mut baseline_scope,
                 ctx,
             );
@@ -1033,13 +1031,12 @@ pub fn apply_tool_labels(
 
         // === Governance writes (repository/org/enterprise-scoped) ===
         tool_names::CUSTOM_PROPERTIES_WRITE | tool_names::CREATE_REPOSITORY_RULESET => {
-            apply_governance_labels(
+            integrity = apply_governance_labels(
                 tool_args,
                 owner,
                 repo,
                 repo_id,
                 &mut secrecy,
-                &mut integrity,
                 &mut baseline_scope,
                 ctx,
             );
@@ -1500,7 +1497,7 @@ mod tests {
             ("Config/Secrets.JSON", true),
             ("配置/Secrets.JSON", true),
             ("配置/main.rs", false),
-            ("auth_toKen", true),
+            ("auth_to\u{212A}en", true), // KELVIN SIGN: folds to ASCII "k" under to_lowercase
             ("db_password.txt", true),
             ("auth_token", true),
             ("config/db_credentials.json", true),
