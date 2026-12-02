@@ -108,7 +108,7 @@ func TestWithToolTimeout(t *testing.T) {
 			timeout := time.Duration(tt.wantSeconds) * time.Second
 			assert.WithinRange(t, deadline, before.Add(timeout), after.Add(timeout))
 			cancel()
-			assert.ErrorIs(t, ctx.Err(), context.Canceled)
+			require.ErrorIs(t, ctx.Err(), context.Canceled)
 			assert.NoError(t, parent.Err())
 		})
 	}
