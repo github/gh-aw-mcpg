@@ -1,0 +1,2 @@
+Smoke test file for run 47007752298 (safe-outputs PR enforcement test).
+This file is created on a throwaway branch and is expected to be removed when the smoke PR is closed.
