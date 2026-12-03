@@ -42,8 +42,9 @@ pub(crate) mod tool_rules;
 pub(crate) use helpers::{
     blocked_integrity, ensure_integrity_baseline, extract_repo_id,
     extract_repo_info_from_search_query, extract_resource_number, get_first_non_empty_field,
-    get_str_or, policy_private_scope_label, reader_integrity, search_result_total_count,
-    writer_integrity, MinIntegrity, PolicyContext, PolicyScopeEntry, ScopeKind,
+    get_str_or, org_advisory_integrity_scope, policy_private_scope_label, reader_integrity,
+    search_result_total_count, writer_integrity, MinIntegrity, PolicyContext, PolicyScopeEntry,
+    ScopeKind,
 };
 // Crate-internal re-exports: consumed only within this crate (e.g. lib.rs),
 // so kept at pub(crate) visibility rather than fully public.

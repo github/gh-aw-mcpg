@@ -327,6 +327,23 @@ pub(crate) fn policy_scope_token(scopes: &[PolicyScopeEntry]) -> Cow<'_, str> {
     }
 }
 
+pub(crate) fn org_advisory_integrity_scope<'a>(
+    org: &'a str,
+    ctx: &'a PolicyContext,
+) -> Cow<'a, str> {
+    if ctx.scopes.iter().any(|entry| {
+        entry.scope_kind == ScopeKind::Owner
+            && entry
+                .scope_owner
+                .as_deref()
+                .is_some_and(|owner| owner.eq_ignore_ascii_case(org))
+    }) {
+        policy_scope_token(&ctx.scopes)
+    } else {
+        Cow::Borrowed(org)
+    }
+}
+
 fn repo_matches_scope(
     scope_kind: ScopeKind,
     owner: &str,

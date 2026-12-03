@@ -39,18 +39,20 @@ func TestCallBackendTool_CompiledGuardAdvisoryIntegrity(t *testing.T) {
 	for _, mode := range []string{"filter", "strict"} {
 		t.Run(mode, func(t *testing.T) {
 			for _, tool := range []struct {
+				caseName string
 				name     string
 				args     map[string]interface{}
 				repos    interface{}
 				private  bool
-				unscoped bool
 			}{
-				{"list_repository_security_advisories", map[string]interface{}{"owner": "test-org", "repo": "test-repo"}, []interface{}{"test-org/test-repo"}, true, false},
-				{"list_org_repository_security_advisories", map[string]interface{}{"org": "test-org"}, "all", true, true},
-				{"list_global_security_advisories", map[string]interface{}{}, "public", false, false},
-				{"get_global_security_advisory", map[string]interface{}{"ghsaId": "GHSA-0000-0000-0001"}, "public", false, false},
+				{"repository", "list_repository_security_advisories", map[string]interface{}{"owner": "test-org", "repo": "test-repo"}, []interface{}{"test-org/test-repo"}, true},
+				{"organization-all", "list_org_repository_security_advisories", map[string]interface{}{"org": "test-org"}, "all", true},
+				{"organization-owner-mixed-case", "list_org_repository_security_advisories", map[string]interface{}{"org": "Test-Org"}, []interface{}{"test-org/*"}, true},
+				{"organization-composite", "list_org_repository_security_advisories", map[string]interface{}{"org": "Test-Org"}, []interface{}{"test-org/*", "other/*"}, true},
+				{"global-list", "list_global_security_advisories", map[string]interface{}{}, "public", false},
+				{"global-get", "get_global_security_advisory", map[string]interface{}{"ghsaId": "GHSA-0000-0000-0001"}, "public", false},
 			} {
-				t.Run(tool.name, func(t *testing.T) {
+				t.Run(tool.caseName, func(t *testing.T) {
 					for _, shape := range []struct {
 						name  string
 						value interface{}
@@ -75,8 +77,7 @@ func TestCallBackendTool_CompiledGuardAdvisoryIntegrity(t *testing.T) {
 								integrity string
 								allowed   bool
 							}{
-								// Org-only arguments retain the existing bare private secrecy restriction.
-								{"scoped-none", tool.repos, config.IntegrityNone, !tool.unscoped},
+								{"scoped-none", tool.repos, config.IntegrityNone, true},
 								{"scoped-approved", tool.repos, config.IntegrityApproved, false},
 								{"public-none", "public", config.IntegrityNone, !tool.private},
 							} {
