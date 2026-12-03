@@ -247,10 +247,7 @@ fn resolve_author_integrity(
 /// `always_enrich` = false for list calls (per-item response labeling handles
 /// refinement); = true for single-issue reads where the full enrichment is
 /// applied at request time.
-#[allow(clippy::too_many_arguments)]
 fn apply_issue_read_enrichment(
-    owner: &str,
-    repo: &str,
     repo_id: &str,
     tool_args: &Value,
     mut desc: String,
@@ -258,6 +255,8 @@ fn apply_issue_read_enrichment(
     always_enrich: bool,
     ctx: &PolicyContext,
 ) -> (String, Vec<String>) {
+    let owner = get_str_or(tool_args, field_names::OWNER, "");
+    let repo = get_str_or(tool_args, field_names::REPO, "");
     if !owner.is_empty() && !repo.is_empty() {
         if let Some(issue_num) = extract_number_as_string(tool_args, field_names::ISSUE_NUMBER) {
             desc = format!(
@@ -374,7 +373,7 @@ pub fn apply_tool_labels(
             let enrich = tool_name == tool_names::GET_ISSUE
                 || (tool_name == tool_names::ISSUE_READ && method == method_values::GET);
             (desc, integrity) =
-                apply_issue_read_enrichment(owner, repo, repo_id, tool_args, desc, integrity, enrich, ctx);
+                apply_issue_read_enrichment(repo_id, tool_args, desc, integrity, enrich, ctx);
             if tool_name == tool_names::ISSUE_READ && method != method_values::GET {
                 integrity = vec![];
             }
@@ -384,7 +383,7 @@ pub fn apply_tool_labels(
             secrecy = apply_repo_visibility_secrecy(owner, repo, repo_id, secrecy, ctx);
             integrity = private_writer_integrity(repo_id, repo_private, ctx);
             (desc, integrity) =
-                apply_issue_read_enrichment(owner, repo, repo_id, tool_args, desc, integrity, true, ctx);
+                apply_issue_read_enrichment(repo_id, tool_args, desc, integrity, true, ctx);
         }
 
         tool_names::ISSUE_ARTIFACT_READ | tool_names::ISSUE_ARTIFACT_WRITE => {
