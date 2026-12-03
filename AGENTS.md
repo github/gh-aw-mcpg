@@ -4,7 +4,7 @@ Quick reference for AI agents working with MCP Gateway (Go-based MCP proxy serve
 
 ## Quick Start
 
-**Install**: `make install` (install toolchains and dependencies)  
+**Install**: `make install` (requires Go; installs golangci-lint and Go dependencies)  
 **Build**: `make build` (builds `awmg` binary)  
 **Test-Integration**: `make test-integration` (run binary integration tests, auto-builds binary if not present)  
 **Test-All**: `make test-all` (run both unit and integration tests; always builds the binary first)  
