@@ -1355,6 +1355,67 @@ mod tests {
     }
 
     #[test]
+    fn apply_issue_read_enrichment_derives_repo_from_tool_args() {
+        let ctx = default_ctx();
+        let repo_id = "github/copilot";
+        let integrity = reader_integrity(repo_id, &ctx);
+        for (args, expected_desc) in [
+            (
+                serde_json::json!({"owner": "github", "repo": "copilot", "issue_number": 42}),
+                "issue:github/copilot#42",
+            ),
+            (
+                serde_json::json!({"owner": "github", "repo": "copilot", "issue_number": "42"}),
+                "issue:github/copilot#42",
+            ),
+            (
+                serde_json::json!({"repo": "copilot", "issue_number": 42}),
+                "original",
+            ),
+            (
+                serde_json::json!({"owner": "github", "issue_number": 42}),
+                "original",
+            ),
+            (
+                serde_json::json!({"owner": "", "repo": "copilot", "issue_number": 42}),
+                "original",
+            ),
+            (
+                serde_json::json!({"owner": "github", "repo": "", "issue_number": 42}),
+                "original",
+            ),
+            (
+                serde_json::json!({"owner": null, "repo": "copilot", "issue_number": 42}),
+                "original",
+            ),
+            (
+                serde_json::json!({"owner": "github", "repo": 42, "issue_number": 42}),
+                "original",
+            ),
+            (
+                serde_json::json!({"owner": "github", "repo": "copilot"}),
+                "original",
+            ),
+        ] {
+            for always_enrich in [false, true] {
+                let result = apply_issue_read_enrichment(
+                    repo_id,
+                    &args,
+                    "original".to_string(),
+                    integrity.clone(),
+                    always_enrich,
+                    &ctx,
+                );
+                assert_eq!(
+                    result,
+                    (expected_desc.to_string(), integrity.clone()),
+                    "args={args}, always_enrich={always_enrich}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn apply_tool_labels_automation_operations() {
         let ctx = default_ctx();
         let owner = "automation-owner";
