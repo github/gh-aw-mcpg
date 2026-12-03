@@ -11,10 +11,15 @@ import (
 	"github.com/github/gh-aw-mcpg/internal/util"
 )
 
+var logPayloadStorage = logger.ForFile()
+
 // savePayload saves the payload to disk and returns the file path
 // The file is saved to {baseDir}/{sessionID}/{queryID}/payload.json
 // The returned path uses pathPrefix if provided, otherwise returns the actual filesystem path
 func savePayload(baseDir, pathPrefix, sessionID, queryID string, payload []byte) (string, error) {
+	logPayloadStorage.Printf("savePayload: baseDir=%s, queryID=%s, payloadBytes=%d, hasPathPrefix=%t",
+		baseDir, queryID, len(payload), pathPrefix != "")
+
 	// Create directory structure: {baseDir}/{sessionID}/{queryID}
 	dir := filepath.Join(baseDir, sessionID, queryID)
 
@@ -40,7 +45,9 @@ func savePayload(baseDir, pathPrefix, sessionID, queryID string, payload []byte)
 	if err := util.AtomicWriteFile(filePath, payload, 0600); err != nil {
 		sanitizedErr := strings.ReplaceAll(err.Error(), sessionID, util.HashIdentifierForLog(sessionID))
 		var publishedErr *util.AtomicWriteFilePublishedError
-		if !errors.As(err, &publishedErr) {
+		isPublished := errors.As(err, &publishedErr)
+		logPayloadStorage.Printf("Atomic write returned error: queryID=%s, publishedBeforeFailure=%t", queryID, isPublished)
+		if !isPublished {
 			logger.LogError("payload", "Failed to write payload file: session=%s, query=%s, size=%d bytes, error=%s",
 				util.HashIdentifierForLog(sessionID), queryID, payloadSize, sanitizedErr)
 			return "", fmt.Errorf("failed to write payload file: %s", sanitizedErr)
@@ -64,6 +71,8 @@ func savePayload(baseDir, pathPrefix, sessionID, queryID string, payload []byte)
 		returnPath = filepath.Join(pathPrefix, relPath)
 		logger.LogInfo("payload", "Remapped payload path for client: session=%s, query=%s, pathPrefix=%s",
 			util.HashIdentifierForLog(sessionID), queryID, pathPrefix)
+	} else {
+		logPayloadStorage.Print("No path prefix configured, returning filesystem path to client")
 	}
 
 	return returnPath, nil
