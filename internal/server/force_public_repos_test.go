@@ -469,16 +469,33 @@ func TestWorkflowRepoVisibility_SharedCache(t *testing.T) {
 }
 
 func TestWorkflowRepoVisibility_InvalidResponse(t *testing.T) {
-	for _, body := range []string{`{}`, `{"visibility":"public"} {}`, `{"visibility":42}`} {
+	for _, response := range []struct {
+		name   string
+		status int
+		body   string
+	}{
+		{"missing visibility", http.StatusOK, `{}`},
+		{"trailing JSON", http.StatusOK, `{"visibility":"public"} {}`},
+		{"invalid visibility", http.StatusOK, `{"visibility":42}`},
+		{"redirect", http.StatusMovedPermanently, `{"message":"Moved Permanently"}`},
+	} {
 		for _, sinkFirst := range []bool{false, true} {
-			t.Run(fmt.Sprintf("%s/sinkFirst=%t", body, sinkFirst), func(t *testing.T) {
+			t.Run(fmt.Sprintf("%s/sinkFirst=%t", response.name, sinkFirst), func(t *testing.T) {
 				t.Setenv(config.EnvForcePublicRepos, "true")
 				t.Setenv("GITHUB_REPOSITORY", "test-owner/test-repo")
 				t.Setenv("GITHUB_MCP_SERVER_TOKEN", "mock-token")
 				var calls atomic.Int32
-				apiServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				apiServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 					calls.Add(1)
-					_, _ = w.Write([]byte(body))
+					if r.URL.Path == "/renamed" {
+						_, _ = w.Write([]byte(`{"visibility":"private"}`))
+						return
+					}
+					if response.status == http.StatusMovedPermanently {
+						w.Header().Set("Location", "/renamed")
+					}
+					w.WriteHeader(response.status)
+					_, _ = w.Write([]byte(response.body))
 				}))
 				defer apiServer.Close()
 				t.Setenv("GITHUB_API_URL", apiServer.URL)

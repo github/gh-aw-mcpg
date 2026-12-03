@@ -41,6 +41,14 @@ func validateContainerRuntimeValue(value, fieldName string) error {
 	}
 }
 
+func validateContainerRuntimeCommandNotBlank(command, fieldName, jsonPath string) error {
+	if isNonEmptyWhitespace(command) {
+		return InvalidValue(fieldName, fmt.Sprintf("%s cannot be empty or whitespace only", fieldName),
+			jsonPath, "Provide a non-empty runtime command path/name or remove the field")
+	}
+	return nil
+}
+
 func configuredContainerRuntimeName(configRuntime string) string {
 	runtime := normalizeContainerRuntime(configRuntime)
 	if runtime == "" {

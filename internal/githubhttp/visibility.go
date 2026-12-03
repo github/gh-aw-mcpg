@@ -16,8 +16,8 @@ import (
 
 var logVisibility = logger.ForFile()
 
-// ErrInvalidRepoVisibilityResponse indicates that a successful repository API
-// response did not contain a usable visibility.
+// ErrInvalidRepoVisibilityResponse indicates that the repository API returned
+// a redirect or a successful response without a usable visibility.
 var ErrInvalidRepoVisibilityResponse = errors.New("invalid repository visibility response")
 
 // RepoVisibility represents the visibility of a GitHub repository.
@@ -93,6 +93,9 @@ func FetchRepoVisibility(ctx context.Context, apiBaseURL, nwo, authHeader string
 
 	if resp.StatusCode != http.StatusOK {
 		logVisibility.Printf("Repo visibility check failed: nwo=%s, status=%d", nwo, resp.StatusCode)
+		if resp.StatusCode >= http.StatusMultipleChoices && resp.StatusCode < http.StatusBadRequest {
+			return "", fmt.Errorf("repo visibility check for %s returned status %d: %w", nwo, resp.StatusCode, ErrInvalidRepoVisibilityResponse)
+		}
 		return "", fmt.Errorf("repo visibility check for %s returned status %d", nwo, resp.StatusCode)
 	}
 

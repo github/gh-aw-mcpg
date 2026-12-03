@@ -125,6 +125,11 @@ func TestValidateContainerRuntimeCommandNotBlank(t *testing.T) {
 			wantErr: false,
 		},
 		{
+			name:    "command with surrounding whitespace is valid",
+			command: " \tdocker\n",
+			wantErr: false,
+		},
+		{
 			name:    "whitespace-only is rejected",
 			command: "   ",
 			wantErr: true,
@@ -139,6 +144,12 @@ func TestValidateContainerRuntimeCommandNotBlank(t *testing.T) {
 		{
 			name:    "newline-only is rejected",
 			command: "\n",
+			wantErr: true,
+			errMsg:  "cannot be empty or whitespace only",
+		},
+		{
+			name:    "Unicode whitespace-only is rejected",
+			command: "\u00a0\u2003",
 			wantErr: true,
 			errMsg:  "cannot be empty or whitespace only",
 		},

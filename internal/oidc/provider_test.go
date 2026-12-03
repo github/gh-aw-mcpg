@@ -104,6 +104,44 @@ func TestProviderErrorDoesNotExposeResponseBody(t *testing.T) {
 	}
 }
 
+func TestProviderDoesNotFollowRedirects(t *testing.T) {
+	for _, status := range []int{
+		http.StatusMovedPermanently, http.StatusFound, http.StatusSeeOther,
+		http.StatusTemporaryRedirect, http.StatusPermanentRedirect,
+	} {
+		t.Run(http.StatusText(status), func(t *testing.T) {
+			for _, origin := range []string{"same-origin", "cross-origin"} {
+				t.Run(origin, func(t *testing.T) {
+					var redirectedRequests atomic.Int32
+					target := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+						redirectedRequests.Add(1)
+					}))
+					defer target.Close()
+
+					location := "/redirected"
+					if origin == "cross-origin" {
+						location = target.URL
+					}
+					server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+						if r.URL.Path == "/redirected" {
+							redirectedRequests.Add(1)
+							return
+						}
+						assert.Equal(t, "Bearer "+"request-token", r.Header.Get("Authorization"))
+						http.Redirect(w, r, location, status)
+					}))
+					defer server.Close()
+
+					token, err := oidc.NewProvider(server.URL+"/token", "request-token").Token(context.Background(), "audience")
+					require.ErrorContains(t, err, fmt.Sprintf("HTTP %d", status))
+					assert.Empty(t, token)
+					assert.Zero(t, redirectedRequests.Load())
+				})
+			}
+		})
+	}
+}
+
 // makeJWT builds a minimal JWT (header.payload.signature) for testing.
 // The signature is a dummy value; the token is not cryptographically valid.
 func makeJWT(exp int64) string {

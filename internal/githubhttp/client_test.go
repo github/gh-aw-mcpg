@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strconv"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -210,6 +211,47 @@ func TestDoGitHubGET(t *testing.T) {
 		require.ErrorIs(t, err, context.Canceled)
 		assert.Nil(t, resp)
 	})
+}
+
+func TestDoGitHubGETDoesNotFollowRedirects(t *testing.T) {
+	for _, status := range []int{
+		http.StatusMovedPermanently, http.StatusFound, http.StatusSeeOther,
+		http.StatusTemporaryRedirect, http.StatusPermanentRedirect,
+	} {
+		t.Run(http.StatusText(status), func(t *testing.T) {
+			for _, origin := range []string{"same-origin", "cross-origin"} {
+				t.Run(origin, func(t *testing.T) {
+					var redirectedRequests atomic.Int32
+					target := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+						redirectedRequests.Add(1)
+					}))
+					defer target.Close()
+
+					location := "/redirected"
+					if origin == "cross-origin" {
+						location = target.URL
+					}
+					upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+						if r.URL.Path == "/redirected" {
+							redirectedRequests.Add(1)
+							return
+						}
+						assert.Equal(t, "token test-token", r.Header.Get("Authorization"))
+						http.Redirect(w, r, location, status)
+					}))
+					defer upstream.Close()
+
+					resp, err := DoGitHubGET(context.Background(), upstream.URL, "/repos/owner/repo", "token test-token")
+					require.NoError(t, err)
+					defer resp.Body.Close()
+
+					assert.Equal(t, status, resp.StatusCode)
+					assert.Equal(t, location, resp.Header.Get("Location"))
+					assert.Zero(t, redirectedRequests.Load())
+				})
+			}
+		})
+	}
 }
 
 // TestComputeRetryAfter verifies all branches of the retry-delay calculation.

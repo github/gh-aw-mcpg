@@ -149,14 +149,6 @@ func validateGatewayPayloadSizeThreshold(value int, fieldName, jsonPath string) 
 	return nil
 }
 
-func validateContainerRuntimeCommandNotBlank(command, fieldName, jsonPath string) error {
-	if len(strings.TrimSpace(command)) == 0 && command != "" {
-		return InvalidValue(fieldName, fmt.Sprintf("%s cannot be empty or whitespace only", fieldName),
-			jsonPath, "Provide a non-empty runtime command path/name or remove the field")
-	}
-	return nil
-}
-
 // validateTrustedBots checks that the trusted_bots/trustedBots list conforms to spec §4.1.3.4:
 // when present, it must be a non-empty array of non-empty strings.
 func validateTrustedBots(bots []string) error {
@@ -186,20 +178,6 @@ func validateTOMLStdioContainerization(servers map[string]*ServerConfig, gateway
 	}
 
 	logValidationGateway.Print("TOML stdio containerization validation passed")
-	return nil
-}
-
-// validateGuardPolicies validates all per-server guard policies in the config.
-// It iterates over cfg.Guards and calls ValidateGuardPolicy for each non-nil policy.
-func validateGuardPolicies(cfg *Config) error {
-	logValidationGateway.Printf("Validating guard policies: count=%d", len(cfg.Guards))
-	for name, guardCfg := range cfg.Guards {
-		if guardCfg != nil && guardCfg.Policy != nil {
-			if err := ValidateGuardPolicy(guardCfg.Policy); err != nil {
-				return fmt.Errorf("invalid policy for guard '%s': %w", name, err)
-			}
-		}
-	}
 	return nil
 }
 

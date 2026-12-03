@@ -107,6 +107,12 @@ func FetchCollaboratorPermission(
 		logCollab.Printf("FetchCollaboratorPermission: fetch error: %v", err)
 		return nil, err
 	}
+	if resp != nil && resp.StatusCode >= http.StatusMultipleChoices && resp.StatusCode < http.StatusBadRequest {
+		if resp.Body != nil {
+			_ = resp.Body.Close()
+		}
+		return nil, fmt.Errorf("GitHub collaborator API returned HTTP %d", resp.StatusCode)
+	}
 	body, err := httputil.ReadResponseBody(resp, "GitHub collaborator API")
 	if err != nil {
 		logCollab.Printf("FetchCollaboratorPermission: GitHub collaborator API error: owner=%s, repo=%s, username=%s, err=%v", ownerForLog, repoForLog, usernameForLog, err)
