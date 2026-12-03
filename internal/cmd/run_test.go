@@ -4,7 +4,6 @@ import (
 	"context"
 	"os"
 	"path/filepath"
-	"reflect"
 	"slices"
 	"testing"
 	"time"
@@ -25,6 +24,8 @@ import (
 // leaves the flag's Changed bit set to true even after the value is restored
 // to its default, which makes later run() invocations treat the flag as an
 // explicit CLI override and leak state between tests.
+// Slice overrides replace existing elements without changing pflag's private
+// first-set state.
 func setFlagsForTest(t *testing.T, cmd *cobra.Command, values map[string]string) {
 	t.Helper()
 
@@ -61,13 +62,18 @@ func setFlagsForTest(t *testing.T, cmd *cobra.Command, values map[string]string)
 
 	for name, value := range values {
 		f := cmd.Flags().Lookup(name)
-		if _, ok := f.Value.(pflag.SliceValue); ok {
-			// Copy pflag's slice value so Set cannot change its private first-set bit.
-			original := reflect.ValueOf(f.Value)
-			require.Equal(t, reflect.Pointer, original.Kind())
-			copy := reflect.New(original.Elem().Type())
-			copy.Elem().Set(original.Elem())
-			f.Value = copy.Interface().(pflag.Value)
+		if slice, ok := f.Value.(pflag.SliceValue); ok {
+			scratch := pflag.NewFlagSet("test", pflag.ContinueOnError)
+			var parsed []string
+			if f.Value.Type() == "stringArray" {
+				scratch.StringArrayVar(&parsed, name, nil, "")
+			} else {
+				scratch.StringSliceVar(&parsed, name, nil, "")
+			}
+			require.NoError(t, scratch.Set(name, value))
+			require.NoError(t, slice.Replace(parsed))
+			f.Changed = true
+			continue
 		}
 		require.NoError(t, cmd.Flags().Set(name, value))
 	}
@@ -78,12 +84,16 @@ func TestSetFlagsForTest(t *testing.T) {
 		name    string
 		initial []string
 		changed bool
+		value   string
+		want    []string
 	}{
-		{"nil slice", nil, false},
-		{"empty slice", []string{}, false},
-		{"default slice", []string{"original", "values"}, false},
-		{"changed slice", []string{"original", "values"}, true},
-		{"special characters", []string{"a,b", `"quoted"`, "", "[brackets]"}, true},
+		{"nil slice", nil, false, "temporary", []string{"temporary"}},
+		{"empty slice", []string{}, false, "temporary", []string{"temporary"}},
+		{"default slice", []string{"original", "values"}, false, "temporary", []string{"temporary"}},
+		{"changed slice", []string{"original", "values"}, true, "temporary", []string{"temporary"}},
+		{"special characters", []string{"a,b", `"quoted"`, "", "[brackets]"}, true, "temporary", []string{"temporary"}},
+		{"CSV override", []string{"original"}, false, `"a,b","""quoted""",,[brackets]`, []string{"a,b", `"quoted"`, "", "[brackets]"}},
+		{"empty override", []string{"original"}, true, "", []string{}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -100,14 +110,16 @@ func TestSetFlagsForTest(t *testing.T) {
 			originalItems := items
 
 			t.Run("override", func(t *testing.T) {
-				setFlagsForTest(t, cmd, map[string]string{"items": "temporary", "scalar": "temporary"})
+				setFlagsForTest(t, cmd, map[string]string{"items": tt.value, "scalar": "temporary"})
 
-				assert.Contains(t, items, "temporary")
+				assert.Equal(t, tt.want, items)
 				assert.Equal(t, "temporary", scalar)
 				assert.True(t, cmd.Flags().Changed("items"))
 				assert.True(t, cmd.Flags().Changed("scalar"))
 				// Mutating the backing slice must not corrupt the saved snapshot.
-				items[0] = "mutated"
+				if len(items) > 0 {
+					items[0] = "mutated"
+				}
 				if len(originalItems) > 0 {
 					originalItems[0] = "mutated original"
 				}
@@ -138,14 +150,14 @@ func TestSetFlagsForTest_NestedSliceOverrides(t *testing.T) {
 
 	t.Run("outer", func(t *testing.T) {
 		setFlagsForTest(t, cmd, map[string]string{"items": "4,5"})
-		assert.Equal(t, []int{3, 4, 5}, items)
+		assert.Equal(t, []int{4, 5}, items)
 
 		t.Run("inner", func(t *testing.T) {
 			setFlagsForTest(t, cmd, map[string]string{"items": "6"})
-			assert.Equal(t, []int{3, 4, 5, 6}, items)
+			assert.Equal(t, []int{6}, items)
 		})
 
-		assert.Equal(t, []int{3, 4, 5}, items)
+		assert.Equal(t, []int{4, 5}, items)
 		assert.True(t, flag.Changed)
 	})
 
@@ -154,6 +166,23 @@ func TestSetFlagsForTest_NestedSliceOverrides(t *testing.T) {
 	assert.False(t, flag.Changed)
 	require.NoError(t, cmd.Flags().Set("items", "7"))
 	assert.Equal(t, []int{3, 7}, items)
+}
+
+func TestSetFlagsForTest_StringArray(t *testing.T) {
+	cmd := newTestCmd()
+	var items []string
+	cmd.Flags().StringArrayVar(&items, "items", []string{"original"}, "test array")
+
+	t.Run("override", func(t *testing.T) {
+		setFlagsForTest(t, cmd, map[string]string{"items": `"a,b",next`})
+		assert.Equal(t, []string{`"a,b",next`}, items)
+		assert.True(t, cmd.Flags().Changed("items"))
+	})
+
+	assert.Equal(t, []string{"original"}, items)
+	assert.False(t, cmd.Flags().Changed("items"))
+	require.NoError(t, cmd.Flags().Set("items", "next"))
+	assert.Equal(t, []string{"next"}, items)
 }
 
 // runWithStdin temporarily replaces os.Stdin with a pipe fed with the given
