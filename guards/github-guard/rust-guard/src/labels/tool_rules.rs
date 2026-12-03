@@ -879,7 +879,7 @@ pub fn apply_tool_labels(
 
         // === Security Advisories (repository/org-scoped) ===
         tool_names::LIST_REPOSITORY_SECURITY_ADVISORIES => {
-            // Repository/org security advisories may include draft advisories
+            // Repository security advisories may include draft advisories
             // with non-public vulnerability details.
             // S = private:repo — may contain embargoed vulnerability info
             // Read access, publication, and submission acceptance do not establish authorship.

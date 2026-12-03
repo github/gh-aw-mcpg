@@ -553,6 +553,14 @@ fn infer_scope_for_baseline<'a>(
         tool_names::CREATE_REPOSITORY | tool_names::FORK_REPOSITORY => {
             Cow::Borrowed(scope_names::GITHUB)
         }
+        tool_names::LIST_ORG_REPOSITORY_SECURITY_ADVISORIES => {
+            let org = get_first_non_empty_field(tool_args, ORG_FIELD_ALIASES);
+            if org.is_empty() {
+                Cow::Borrowed(repo_id)
+            } else {
+                Cow::Owned(org.to_string())
+            }
+        }
         tool_names::SET_SECRET
         | tool_names::DELETE_SECRET
         | tool_names::SET_VARIABLE

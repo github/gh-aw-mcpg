@@ -3823,6 +3823,17 @@ mod tests {
                 none_integrity(expected_scope, &ctx),
                 "advisory read access must not confer writer integrity: {tool_args}"
             );
+
+            let output = crate::build_label_resource_output(
+                &crate::LabelResourceInput {
+                    tool_name: tool_names::LIST_ORG_REPOSITORY_SECURITY_ADVISORIES.to_string(),
+                    tool_args,
+                },
+                &ctx,
+            );
+            assert_eq!(output.operation, "read");
+            assert_eq!(output.resource.secrecy, expected_secrecy);
+            assert_eq!(output.resource.integrity, integrity);
         }
     }
 
