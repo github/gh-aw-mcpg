@@ -350,6 +350,25 @@ func TestFetchCollaboratorPermissionHelper(t *testing.T) {
 		assert.ErrorContains(t, err, "GitHub collaborator API returned HTTP 404")
 	})
 
+	t.Run("rejects redirect responses instead of wrapping their body", func(t *testing.T) {
+		result, err := FetchCollaboratorPermission(
+			context.Background(),
+			"org",
+			"repo",
+			"user",
+			func(ctx context.Context, apiPath string) (*http.Response, error) {
+				return &http.Response{
+					StatusCode: http.StatusMovedPermanently,
+					Body:       io.NopCloser(strings.NewReader(`{"message":"Moved Permanently"}`)),
+				}, nil
+			},
+			func(format string, args ...interface{}) {},
+			false,
+		)
+		require.ErrorContains(t, err, "GitHub collaborator API returned HTTP 301")
+		assert.Nil(t, result)
+	})
+
 	t.Run("returns error when fetch returns nil response without error", func(t *testing.T) {
 		_, err := FetchCollaboratorPermission(
 			context.Background(),
