@@ -229,7 +229,7 @@ golangci-lint run --enable=gosec,errcheck --timeout=5m
 ## Common Tasks
 
 **Add MCP Server**: Update config.toml with new server entry  
-**Add Route**: Edit `internal/server/routed.go` or `unified.go`  
+**Add Route**: Edit `internal/server/http_server.go` for MCP routes or `internal/server/handlers.go` for shared HTTP endpoints  
 **Add Guard**: Implement in `internal/guard/` and register  
 **Add Auth Logic**: Implement in `internal/auth/` package  
 **Add Unit Test**: Create `*_test.go` in the appropriate `internal/` package  
