@@ -247,10 +247,7 @@ fn resolve_author_integrity(
 /// `always_enrich` = false for list calls (per-item response labeling handles
 /// refinement); = true for single-issue reads where the full enrichment is
 /// applied at request time.
-#[allow(clippy::too_many_arguments)]
 fn apply_issue_read_enrichment(
-    owner: &str,
-    repo: &str,
     repo_id: &str,
     tool_args: &Value,
     mut desc: String,
@@ -258,6 +255,8 @@ fn apply_issue_read_enrichment(
     always_enrich: bool,
     ctx: &PolicyContext,
 ) -> (String, Vec<String>) {
+    let owner = get_str_or(tool_args, field_names::OWNER, "");
+    let repo = get_str_or(tool_args, field_names::REPO, "");
     if !owner.is_empty() && !repo.is_empty() {
         if let Some(issue_num) = extract_number_as_string(tool_args, field_names::ISSUE_NUMBER) {
             desc = format!(
@@ -374,7 +373,7 @@ pub fn apply_tool_labels(
             let enrich = tool_name == tool_names::GET_ISSUE
                 || (tool_name == tool_names::ISSUE_READ && method == method_values::GET);
             (desc, integrity) =
-                apply_issue_read_enrichment(owner, repo, repo_id, tool_args, desc, integrity, enrich, ctx);
+                apply_issue_read_enrichment(repo_id, tool_args, desc, integrity, enrich, ctx);
             if tool_name == tool_names::ISSUE_READ && method != method_values::GET {
                 integrity = vec![];
             }
@@ -384,7 +383,7 @@ pub fn apply_tool_labels(
             secrecy = apply_repo_visibility_secrecy(owner, repo, repo_id, secrecy, ctx);
             integrity = private_writer_integrity(repo_id, repo_private, ctx);
             (desc, integrity) =
-                apply_issue_read_enrichment(owner, repo, repo_id, tool_args, desc, integrity, true, ctx);
+                apply_issue_read_enrichment(repo_id, tool_args, desc, integrity, true, ctx);
         }
 
         tool_names::ISSUE_ARTIFACT_READ | tool_names::ISSUE_ARTIFACT_WRITE => {
@@ -1353,6 +1352,67 @@ mod tests {
 
     fn default_ctx() -> PolicyContext {
         PolicyContext::default()
+    }
+
+    #[test]
+    fn apply_issue_read_enrichment_derives_repo_from_tool_args() {
+        let ctx = default_ctx();
+        let repo_id = "github/copilot";
+        let integrity = reader_integrity(repo_id, &ctx);
+        for (args, expected_desc) in [
+            (
+                serde_json::json!({"owner": "github", "repo": "copilot", "issue_number": 42}),
+                "issue:github/copilot#42",
+            ),
+            (
+                serde_json::json!({"owner": "github", "repo": "copilot", "issue_number": "42"}),
+                "issue:github/copilot#42",
+            ),
+            (
+                serde_json::json!({"repo": "copilot", "issue_number": 42}),
+                "original",
+            ),
+            (
+                serde_json::json!({"owner": "github", "issue_number": 42}),
+                "original",
+            ),
+            (
+                serde_json::json!({"owner": "", "repo": "copilot", "issue_number": 42}),
+                "original",
+            ),
+            (
+                serde_json::json!({"owner": "github", "repo": "", "issue_number": 42}),
+                "original",
+            ),
+            (
+                serde_json::json!({"owner": null, "repo": "copilot", "issue_number": 42}),
+                "original",
+            ),
+            (
+                serde_json::json!({"owner": "github", "repo": 42, "issue_number": 42}),
+                "original",
+            ),
+            (
+                serde_json::json!({"owner": "github", "repo": "copilot"}),
+                "original",
+            ),
+        ] {
+            for always_enrich in [false, true] {
+                let result = apply_issue_read_enrichment(
+                    repo_id,
+                    &args,
+                    "original".to_string(),
+                    integrity.clone(),
+                    always_enrich,
+                    &ctx,
+                );
+                assert_eq!(
+                    result,
+                    (expected_desc.to_string(), integrity.clone()),
+                    "args={args}, always_enrich={always_enrich}"
+                );
+            }
+        }
     }
 
     #[test]
