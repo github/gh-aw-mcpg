@@ -70,10 +70,10 @@
       "version": "v0.24.4",
       "sha": "dfcb83b97731532d72be422cbc51ee64adb6fd56"
     },
-    "astral-sh/setup-uv@v10.4.1": {
+    "astral-sh/setup-uv@v10.4.2": {
       "repo": "astral-sh/setup-uv",
-      "version": "v10.4.1",
-      "sha": "2a39bcff78b189a5800d31cfcf0205c7a3e8381e"
+      "version": "v10.4.2",
+      "sha": "36300bab3f61b84e19f32b6bd26b7897f3c7e951"
     },
     "denoland/setup-deno@v2.0.5": {
       "repo": "denoland/setup-deno",
