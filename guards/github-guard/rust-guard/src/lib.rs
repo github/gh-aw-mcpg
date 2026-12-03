@@ -553,6 +553,14 @@ fn infer_scope_for_baseline<'a>(
         tool_names::CREATE_REPOSITORY | tool_names::FORK_REPOSITORY => {
             Cow::Borrowed(scope_names::GITHUB)
         }
+        tool_names::LIST_ORG_REPOSITORY_SECURITY_ADVISORIES => {
+            let org = get_first_non_empty_field(tool_args, ORG_FIELD_ALIASES);
+            if org.is_empty() {
+                Cow::Borrowed(repo_id)
+            } else {
+                Cow::Owned(org.to_ascii_lowercase())
+            }
+        }
         tool_names::SET_SECRET
         | tool_names::DELETE_SECRET
         | tool_names::SET_VARIABLE
@@ -664,6 +672,13 @@ fn build_label_resource_output(
     );
 
     let baseline_scope = infer_scope_for_baseline(&input.tool_name, &input.tool_args, &repo_id);
+    let baseline_scope = if input.tool_name == tool_names::LIST_ORG_REPOSITORY_SECURITY_ADVISORIES
+        && !get_first_non_empty_field(&input.tool_args, ORG_FIELD_ALIASES).is_empty()
+    {
+        labels::org_advisory_integrity_scope(&baseline_scope, ctx)
+    } else {
+        Cow::Borrowed(baseline_scope.as_ref())
+    };
     let final_integrity = labels::ensure_integrity_baseline(&baseline_scope, &final_integrity, ctx);
 
     // Blocked tools and generic API writes: override integrity to blocked_integrity so the
@@ -1280,8 +1295,8 @@ mod tests {
             (
                 tool_names::LIST_ORG_REPOSITORY_SECURITY_ADVISORIES,
                 json!({"org": "org"}),
-                "",
-                vec!["private".to_string()],
+                "org",
+                vec!["private:org".to_string()],
             ),
             (
                 tool_names::LIST_GLOBAL_SECURITY_ADVISORIES,
@@ -1360,6 +1375,90 @@ mod tests {
                     );
                 }
             }
+        }
+    }
+
+    #[test]
+    fn org_advisory_labels_follow_policy_scopes() {
+        for (repos, org, expected_secrecy, expected_integrity) in [
+            (
+                ReposValue::Named("all".to_string()),
+                "AcMe",
+                vec![],
+                vec!["none:all"],
+            ),
+            (
+                ReposValue::ScopedList(vec!["acme/*".to_string()]),
+                "AcMe",
+                vec!["private:acme"],
+                vec!["none:acme"],
+            ),
+            (
+                ReposValue::ScopedList(vec!["ACME/*".to_string()]),
+                "AcMe",
+                vec!["private:ACME"],
+                vec!["none:ACME"],
+            ),
+            (
+                ReposValue::ScopedList(vec!["acme/*".to_string(), "other/*".to_string()]),
+                "AcMe",
+                vec!["private:acme"],
+                vec!["integrity=none;scopes=acme,other"],
+            ),
+            (
+                ReposValue::ScopedList(vec!["acme/*".to_string(), "other/*".to_string()]),
+                "Elsewhere",
+                vec!["private:elsewhere"],
+                vec!["none:elsewhere"],
+            ),
+            (
+                ReposValue::ScopedList(vec!["acme/repo".to_string()]),
+                "AcMe",
+                vec!["private:acme"],
+                vec!["none:acme"],
+            ),
+            (
+                ReposValue::Named("public".to_string()),
+                "AcMe",
+                vec!["private:acme"],
+                vec!["none:public"],
+            ),
+        ] {
+            let ctx = PolicyContext {
+                scopes: parse_scope(repos).expect("valid policy"),
+                ..Default::default()
+            };
+            let input = LabelResourceInput {
+                tool_name: tool_names::LIST_ORG_REPOSITORY_SECURITY_ADVISORIES.to_string(),
+                tool_args: json!({"org": org, "owner": "other", "repo": "repo"}),
+            };
+            let repo_id = extract_repo_id(&input.tool_args);
+            let (secrecy, integrity, _) = labels::apply_tool_labels(
+                &input.tool_name,
+                &input.tool_args,
+                &repo_id,
+                vec![],
+                vec![],
+                String::new(),
+                &ctx,
+            );
+            let expected_secrecy: Vec<String> =
+                expected_secrecy.into_iter().map(String::from).collect();
+            let expected_integrity: Vec<String> =
+                expected_integrity.into_iter().map(String::from).collect();
+            assert_eq!(secrecy, expected_secrecy, "{org}: {:?}", ctx.scopes);
+            assert_eq!(integrity, expected_integrity, "{org}: {:?}", ctx.scopes);
+            let output = build_label_resource_output(&input, &ctx);
+            assert_eq!(
+                output.resource.secrecy, expected_secrecy,
+                "{org}: {:?}",
+                ctx.scopes
+            );
+            assert_eq!(
+                output.resource.integrity, expected_integrity,
+                "{org}: {:?}",
+                ctx.scopes
+            );
         }
     }
 

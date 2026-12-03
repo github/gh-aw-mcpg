@@ -17,9 +17,9 @@ use super::helpers::{
     ensure_integrity_baseline, extract_number_as_string, extract_repo_info_from_search_query,
     file_content_integrity, format_repo_id, get_first_non_empty_field, get_str_or,
     is_any_trusted_actor, is_blocked_user, is_default_branch_commit_context, max_integrity,
-    merged_integrity, none_integrity, policy_private_scope_label, private_scope_label,
-    private_user_label, project_github_label, reader_integrity, short_sha, split_repo_id,
-    writer_integrity, PolicyContext, ScopeKind,
+    merged_integrity, none_integrity, org_advisory_integrity_scope, policy_private_scope_label,
+    private_scope_label, private_user_label, project_github_label, reader_integrity, short_sha,
+    split_repo_id, writer_integrity, PolicyContext, ScopeKind,
 };
 use std::borrow::Cow;
 
@@ -878,14 +878,34 @@ pub fn apply_tool_labels(
         }
 
         // === Security Advisories (repository/org-scoped) ===
-        tool_names::LIST_REPOSITORY_SECURITY_ADVISORIES
-        | tool_names::LIST_ORG_REPOSITORY_SECURITY_ADVISORIES => {
-            // Repository/org security advisories may include draft advisories
+        tool_names::LIST_REPOSITORY_SECURITY_ADVISORIES => {
+            // Repository security advisories may include draft advisories
             // with non-public vulnerability details.
             // S = private:repo — may contain embargoed vulnerability info
             // Read access, publication, and submission acceptance do not establish authorship.
             secrecy = policy_private_scope_label(owner, repo, repo_id, ctx);
             integrity = none_integrity(repo_id, ctx);
+        }
+        tool_names::LIST_ORG_REPOSITORY_SECURITY_ADVISORIES => {
+            let org = get_first_non_empty_field(tool_args, ORG_FIELD_ALIASES);
+            if org.is_empty() {
+                secrecy = policy_private_scope_label(owner, repo, repo_id, ctx);
+                integrity = none_integrity(repo_id, ctx);
+            } else {
+                // Org-wide listings can include embargoed, externally authored advisories.
+                let org = org.to_ascii_lowercase();
+                secrecy = if ctx.scopes.iter().any(|scope| scope.scope_kind == ScopeKind::All) {
+                    vec![]
+                } else {
+                    let owner = ctx.scopes.iter().find(|scope| {
+                        scope.scope_kind == ScopeKind::Owner
+                            && scope.scope_owner.as_deref().is_some_and(|owner| owner.eq_ignore_ascii_case(&org))
+                    });
+                    private_scope_label(owner.and_then(|scope| scope.scope_owner.as_deref()).unwrap_or(&org))
+                };
+                baseline_scope = Cow::Owned(org_advisory_integrity_scope(&org, ctx).into_owned());
+                integrity = none_integrity(&baseline_scope, ctx);
+            }
         }
 
         // === Repository governance and issue discovery ===

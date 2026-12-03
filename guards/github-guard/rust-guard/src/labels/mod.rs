@@ -42,8 +42,9 @@ pub(crate) mod tool_rules;
 pub(crate) use helpers::{
     blocked_integrity, ensure_integrity_baseline, extract_repo_id,
     extract_repo_info_from_search_query, extract_resource_number, get_first_non_empty_field,
-    get_str_or, policy_private_scope_label, reader_integrity, search_result_total_count,
-    writer_integrity, MinIntegrity, PolicyContext, PolicyScopeEntry, ScopeKind,
+    get_str_or, org_advisory_integrity_scope, policy_private_scope_label, reader_integrity,
+    search_result_total_count, writer_integrity, MinIntegrity, PolicyContext, PolicyScopeEntry,
+    ScopeKind,
 };
 // Crate-internal re-exports: consumed only within this crate (e.g. lib.rs),
 // so kept at pub(crate) visibility rather than fully public.
@@ -3763,13 +3764,46 @@ mod tests {
     #[test]
     fn test_apply_tool_labels_list_org_repo_security_advisories() {
         let ctx = default_ctx();
-        for (tool_args, repo_id, expected_secrecy) in [
+        for (tool_args, repo_id, expected_scope, expected_secrecy) in [
             (
                 json!({ "owner": "github", "repo": "copilot" }),
                 "github/copilot",
+                "github/copilot",
                 vec!["private:github/copilot".to_string()],
             ),
-            (json!({ "org": "github" }), "", vec!["private".to_string()]),
+            (
+                json!({ "org": "github" }),
+                "",
+                "github",
+                vec!["private:github".to_string()],
+            ),
+            (
+                json!({ "org_name": "github" }),
+                "",
+                "github",
+                vec!["private:github".to_string()],
+            ),
+            (
+                json!({ "organization": "github" }),
+                "",
+                "github",
+                vec!["private:github".to_string()],
+            ),
+            (
+                json!({ "organization_name": "github" }),
+                "",
+                "github",
+                vec!["private:github".to_string()],
+            ),
+            (
+                json!({ "org": "github", "owner": "other", "repo": "repo" }),
+                "other/repo",
+                "github",
+                vec!["private:github".to_string()],
+            ),
+            (json!({}), "", "", vec!["private".to_string()]),
+            (json!({ "org": "" }), "", "", vec!["private".to_string()]),
+            (json!({ "org": 123 }), "", "", vec!["private".to_string()]),
         ] {
             let (secrecy, integrity, _desc) = apply_tool_labels(
                 tool_names::LIST_ORG_REPOSITORY_SECURITY_ADVISORIES,
@@ -3787,9 +3821,20 @@ mod tests {
             );
             assert_eq!(
                 integrity,
-                none_integrity(repo_id, &ctx),
+                none_integrity(expected_scope, &ctx),
                 "advisory read access must not confer writer integrity: {tool_args}"
             );
+
+            let output = crate::build_label_resource_output(
+                &crate::LabelResourceInput {
+                    tool_name: tool_names::LIST_ORG_REPOSITORY_SECURITY_ADVISORIES.to_string(),
+                    tool_args,
+                },
+                &ctx,
+            );
+            assert_eq!(output.operation, "read");
+            assert_eq!(output.resource.secrecy, expected_secrecy);
+            assert_eq!(output.resource.integrity, integrity);
         }
     }
 
