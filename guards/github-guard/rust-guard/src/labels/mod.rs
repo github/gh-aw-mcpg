@@ -3763,13 +3763,46 @@ mod tests {
     #[test]
     fn test_apply_tool_labels_list_org_repo_security_advisories() {
         let ctx = default_ctx();
-        for (tool_args, repo_id, expected_secrecy) in [
+        for (tool_args, repo_id, expected_scope, expected_secrecy) in [
             (
                 json!({ "owner": "github", "repo": "copilot" }),
                 "github/copilot",
+                "github/copilot",
                 vec!["private:github/copilot".to_string()],
             ),
-            (json!({ "org": "github" }), "", vec!["private".to_string()]),
+            (
+                json!({ "org": "github" }),
+                "",
+                "github",
+                vec!["private:github".to_string()],
+            ),
+            (
+                json!({ "org_name": "github" }),
+                "",
+                "github",
+                vec!["private:github".to_string()],
+            ),
+            (
+                json!({ "organization": "github" }),
+                "",
+                "github",
+                vec!["private:github".to_string()],
+            ),
+            (
+                json!({ "organization_name": "github" }),
+                "",
+                "github",
+                vec!["private:github".to_string()],
+            ),
+            (
+                json!({ "org": "github", "owner": "other", "repo": "repo" }),
+                "other/repo",
+                "github",
+                vec!["private:github".to_string()],
+            ),
+            (json!({}), "", "", vec!["private".to_string()]),
+            (json!({ "org": "" }), "", "", vec!["private".to_string()]),
+            (json!({ "org": 123 }), "", "", vec!["private".to_string()]),
         ] {
             let (secrecy, integrity, _desc) = apply_tool_labels(
                 tool_names::LIST_ORG_REPOSITORY_SECURITY_ADVISORIES,
@@ -3787,7 +3820,7 @@ mod tests {
             );
             assert_eq!(
                 integrity,
-                none_integrity(repo_id, &ctx),
+                none_integrity(expected_scope, &ctx),
                 "advisory read access must not confer writer integrity: {tool_args}"
             );
         }

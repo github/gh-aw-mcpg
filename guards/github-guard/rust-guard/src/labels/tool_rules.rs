@@ -878,14 +878,25 @@ pub fn apply_tool_labels(
         }
 
         // === Security Advisories (repository/org-scoped) ===
-        tool_names::LIST_REPOSITORY_SECURITY_ADVISORIES
-        | tool_names::LIST_ORG_REPOSITORY_SECURITY_ADVISORIES => {
+        tool_names::LIST_REPOSITORY_SECURITY_ADVISORIES => {
             // Repository/org security advisories may include draft advisories
             // with non-public vulnerability details.
             // S = private:repo — may contain embargoed vulnerability info
             // Read access, publication, and submission acceptance do not establish authorship.
             secrecy = policy_private_scope_label(owner, repo, repo_id, ctx);
             integrity = none_integrity(repo_id, ctx);
+        }
+        tool_names::LIST_ORG_REPOSITORY_SECURITY_ADVISORIES => {
+            let org = get_first_non_empty_field(tool_args, ORG_FIELD_ALIASES);
+            if org.is_empty() {
+                secrecy = policy_private_scope_label(owner, repo, repo_id, ctx);
+                integrity = none_integrity(repo_id, ctx);
+            } else {
+                // Org-wide listings can include embargoed, externally authored advisories.
+                secrecy = private_scope_label(org);
+                integrity = none_integrity(org, ctx);
+                baseline_scope = Cow::Borrowed(org);
+            }
         }
 
         // === Repository governance and issue discovery ===

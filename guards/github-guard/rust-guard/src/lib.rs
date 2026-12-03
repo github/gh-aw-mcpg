@@ -1280,8 +1280,8 @@ mod tests {
             (
                 tool_names::LIST_ORG_REPOSITORY_SECURITY_ADVISORIES,
                 json!({"org": "org"}),
-                "",
-                vec!["private".to_string()],
+                "org",
+                vec!["private:org".to_string()],
             ),
             (
                 tool_names::LIST_GLOBAL_SECURITY_ADVISORIES,
