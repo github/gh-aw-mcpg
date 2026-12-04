@@ -144,10 +144,16 @@ func TestGuardPolicyUnmarshalJSON_InvalidInnerJSON(t *testing.T) {
 // for each individual field when the JSON value is invalid.
 func TestAllowOnlyPolicyUnmarshalJSON_FieldErrorPaths(t *testing.T) {
 	tests := []struct {
-		name    string
-		json    string
-		wantErr string
+		name         string
+		json         string
+		wantErr      string
+		nonTypeError bool
 	}{
+		{
+			name:    "repos field number out of range",
+			json:    `{"repos": 1e1000, "min-integrity": "none"}`,
+			wantErr: "invalid allow-only.repos: json: cannot unmarshal number 1e1000 into Go value of type float64",
+		},
 		{
 			name:    "min-integrity field invalid JSON type",
 			json:    `{"repos": "all", "min-integrity": [1,2,3]}`,
@@ -167,6 +173,12 @@ func TestAllowOnlyPolicyUnmarshalJSON_FieldErrorPaths(t *testing.T) {
 			name:    "tool-call-limits field invalid JSON type",
 			json:    `{"repos": "all", "min-integrity": "none", "tool-call-limits": "notamap"}`,
 			wantErr: "invalid allow-only.tool-call-limits: json: cannot unmarshal string into Go value of type map[string]int",
+		},
+		{
+			name:         "refusal-labels field invalid JSON type",
+			json:         `{"repos": "all", "min-integrity": "none", "refusal-labels": 42}`,
+			wantErr:      "invalid allow-only.refusal-labels: expected array of strings or comma/newline-delimited expression",
+			nonTypeError: true,
 		},
 		{
 			name:    "approval-labels field invalid JSON type",
@@ -213,6 +225,12 @@ func TestAllowOnlyPolicyUnmarshalJSON_FieldErrorPaths(t *testing.T) {
 			json:    `{"repos": "all", "min-integrity": "none", "DEMOTION-LABEL": [1,2,3]}`,
 			wantErr: "invalid allow-only.demotion-label: json: cannot unmarshal array into Go value of type string",
 		},
+		{
+			name:         "unsupported field retains original spelling",
+			json:         `{"repos": "all", "min-integrity": "none", "UnKnOwN": true}`,
+			wantErr:      `allow-only contains unsupported field "UnKnOwN"`,
+			nonTypeError: true,
+		},
 	}
 
 	for _, tt := range tests {
@@ -220,8 +238,10 @@ func TestAllowOnlyPolicyUnmarshalJSON_FieldErrorPaths(t *testing.T) {
 			p := &AllowOnlyPolicy{}
 			err := json.Unmarshal([]byte(tt.json), p)
 			require.EqualError(t, err, tt.wantErr)
-			var typeError *json.UnmarshalTypeError
-			assert.ErrorAs(t, err, &typeError)
+			if !tt.nonTypeError {
+				var typeError *json.UnmarshalTypeError
+				assert.ErrorAs(t, err, &typeError)
+			}
 		})
 	}
 }

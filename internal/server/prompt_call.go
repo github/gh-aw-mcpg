@@ -110,7 +110,13 @@ func (us *UnifiedServer) callBackendPrompt(ctx context.Context, serverID, prompt
 		return nil, detailedErr
 	}
 
-	guard.RunPipelinePhase6(pre, labeledData, enforcementMode)
+	var phase6Data difc.LabeledData
+	if filterResult.Filtered != nil {
+		phase6Data = filterResult.Filtered
+	} else {
+		phase6Data = labeledData
+	}
+	guard.RunPipelinePhase6(pre, phase6Data, enforcementMode)
 
 	resultJSON, err := json.Marshal(finalResult)
 	if err != nil {

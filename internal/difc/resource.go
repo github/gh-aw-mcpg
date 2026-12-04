@@ -132,17 +132,29 @@ func (f *FilteredCollectionLabeledData) Overall() *LabeledResource {
 	return aggregateLabels(f.Accessible, "empty filtered collection", "filtered collection")
 }
 
+// aggregateLabels unions secrecy and intersects integrity across labeled items.
 func aggregateLabels(items []LabeledItem, emptyDescription, description string) *LabeledResource {
 	if len(items) == 0 {
 		return NewLabeledResource(emptyDescription)
 	}
 
 	overall := NewLabeledResource(description)
+	hasIntegrity := false
 	unlabeled := 0
 	for _, item := range items {
 		if item.Labels != nil {
 			overall.Secrecy.Label.Union(item.Labels.Secrecy.Label)
-			overall.Integrity.Label.Union(item.Labels.Integrity.Label)
+			if !hasIntegrity {
+				overall.Integrity.Label.Union(item.Labels.Integrity.Label)
+				hasIntegrity = true
+			} else if overall.Integrity.Label.Contains(WildcardTag) {
+				if !item.Labels.Integrity.Label.Contains(WildcardTag) {
+					overall.Integrity.Label.Remove(WildcardTag)
+					overall.Integrity.Label.Union(item.Labels.Integrity.Label)
+				}
+			} else if !item.Labels.Integrity.Label.Contains(WildcardTag) {
+				overall.Integrity.Label.Intersect(item.Labels.Integrity.Label)
+			}
 		} else {
 			unlabeled++
 		}

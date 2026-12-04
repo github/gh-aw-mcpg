@@ -317,23 +317,7 @@ func (p *PathLabeledData) Overall() *LabeledResource {
 		_ = p.resolve()
 	}
 
-	if len(p.resolvedItems) == 0 {
-		return NewLabeledResource("empty path-labeled data")
-	}
-
-	overall := NewLabeledResource("path-labeled collection")
-	hasIntegrity := false
-	for _, item := range p.resolvedItems {
-		if item.Labels != nil {
-			overall.Secrecy.Label.Union(item.Labels.Secrecy.Label)
-			if !hasIntegrity {
-				overall.Integrity.Label.Union(item.Labels.Integrity.Label)
-				hasIntegrity = true
-			} else {
-				overall.Integrity.Label.Intersect(item.Labels.Integrity.Label)
-			}
-		}
-	}
+	overall := aggregateLabels(p.resolvedItems, "empty path-labeled data", "path-labeled collection")
 
 	logPathLabels.Printf("Overall: computed aggregate labels for %d items: secrecy=%v, integrity=%v",
 		len(p.resolvedItems), overall.Secrecy.Label.GetTags(), overall.Integrity.Label.GetTags())
