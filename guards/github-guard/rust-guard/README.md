@@ -39,14 +39,16 @@ The output will be:
 
 ```
 src/
-├── lib.rs         # Main entry point, WASM exports, memory management
-├── labels/        # DIFC label generation and response labeling
+├── lib.rs             # Main entry point, WASM exports, memory management
+├── labels/            # DIFC label generation and response labeling
 │   ├── mod.rs
+│   ├── constants.rs
+│   ├── helpers.rs
+│   ├── backend.rs
 │   ├── tool_rules.rs
-│   ├── response_items.rs
-│   └── backend.rs
-├── tools.rs       # Tool classification (write/read operations)
-└── permissions.rs # Permission level helpers
+│   ├── response_paths.rs
+│   └── response_items.rs
+└── tools.rs           # Tool classification (write/read operations)
 ```
 
 ## Key Features
