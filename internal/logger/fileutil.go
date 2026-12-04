@@ -11,6 +11,8 @@ import (
 	"github.com/github/gh-aw-mcpg/internal/util"
 )
 
+var logFileUtil = ForFile()
+
 // writeAndSyncLogFile flushes a successful write immediately. Callers own locking
 // and write-error handling; sync failures are warned about and returned.
 // A nil file skips syncing but still permits writes to a fallback destination.
@@ -92,8 +94,11 @@ func closeLogFileWithCleanup(
 // This function does not implement any fallback behavior - it returns errors to the caller.
 // Callers can decide whether to fall back to stdout or propagate the error.
 func initLogFile(logDir, fileName string, flags int) (*os.File, error) {
+	logFileUtil.Printf("Initializing log file: logDir=%s, fileName=%s, flags=%d", logDir, fileName, flags)
+
 	// Try to create the log directory if it doesn't exist
 	if err := os.MkdirAll(logDir, 0755); err != nil {
+		logFileUtil.Printf("Failed to create log directory: logDir=%s, error=%v", logDir, err)
 		return nil, fmt.Errorf("failed to create log directory: %w", err)
 	}
 
@@ -101,9 +106,11 @@ func initLogFile(logDir, fileName string, flags int) (*os.File, error) {
 	logPath := filepath.Join(logDir, fileName)
 	file, err := os.OpenFile(logPath, flags|os.O_CREATE|os.O_WRONLY, 0644)
 	if err != nil {
+		logFileUtil.Printf("Failed to open log file: path=%s, error=%v", logPath, err)
 		return nil, fmt.Errorf("failed to open log file: %w", err)
 	}
 
+	logFileUtil.Printf("Opened log file: path=%s", logPath)
 	return file, nil
 }
 
@@ -114,8 +121,10 @@ func initLogFile(logDir, fileName string, flags int) (*os.File, error) {
 func writeJSONToFile(logDir, fileName string, data any, perm os.FileMode) error {
 	jsonData, err := json.MarshalIndent(data, "", "  ")
 	if err != nil {
+		logFileUtil.Printf("Failed to marshal JSON data: logDir=%s, fileName=%s, error=%v", logDir, fileName, err)
 		return fmt.Errorf("failed to marshal JSON data for %s: %w", filepath.Join(logDir, fileName), err)
 	}
+	logFileUtil.Printf("Writing JSON file atomically: logDir=%s, fileName=%s, bytes=%d", logDir, fileName, len(jsonData))
 	return util.AtomicWriteFile(filepath.Join(logDir, fileName), jsonData, perm)
 }
 
