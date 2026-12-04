@@ -112,7 +112,7 @@ func TestCollectionLabeledData_Overall_WithItems(t *testing.T) {
 			expectIntegrity: []Tag{"trusted"},
 		},
 		{
-			name: "multiple items - labels are unioned",
+			name: "disjoint integrity labels have empty intersection",
 			items: []LabeledItem{
 				{
 					Data: "item1",
@@ -132,7 +132,42 @@ func TestCollectionLabeledData_Overall_WithItems(t *testing.T) {
 				},
 			},
 			expectSecrecy:   []Tag{"tag1", "tag2"},
-			expectIntegrity: []Tag{"int1", "int2"},
+			expectIntegrity: []Tag{},
+		},
+		{
+			name: "only integrity tags shared by every item survive",
+			items: []LabeledItem{
+				{Labels: &LabeledResource{
+					Secrecy:   *NewSecrecyLabel("tag1"),
+					Integrity: *NewIntegrityLabel("shared", "int1", "pair"),
+				}},
+				{Labels: &LabeledResource{
+					Secrecy:   *NewSecrecyLabel("tag2"),
+					Integrity: *NewIntegrityLabel("shared", "int2", "pair"),
+				}},
+				{Labels: &LabeledResource{
+					Secrecy:   *NewSecrecyLabel("tag3"),
+					Integrity: *NewIntegrityLabel("shared", "int3"),
+				}},
+			},
+			expectSecrecy:   []Tag{"tag1", "tag2", "tag3"},
+			expectIntegrity: []Tag{"shared"},
+		},
+		{
+			name: "empty integrity clears earlier tags and cannot be reseeded",
+			items: []LabeledItem{
+				{Labels: &LabeledResource{
+					Secrecy:   *NewSecrecyLabel(),
+					Integrity: *NewIntegrityLabel("trusted"),
+				}},
+				{Labels: NewLabeledResource("no integrity")},
+				{Labels: &LabeledResource{
+					Secrecy:   *NewSecrecyLabel(),
+					Integrity: *NewIntegrityLabel("trusted"),
+				}},
+			},
+			expectSecrecy:   []Tag{},
+			expectIntegrity: []Tag{},
 		},
 		{
 			name: "item with nil labels is skipped",
@@ -143,12 +178,12 @@ func TestCollectionLabeledData_Overall_WithItems(t *testing.T) {
 					Labels: &LabeledResource{
 						Description: "item2",
 						Secrecy:     *NewSecrecyLabel([]Tag{"secret"}...),
-						Integrity:   *NewIntegrityLabel(),
+						Integrity:   *NewIntegrityLabel("trusted"),
 					},
 				},
 			},
 			expectSecrecy:   []Tag{"secret"},
-			expectIntegrity: []Tag{},
+			expectIntegrity: []Tag{"trusted"},
 		},
 		{
 			name: "all items with nil labels",
@@ -171,11 +206,13 @@ func TestCollectionLabeledData_Overall_WithItems(t *testing.T) {
 			require.NotNil(t, result)
 			assert.Equal("collection", result.Description)
 
-			for _, tag := range tt.expectSecrecy {
-				assert.True(result.Secrecy.Label.Contains(tag), "Expected secrecy tag %q in overall", tag)
-			}
-			for _, tag := range tt.expectIntegrity {
-				assert.True(result.Integrity.Label.Contains(tag), "Expected integrity tag %q in overall", tag)
+			assert.ElementsMatch(tt.expectSecrecy, result.Secrecy.Label.GetTags())
+			assert.ElementsMatch(tt.expectIntegrity, result.Integrity.Label.GetTags())
+			for _, item := range tt.items {
+				if item.Labels != nil {
+					assert.NotSame(item.Labels.Secrecy.Label, result.Secrecy.Label)
+					assert.NotSame(item.Labels.Integrity.Label, result.Integrity.Label)
+				}
 			}
 		})
 	}
@@ -318,7 +355,7 @@ func TestFilteredCollectionLabeledData_Overall_WithAccessibleItems(t *testing.T)
 			expectIntegrity: []Tag{"verified"},
 		},
 		{
-			name: "multiple accessible items - labels are unioned",
+			name: "empty integrity on first accessible item is preserved",
 			accessible: []LabeledItem{
 				{
 					Data: "item1",
@@ -339,7 +376,7 @@ func TestFilteredCollectionLabeledData_Overall_WithAccessibleItems(t *testing.T)
 			},
 			filtered:        []FilteredItemDetail{},
 			expectSecrecy:   []Tag{"tag-a", "tag-b"},
-			expectIntegrity: []Tag{"int-x"},
+			expectIntegrity: []Tag{},
 		},
 		{
 			name: "accessible items with nil labels are skipped",
@@ -376,12 +413,8 @@ func TestFilteredCollectionLabeledData_Overall_WithAccessibleItems(t *testing.T)
 			require.NotNil(t, result)
 			assert.Equal("filtered collection", result.Description)
 
-			for _, tag := range tt.expectSecrecy {
-				assert.True(result.Secrecy.Label.Contains(tag), "Expected secrecy tag %q in overall", tag)
-			}
-			for _, tag := range tt.expectIntegrity {
-				assert.True(result.Integrity.Label.Contains(tag), "Expected integrity tag %q in overall", tag)
-			}
+			assert.ElementsMatch(tt.expectSecrecy, result.Secrecy.Label.GetTags())
+			assert.ElementsMatch(tt.expectIntegrity, result.Integrity.Label.GetTags())
 		})
 	}
 }

@@ -565,6 +565,38 @@ func TestRunPipelinePhase6_NoAccumulationForWriteInPropagateMode(t *testing.T) {
 		"propagate mode should not accumulate labels for write operations")
 }
 
+func TestRunPipelinePhase6_IntersectsCollectionIntegrity(t *testing.T) {
+	first := difc.NewLabeledResource("first")
+	first.Secrecy.Label.Add("secret1")
+	first.Integrity.Label.AddAll([]difc.Tag{"shared", "first-only"})
+	second := difc.NewLabeledResource("second")
+	second.Secrecy.Label.Add("secret2")
+	second.Integrity.Label.AddAll([]difc.Tag{"shared", "second-only"})
+	items := []difc.LabeledItem{{Labels: first}, {Labels: second}}
+
+	for name, labeled := range map[string]difc.LabeledData{
+		"collection": &difc.CollectionLabeledData{Items: items},
+		"filtered collection": &difc.FilteredCollectionLabeledData{
+			Accessible: items,
+			Filtered:   []difc.FilteredItemDetail{{Item: difc.LabeledItem{Labels: difc.NewLabeledResource("excluded")}}},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			agent := difc.NewAgentLabels("test-agent")
+			agent.AddIntegrityTags([]difc.Tag{"shared", "first-only", "second-only", "agent-only"})
+			pre := &PipelinePreResult{
+				AgentLabels: agent,
+				Operation:   difc.OperationRead,
+			}
+
+			RunPipelinePhase6(pre, labeled, difc.EnforcementPropagate)
+
+			assert.ElementsMatch(t, []difc.Tag{"shared"}, agent.GetIntegrityTags())
+			assert.ElementsMatch(t, []difc.Tag{"secret1", "secret2"}, agent.GetSecrecyTags())
+		})
+	}
+}
+
 // --- PipelineAccessDenied error type test ---
 
 func TestPipelineAccessDenied_ErrorMessage(t *testing.T) {
