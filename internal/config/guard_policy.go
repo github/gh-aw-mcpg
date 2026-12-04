@@ -223,9 +223,7 @@ func (p *AllowOnlyPolicy) UnmarshalJSON(data []byte) error {
 	}
 	logGuardPolicy.Printf("UnmarshalJSON: parsing allow-only policy, fields=%d", len(raw))
 
-	fields := map[string]interface{}{
-		"repos":                  &p.Repos,
-		"min-integrity":          &p.MinIntegrity,
+	fields := map[string]any{
 		"tool-call-limits":       &p.ToolCallLimits,
 		"blocked-users":          &p.BlockedUsers,
 		"approval-labels":        &p.ApprovalLabels,
@@ -241,23 +239,28 @@ func (p *AllowOnlyPolicy) UnmarshalJSON(data []byte) error {
 	for key, value := range raw {
 		field := strings.ToLower(key)
 		switch field {
-		case "integrity":
-			field = "min-integrity"
+		case "repos":
+			if err := json.Unmarshal(value, &p.Repos); err != nil {
+				return fmt.Errorf("invalid allow-only.repos: %w", err)
+			}
+		case "min-integrity", "integrity":
+			if err := json.Unmarshal(value, &p.MinIntegrity); err != nil {
+				return fmt.Errorf("invalid allow-only.min-integrity: %w", err)
+			}
 		case "refusal-labels":
 			refusalLabels, err := unmarshalStringListOrExpression(value)
 			if err != nil {
 				return fmt.Errorf("invalid allow-only.refusal-labels: %w", err)
 			}
 			p.RefusalLabels = refusalLabels
-			continue
-		}
-
-		dest, ok := fields[field]
-		if !ok {
-			return fmt.Errorf("allow-only contains unsupported field %q", key)
-		}
-		if err := json.Unmarshal(value, dest); err != nil {
-			return fmt.Errorf("invalid allow-only.%s: %w", field, err)
+		default:
+			dest, ok := fields[field]
+			if !ok {
+				return fmt.Errorf("allow-only contains unsupported field %q", key)
+			}
+			if err := json.Unmarshal(value, dest); err != nil {
+				return fmt.Errorf("invalid allow-only.%s: %w", field, err)
+			}
 		}
 	}
 

@@ -144,9 +144,10 @@ func TestGuardPolicyUnmarshalJSON_InvalidInnerJSON(t *testing.T) {
 // for each individual field when the JSON value is invalid.
 func TestAllowOnlyPolicyUnmarshalJSON_FieldErrorPaths(t *testing.T) {
 	tests := []struct {
-		name    string
-		json    string
-		wantErr string
+		name         string
+		json         string
+		wantErr      string
+		nonTypeError bool
 	}{
 		{
 			name:    "repos field number out of range",
@@ -174,9 +175,10 @@ func TestAllowOnlyPolicyUnmarshalJSON_FieldErrorPaths(t *testing.T) {
 			wantErr: "invalid allow-only.tool-call-limits: json: cannot unmarshal string into Go value of type map[string]int",
 		},
 		{
-			name:    "refusal-labels field invalid JSON type",
-			json:    `{"repos": "all", "min-integrity": "none", "refusal-labels": 42}`,
-			wantErr: "invalid allow-only.refusal-labels: expected array of strings or comma/newline-delimited expression",
+			name:         "refusal-labels field invalid JSON type",
+			json:         `{"repos": "all", "min-integrity": "none", "refusal-labels": 42}`,
+			wantErr:      "invalid allow-only.refusal-labels: expected array of strings or comma/newline-delimited expression",
+			nonTypeError: true,
 		},
 		{
 			name:    "approval-labels field invalid JSON type",
@@ -219,9 +221,15 @@ func TestAllowOnlyPolicyUnmarshalJSON_FieldErrorPaths(t *testing.T) {
 			wantErr: "invalid allow-only.demotion-label: json: cannot unmarshal array into Go value of type string",
 		},
 		{
-			name:    "unsupported field retains original spelling",
-			json:    `{"repos": "all", "min-integrity": "none", "UnKnOwN": true}`,
-			wantErr: `allow-only contains unsupported field "UnKnOwN"`,
+			name:    "case-insensitive demotion-label field invalid JSON type",
+			json:    `{"repos": "all", "min-integrity": "none", "DEMOTION-LABEL": [1,2,3]}`,
+			wantErr: "invalid allow-only.demotion-label: json: cannot unmarshal array into Go value of type string",
+		},
+		{
+			name:         "unsupported field retains original spelling",
+			json:         `{"repos": "all", "min-integrity": "none", "UnKnOwN": true}`,
+			wantErr:      `allow-only contains unsupported field "UnKnOwN"`,
+			nonTypeError: true,
 		},
 	}
 
@@ -229,8 +237,11 @@ func TestAllowOnlyPolicyUnmarshalJSON_FieldErrorPaths(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			p := &AllowOnlyPolicy{}
 			err := json.Unmarshal([]byte(tt.json), p)
-			require.Error(t, err)
-			assert.EqualError(t, err, tt.wantErr)
+			require.EqualError(t, err, tt.wantErr)
+			if !tt.nonTypeError {
+				var typeError *json.UnmarshalTypeError
+				assert.ErrorAs(t, err, &typeError)
+			}
 		})
 	}
 }
@@ -465,34 +476,20 @@ func TestAllowOnlyPolicyUnmarshalJSON_FullRoundTrip(t *testing.T) {
 	data, err := json.Marshal(original)
 	require.NoError(t, err)
 
-	parsed := &AllowOnlyPolicy{}
-	err = json.Unmarshal(data, parsed)
-	require.NoError(t, err)
-
-	assert.Equal(t, original.Repos, parsed.Repos)
-	assert.Equal(t, original.MinIntegrity, parsed.MinIntegrity)
-	assert.Equal(t, original.BlockedUsers, parsed.BlockedUsers)
-	assert.Equal(t, original.ApprovalLabels, parsed.ApprovalLabels)
-	assert.Equal(t, original.TrustedUsers, parsed.TrustedUsers)
-	assert.Equal(t, original.ToolCallLimits, parsed.ToolCallLimits)
-	assert.Equal(t, original.EndorsementReactions, parsed.EndorsementReactions)
-	assert.Equal(t, original.DisapprovalReactions, parsed.DisapprovalReactions)
-	assert.Equal(t, original.DisapprovalIntegrity, parsed.DisapprovalIntegrity)
-	assert.Equal(t, original.EndorserMinIntegrity, parsed.EndorserMinIntegrity)
-	assert.Equal(t, original.RefusalLabels, parsed.RefusalLabels)
-	assert.Equal(t, original.PromotionLabel, parsed.PromotionLabel)
-	assert.Equal(t, original.DemotionLabel, parsed.DemotionLabel)
-
 	var fields map[string]json.RawMessage
 	require.NoError(t, json.Unmarshal(data, &fields))
 	uppercaseFields := make(map[string]json.RawMessage, len(fields))
 	for key, value := range fields {
 		uppercaseFields[strings.ToUpper(key)] = value
 	}
-	data, err = json.Marshal(uppercaseFields)
+	uppercaseData, err := json.Marshal(uppercaseFields)
 	require.NoError(t, err)
 
-	parsed = &AllowOnlyPolicy{}
-	require.NoError(t, json.Unmarshal(data, parsed))
-	assert.Equal(t, original, parsed)
+	for name, input := range map[string][]byte{"canonical": data, "uppercase": uppercaseData} {
+		t.Run(name, func(t *testing.T) {
+			parsed := &AllowOnlyPolicy{}
+			require.NoError(t, json.Unmarshal(input, parsed))
+			assert.Equal(t, original, parsed)
+		})
+	}
 }
