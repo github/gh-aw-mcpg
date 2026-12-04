@@ -105,15 +105,15 @@
       "version": "v4.39.5",
       "sha": "915412ff23e8b7659517e607487dbeae018f2934"
     },
-    "github/gh-aw-actions/setup-cli@v1.4.5": {
+    "github/gh-aw-actions/setup-cli@v1.4.6": {
       "repo": "github/gh-aw-actions/setup-cli",
-      "version": "v1.4.5",
-      "sha": "a83eaf07e756a15e65f669eb32d00787cf5a2569"
+      "version": "v1.4.6",
+      "sha": "a2b1229fe98b05bde43bbab67d4985650da08514"
     },
-    "github/gh-aw-actions/setup@v1.4.5": {
+    "github/gh-aw-actions/setup@v1.4.6": {
       "repo": "github/gh-aw-actions/setup",
-      "version": "v1.4.5",
-      "sha": "a83eaf07e756a15e65f669eb32d00787cf5a2569"
+      "version": "v1.4.6",
+      "sha": "a2b1229fe98b05bde43bbab67d4985650da08514"
     },
     "haskell-actions/setup@v2.12.1": {
       "repo": "haskell-actions/setup",
@@ -125,10 +125,10 @@
       "version": "v2.2.0",
       "sha": "0c5077e51419868618aeaa5fe8019c62421857d6"
     },
-    "ruby/setup-ruby@v1.346.0": {
+    "ruby/setup-ruby@v1.347.0": {
       "repo": "ruby/setup-ruby",
-      "version": "v1.346.0",
-      "sha": "13841a643d859a0b8166ebb0211afbf488121be4"
+      "version": "v1.347.0",
+      "sha": "dded702b094698505298fa97dd589e6cd7f0db38"
     }
   },
   "containers": {
