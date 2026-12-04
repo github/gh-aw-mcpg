@@ -7,6 +7,34 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestRepoWithKeyArgs_ResourceKeys(t *testing.T) {
+	tests := []struct {
+		key   string
+		value string
+	}{
+		{"sha", "abc123"},
+		{"tag", "release/v1.2.3"},
+		{"path", "src/main.go"},
+		{"name", "help wanted"},
+		{"run_id", "100"},
+		{"job_id", "99"},
+		{"discussion_number", "42"},
+		{"empty_value", ""},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.key, func(t *testing.T) {
+			want := map[string]interface{}{"owner": "octocat", "repo": "hello-world", tt.key: tt.value}
+			args := repoWithKeyArgs("octocat", "hello-world", tt.key, tt.value)
+			assert.Equal(t, want, args)
+
+			args["owner"] = "changed"
+			args["extra"] = "value"
+			assert.Equal(t, want, repoWithKeyArgs("octocat", "hello-world", tt.key, tt.value))
+		})
+	}
+}
+
 // TestMatchRoute_AdditionalRoutes covers route patterns not exercised by
 // the existing TestMatchRoute test: git tags/trees, labels, actions, PR
 // review-comments, search/repositories, and the generic repo fallback.

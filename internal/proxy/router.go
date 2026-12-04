@@ -49,7 +49,7 @@ func repoArgs(owner, repo string) map[string]interface{} {
 	}
 }
 
-// repoWithKeyArgs builds owner+repo args with one additional key/value.
+// repoWithKeyArgs builds owner+repo args with one additional key/value pair.
 func repoWithKeyArgs(owner, repo, key, value string) map[string]interface{} {
 	args := repoArgs(owner, repo)
 	args[key] = value
@@ -454,7 +454,9 @@ var routes = []route{
 		pattern:  regexp.MustCompile(`^/repos/([^/]+)/([^/]+)/commits/([^/]+)/check-(?:runs|suites)$`),
 		toolName: "pull_request_read",
 		extractArgs: func(m []string) map[string]interface{} {
-			return map[string]interface{}{argOwner: m[1], argRepo: m[2], "sha": m[3], argMethod: "get_check_runs"}
+			args := repoWithKeyArgs(m[1], m[2], "sha", m[3])
+			args[argMethod] = "get_check_runs"
+			return args
 		},
 	},
 
