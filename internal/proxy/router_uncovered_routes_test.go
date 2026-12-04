@@ -25,6 +25,24 @@ func TestMatchRoute_UncoveredRoutes(t *testing.T) {
 		wantArgs map[string]interface{}
 		wantNil  bool
 	}{
+		{
+			name:     "git tag containing a slash",
+			path:     "/repos/org/repo/git/ref/tags/releases/v1.0",
+			wantTool: "get_tag",
+			wantArgs: map[string]interface{}{"owner": "org", "repo": "repo", "tag": "releases/v1.0"},
+		},
+		{
+			name:     "release tag containing a slash",
+			path:     "/repos/org/repo/releases/tags/releases/v1.0",
+			wantTool: "get_release_by_tag",
+			wantArgs: map[string]interface{}{"owner": "org", "repo": "repo", "tag": "releases/v1.0"},
+		},
+		{
+			name:     "git tree path containing a slash",
+			path:     "/repos/org/repo/git/trees/feature/nested",
+			wantTool: "get_file_contents",
+			wantArgs: map[string]interface{}{"owner": "org", "repo": "repo", "path": "feature/nested"},
+		},
 		// Environment-scoped Actions configuration
 		{
 			name:     "environment secrets",
@@ -175,4 +193,15 @@ func TestMatchRoute_UncoveredRoutes(t *testing.T) {
 			assert.Equal(t, tt.wantArgs, match.Args, "args mismatch for %s", tt.path)
 		})
 	}
+}
+
+func TestRepoWithKeyArgs(t *testing.T) {
+	first := repoWithKeyArgs("org", "repo", "sha", "abc123")
+	second := repoWithKeyArgs("other-org", "other-repo", "tag", "v1.0")
+
+	assert.Equal(t, map[string]interface{}{"owner": "org", "repo": "repo", "sha": "abc123"}, first)
+	assert.Equal(t, map[string]interface{}{"owner": "other-org", "repo": "other-repo", "tag": "v1.0"}, second)
+
+	first["tag"] = "changed"
+	assert.Equal(t, "v1.0", second["tag"], "calls must return independent maps")
 }

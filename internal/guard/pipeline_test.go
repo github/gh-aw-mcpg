@@ -565,6 +565,71 @@ func TestRunPipelinePhase6_NoAccumulationForWriteInPropagateMode(t *testing.T) {
 		"propagate mode should not accumulate labels for write operations")
 }
 
+func TestRunPipelinePhase6_IntersectsCollectionIntegrity(t *testing.T) {
+	first := difc.NewLabeledResource("first")
+	first.Secrecy.Label.Add("secret1")
+	first.Integrity.Label.AddAll([]difc.Tag{"shared", "first-only"})
+	second := difc.NewLabeledResource("second")
+	second.Secrecy.Label.Add("secret2")
+	second.Integrity.Label.AddAll([]difc.Tag{"shared", "second-only"})
+	items := []difc.LabeledItem{{Labels: first}, {Labels: second}}
+
+	for name, labeled := range map[string]difc.LabeledData{
+		"collection": &difc.CollectionLabeledData{Items: items},
+		"filtered collection": &difc.FilteredCollectionLabeledData{
+			Accessible: items,
+			Filtered:   []difc.FilteredItemDetail{{Item: difc.LabeledItem{Labels: difc.NewLabeledResource("excluded")}}},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			agent := difc.NewAgentLabels("test-agent")
+			agent.AddIntegrityTags([]difc.Tag{"shared", "first-only", "second-only", "agent-only"})
+			pre := &PipelinePreResult{
+				AgentLabels: agent,
+				Operation:   difc.OperationRead,
+			}
+
+			RunPipelinePhase6(pre, labeled, difc.EnforcementPropagate)
+
+			assert.ElementsMatch(t, []difc.Tag{"shared"}, agent.GetIntegrityTags())
+			assert.ElementsMatch(t, []difc.Tag{"secret1", "secret2"}, agent.GetSecrecyTags())
+		})
+	}
+}
+
+func TestRunPipelinePhase5ThenPhase6_UsesAccessibleItems(t *testing.T) {
+	agent := difc.NewAgentLabels("test-agent")
+	agent.AddIntegrityTags([]difc.Tag{"approved"})
+	accessible := difc.NewLabeledResource("accessible")
+	accessible.Secrecy.Label.Add("private:allowed")
+	accessible.Integrity.Label.Add("approved")
+	excluded := difc.NewLabeledResource("excluded")
+	excluded.Secrecy.Label.Add("private:outside")
+	excluded.Integrity.Label.Add("untrusted")
+	collection := &difc.CollectionLabeledData{
+		Items: []difc.LabeledItem{
+			{Data: "accessible", Labels: accessible},
+			{Data: "excluded", Labels: excluded},
+		},
+	}
+	pre := &PipelinePreResult{
+		AgentLabels: agent,
+		Operation:   difc.OperationRead,
+	}
+	evaluator := difc.NewEvaluatorWithMode(difc.EnforcementPropagate).
+		WithSecrecyPropagationMax("private:allowed")
+
+	filterResult, err := RunPipelinePhase5(evaluator, pre, collection, difc.EnforcementPropagate)
+	require.NoError(t, err)
+	require.NotNil(t, filterResult.Filtered)
+	assert.Equal(t, 1, filterResult.Filtered.GetFilteredCount())
+
+	RunPipelinePhase6(pre, filterResult.Filtered, difc.EnforcementPropagate)
+
+	assert.ElementsMatch(t, []difc.Tag{"approved"}, agent.GetIntegrityTags())
+	assert.ElementsMatch(t, []difc.Tag{"private:allowed"}, agent.GetSecrecyTags())
+}
+
 // --- PipelineAccessDenied error type test ---
 
 func TestPipelineAccessDenied_ErrorMessage(t *testing.T) {
