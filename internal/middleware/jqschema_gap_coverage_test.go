@@ -1,7 +1,7 @@
 package middleware
 
 // Tests targeting previously uncovered branches in jqschema.go:
-//   - compileToolResponseFilterInternal: cache poisoned with a non-*gojq.Code
+//   - CompileToolResponseFilter: cache poisoned with a non-*gojq.Code
 //     value (defensive branch that should never happen in practice)
 //   - tryApplyToolResponseFilter: json.Marshal(filteredPayload) failure for the
 //     text-content path (filter produces a non-JSON-serializable value such as
@@ -19,7 +19,7 @@ import (
 )
 
 // ---------------------------------------------------------------------------
-// compileToolResponseFilterInternal: poisoned cache entry (lines 292-295)
+// CompileToolResponseFilter: poisoned cache entry
 // ---------------------------------------------------------------------------
 
 // TestCompileToolResponseFilter_PoisonedCacheEntry verifies the defensive

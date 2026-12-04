@@ -286,6 +286,42 @@ func TestRewriteFilteredTextPayload(t *testing.T) {
 // tryApplyToolResponseFilter
 // ---------------------------------------------------------------------------
 
+func TestTryApplyToolResponseFilter_FailOpen(t *testing.T) {
+	tests := []struct {
+		name   string
+		filter string
+	}{
+		{name: "null unsafe iteration", filter: ".items[]"},
+		{name: "explicit error", filter: `error("deliberate")`},
+		{name: "halt", filter: "halt"},
+		{name: "halt with error", filter: "halt_error(1)"},
+		{name: "empty", filter: "empty"},
+		{name: "multiple outputs", filter: "., ."},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			code, err := CompileToolResponseFilter(tt.filter)
+			require.NoError(t, err)
+
+			for _, payloadType := range []string{"text", "data"} {
+				t.Run(payloadType, func(t *testing.T) {
+					result := makeTextResult(`{"secret":"not-redacted","items":null}`)
+					if payloadType == "data" {
+						result = makeNonTextResult()
+					}
+					data := map[string]interface{}{"secret": "not-redacted", "items": nil}
+
+					gotResult, gotData := tryApplyToolResponseFilter(context.Background(), code, result, data, "tool", "q-fail-open")
+
+					assert.Same(t, result, gotResult)
+					assert.Equal(t, data, gotData)
+				})
+			}
+		})
+	}
+}
+
 func TestTryApplyToolResponseFilter(t *testing.T) {
 	ctx := context.Background()
 

@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -88,11 +87,7 @@ var (
 	jqSchemaCompileErr error
 )
 
-// filterCodeCache caches compiled tool-response filter code.
-//
-// Key shapes:
-//   - string (raw filter expression) for CompileToolResponseFilter
-//   - toolResponseFilterVarsCacheKey for CompileToolResponseFilterWithVars
+// filterCodeCache caches compiled tool-response filter code by raw filter expression.
 //
 // Entries are stored on first call and reused on subsequent calls with the same
 // key, avoiding redundant parse+compile work when multiple tools share identical
@@ -104,11 +99,6 @@ var (
 //
 // TODO: if config hot-reload is added, replace sync.Map with a bounded LRU cache.
 var filterCodeCache sync.Map
-
-type toolResponseFilterVarsCacheKey struct {
-	filter      string
-	varNamesKey string
-}
 
 // secureCompileOpts delegates to jqutil.SecureCompileOpts so that all packages
 // share a single authoritative definition of the $ENV-disabled gojq compile options.
@@ -245,94 +235,31 @@ func runJqCode(
 // CompileToolResponseFilter parses and compiles a jq expression used to transform
 // tool response payloads. Compiled code is cached by filter expression string so that
 // identical filters configured on multiple tools are only compiled once.
-//
-// For parameterized filters that need to incorporate per-call values such as server IDs,
-// session metadata, or user-controlled data, use CompileToolResponseFilterWithVars instead.
 func CompileToolResponseFilter(filter string) (*gojq.Code, error) {
-	return compileToolResponseFilterInternal(
-		filter,
-		filter,
-		secureCompileOpts,
-		"CompileToolResponseFilter",
-		"",
-	)
-}
-
-// CompileToolResponseFilterWithVars parses and compiles a jq expression that references
-// the named variables. Variable names must be prefixed with "$" (e.g. "$serverID").
-//
-// Values are bound at run time by passing them in the same order to code.RunWithContext:
-//
-//	code, _ := CompileToolResponseFilterWithVars(expr, []string{"$serverID", "$sessionID"})
-//	iter := code.RunWithContext(ctx, data, serverID, sessionID)
-//
-// Binding values at the Go level is injection-safe: they are never interpolated into
-// the jq expression string.
-//
-// Compiled code is cached by the composite key (filter + variable names). The same
-// (filter, varNames) tuple recurs on every tool invocation, so caching here eliminates
-// repeated gojq.Parse + gojq.Compile calls on the parameterized-filter hot path.
-func CompileToolResponseFilterWithVars(filter string, varNames []string) (*gojq.Code, error) {
-	cacheKey := toolResponseFilterVarsCacheKey{
-		filter:      filter,
-		varNamesKey: buildVarNamesCacheKey(varNames),
-	}
-	return compileToolResponseFilterInternal(
-		cacheKey,
-		filter,
-		jqutil.CompileOptsWithVariables(varNames),
-		"CompileToolResponseFilterWithVars",
-		fmt.Sprintf(", vars=%v", varNames),
-	)
-}
-
-func compileToolResponseFilterInternal[K comparable](
-	cacheKey K,
-	filter string,
-	compileOpts []gojq.CompilerOption,
-	logFunctionName string,
-	logSuffix string,
-) (*gojq.Code, error) {
-	if cached, ok := filterCodeCache.Load(cacheKey); ok {
+	if cached, ok := filterCodeCache.Load(filter); ok {
 		code, ok := cached.(*gojq.Code)
 		if !ok {
 			// Should never happen; the cache only stores *gojq.Code values.
 			return nil, fmt.Errorf("internal error: unexpected cached value type %T for filter (len=%d)", cached, len(filter))
 		}
-		logMiddleware.Printf("%s: cache hit, len=%d%s", logFunctionName, len(filter), logSuffix)
+		logMiddleware.Printf("CompileToolResponseFilter: cache hit, len=%d", len(filter))
 		return code, nil
 	}
 
-	logMiddleware.Printf("%s: parsing jq filter expression, len=%d%s", logFunctionName, len(filter), logSuffix)
+	logMiddleware.Printf("CompileToolResponseFilter: parsing jq filter expression, len=%d", len(filter))
 	query, err := gojq.Parse(filter)
 	if err != nil {
 		return nil, fmt.Errorf("failed to parse tool response filter%s: %w", jqutil.ParseErrorDetails(err), err)
 	}
 
-	code, err := gojq.Compile(query, compileOpts...)
+	code, err := gojq.Compile(query, secureCompileOpts...)
 	if err != nil {
 		return nil, fmt.Errorf("failed to compile tool response filter: %w", err)
 	}
 
-	filterCodeCache.Store(cacheKey, code)
-	logMiddleware.Printf("%s: filter compiled and cached successfully", logFunctionName)
+	filterCodeCache.Store(filter, code)
+	logMiddleware.Print("CompileToolResponseFilter: filter compiled and cached successfully")
 	return code, nil
-}
-
-func buildVarNamesCacheKey(varNames []string) string {
-	if len(varNames) == 0 {
-		return ""
-	}
-	const estimatedBytesPerVar = 12 // ~len-digits + ":" + typical var name + ";"
-	var b strings.Builder
-	b.Grow(len(varNames) * estimatedBytesPerVar)
-	for _, varName := range varNames {
-		b.WriteString(strconv.Itoa(len(varName)))
-		b.WriteByte(':')
-		b.WriteString(varName)
-		b.WriteByte(';')
-	}
-	return b.String()
 }
 
 // applyToolResponseFilter applies a pre-compiled jq filter to tool response data.

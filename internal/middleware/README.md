@@ -126,9 +126,15 @@ implementation of jq, eliminating the need to spawn external processes. The
 
 For defense in depth, jq compilation uses secure options that disable `$ENV`
 (`gojq.WithEnvironLoader(func() []string { return nil })`), so untrusted filters
-cannot read process environment variables. Parameterized tool filters should bind
-untrusted runtime values through `CompileToolResponseFilterWithVars` (`gojq.WithVariables`)
-and `RunWithContext(...)` arguments instead of string interpolation in jq source.
+cannot read process environment variables. Tool response filters use static configured
+jq expressions compiled through `CompileToolResponseFilter`. Per-call variables such as `$serverID` and
+`$sessionID` are not provided. Do not interpolate untrusted values into jq source;
+process response data through jq's input (`.`) instead.
+
+Tool response filters **fail open**: evaluation errors, no output (including `halt`),
+or multiple outputs log a warning and leave the original, unfiltered response in
+the normal payload-processing pipeline. Startup validation only checks compilation.
+Filters are response shaping, not an access-control or security-redaction boundary.
 
 ## Configuration
 

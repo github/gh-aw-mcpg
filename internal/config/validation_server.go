@@ -139,21 +139,9 @@ func validateCommonServerFields(name, serverType string, auth *AuthConfig, toolR
 	return validateToolResponseFilters(toolResponseFilters, jsonPath+".tool_response_filters")
 }
 
-// validateToolResponseFilters validates tool response filters without permitting jq
-// variables, preserving the historical runtime behavior by delegating with nil varNames.
+// validateToolResponseFilters validates tool response filters with the same secure
+// compiler options used at runtime, without externally bound jq variables.
 func validateToolResponseFilters(filters map[string]string, jsonPath string) error {
-	return validateToolResponseFiltersWithVars(filters, jsonPath, nil)
-}
-
-// validateToolResponseFiltersWithVars validates tool response filter expressions that
-// reference named variables. varNames must match exactly the variable names that will
-// be passed to CompileToolResponseFilterWithVars at runtime (e.g. []string{"$serverID"}).
-//
-// This must be called instead of validateToolResponseFilters whenever the runtime uses
-// CompileToolResponseFilterWithVars, so that startup validation does not falsely reject
-// filters that reference variables which are only bound at run time. A nil varNames
-// slice preserves validateToolResponseFilters behavior by disallowing jq variables.
-func validateToolResponseFiltersWithVars(filters map[string]string, jsonPath string, varNames []string) error {
 	if len(filters) == 0 {
 		return nil
 	}
@@ -171,9 +159,7 @@ func validateToolResponseFiltersWithVars(filters map[string]string, jsonPath str
 		if err != nil {
 			return fmt.Errorf("%s.%s contains an invalid jq expression%s: %w", jsonPath, toolName, jqutil.ParseErrorDetails(err), err)
 		}
-		if _, err := gojq.Compile(query,
-			jqutil.CompileOptsWithVariables(varNames)...,
-		); err != nil {
+		if _, err := gojq.Compile(query, jqutil.SecureCompileOpts...); err != nil {
 			return fmt.Errorf("%s.%s contains an invalid jq expression: %w", jsonPath, toolName, err)
 		}
 	}

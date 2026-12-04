@@ -6,7 +6,6 @@ package middleware
 //   - WrapToolHandler with custom struct data (triggers default branch in type switch)
 //   - WrapToolHandler when savePayload fails (continues and returns metadata on save failure)
 //   - runJqCode type error handling (ValueError and runtime type errors)
-//   - CompileToolResponseFilterWithVars (variable injection)
 //   - filter compilation cache (CompileToolResponseFilter cache hit)
 
 import (
@@ -18,9 +17,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/github/gh-aw-mcpg/internal/jqutil"
 	"github.com/github/gh-aw-mcpg/internal/logger"
-	"github.com/itchyny/gojq"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -455,67 +452,6 @@ func TestApplyToolResponseFilter_ValueError(t *testing.T) {
 	assert.NotContains(t, err.Error(), "check filter handles null/missing fields")
 }
 
-// ---------------------------------------------------------------------------
-// CompileToolResponseFilterWithVars
-// ---------------------------------------------------------------------------
-
-// TestCompileToolResponseFilterWithVars_Basic verifies that a filter compiled
-// with variable declarations runs correctly when the variable is supplied to
-// RunWithContext.
-func TestCompileToolResponseFilterWithVars_Basic(t *testing.T) {
-	code, err := CompileToolResponseFilterWithVars(". + {id: $toolID}", []string{"$toolID"})
-	require.NoError(t, err)
-	require.NotNil(t, code)
-
-	ctx := context.Background()
-	iter := code.RunWithContext(ctx, map[string]any{"name": "test"}, "my-tool")
-	v, ok := iter.Next()
-	require.True(t, ok)
-	require.NotNil(t, v)
-	result, ok := v.(map[string]any)
-	require.True(t, ok)
-	assert.Equal(t, "test", result["name"])
-	assert.Equal(t, "my-tool", result["id"])
-}
-
-// TestCompileToolResponseFilterWithVars_EnvDisabled verifies that $ENV access
-// is blocked even when variable names are provided (defense-in-depth).
-func TestCompileToolResponseFilterWithVars_EnvDisabled(t *testing.T) {
-	code, err := CompileToolResponseFilterWithVars(". + {env: $ENV, id: $toolID}", []string{"$toolID"})
-	require.NoError(t, err)
-	require.NotNil(t, code)
-
-	ctx := context.Background()
-	iter := code.RunWithContext(ctx, map[string]any{}, "my-tool")
-	v, ok := iter.Next()
-	require.True(t, ok)
-	result, ok := v.(map[string]any)
-	require.True(t, ok)
-	env, ok := result["env"].(map[string]any)
-	require.True(t, ok, "env should be an empty object")
-	assert.Empty(t, env)
-}
-
-// TestCompileToolResponseFilterWithVars_ParseError verifies that a syntactically
-// invalid filter returns a parse error.
-func TestCompileToolResponseFilterWithVars_ParseError(t *testing.T) {
-	code, err := CompileToolResponseFilterWithVars("(.invalid", []string{"$x"})
-	require.Error(t, err)
-	assert.Nil(t, code)
-	require.ErrorContains(t, err, "failed to parse tool response filter")
-	require.ErrorContains(t, err, "offset")
-	require.ErrorContains(t, err, "token")
-}
-
-// TestCompileToolResponseFilterWithVars_UndeclaredVar verifies that a filter
-// referencing an undeclared variable fails to compile.
-func TestCompileToolResponseFilterWithVars_UndeclaredVar(t *testing.T) {
-	code, err := CompileToolResponseFilterWithVars(". + {id: $undeclared}", []string{})
-	require.Error(t, err)
-	assert.Nil(t, code)
-	assert.ErrorContains(t, err, "failed to compile tool response filter")
-}
-
 // TestCompileToolResponseFilter_GojqBuiltinRegressionCoverage captures gojq
 // semantics fixed in v0.12.19 so future gojq upgrades keep compatibility for
 // user-authored filters that rely on these builtins.
@@ -574,29 +510,21 @@ func TestCompileToolResponseFilter_GojqBuiltinRegressionCoverage(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 // TestCompileToolResponseFilter_ConcurrentRuns verifies that cached code can be
-// shared across goroutines without mixing inputs, variables, or iterator results.
+// shared across goroutines without mixing inputs or iterator results.
 func TestCompileToolResponseFilter_ConcurrentRuns(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
-		name     string
-		filter   string
-		varNames []string
+		name   string
+		filter string
 	}{
 		{name: "plain", filter: `.[] | {value: (. + 1)}`},
-		{name: "with variables", filter: `.[] | {value: (. + $offset)}`, varNames: []string{"$offset"}},
+		{name: "local variables", filter: `.[] as $value | {value: ($value + 1)}`},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compile := func() (*gojq.Code, error) {
-				if len(tt.varNames) > 0 {
-					return CompileToolResponseFilterWithVars(tt.filter, tt.varNames)
-				}
-				return CompileToolResponseFilter(tt.filter)
-			}
-
-			code, err := compile()
+			code, err := CompileToolResponseFilter(tt.filter)
 			require.NoError(t, err)
 			require.NotNil(t, code)
 
@@ -611,7 +539,7 @@ func TestCompileToolResponseFilter_ConcurrentRuns(t *testing.T) {
 				wg.Add(1)
 				go func() {
 					defer wg.Done()
-					cached, err := compile()
+					cached, err := CompileToolResponseFilter(tt.filter)
 					assert.NoError(t, err, "worker %d", worker)
 					assert.Same(t, code, cached, "worker %d", worker)
 					if cached == nil {
@@ -622,13 +550,7 @@ func TestCompileToolResponseFilter_ConcurrentRuns(t *testing.T) {
 						seed := worker*1000 + iteration*10
 						input := []any{seed, seed + 1, seed + 2}
 						offset := 1
-						var values []any
-						if len(tt.varNames) > 0 {
-							offset = seed + 3
-							values = []any{offset}
-						}
-
-						iter := cached.RunWithContext(context.Background(), input, values...)
+						iter := cached.RunWithContext(context.Background(), input)
 						value, ok := iter.Next()
 						assert.True(t, ok, "worker %d iteration %d: iterator should yield first item", worker, iteration)
 						assert.Equal(t, map[string]any{"value": seed + offset}, value, "worker %d iteration %d", worker, iteration)
@@ -671,86 +593,6 @@ func TestCompileToolResponseFilter_CacheHit(t *testing.T) {
 
 	// Pointer equality proves the same compiled object was returned from the cache.
 	assert.Same(t, code1, code2, "CompileToolResponseFilter should return cached code for identical filters")
-}
-
-// TestCompileToolResponseFilterWithVars_CacheHit verifies that calling
-// CompileToolResponseFilterWithVars twice with the same (filter, varNames) pair
-// returns the same *gojq.Code pointer (cache hit).
-func TestCompileToolResponseFilterWithVars_CacheHit(t *testing.T) {
-	// Use a unique filter to avoid interference with other tests.
-	filter := ". | {cached: true, id: $toolID}"
-	varNames := []string{"$toolID"}
-
-	code1, err := CompileToolResponseFilterWithVars(filter, varNames)
-	require.NoError(t, err)
-	require.NotNil(t, code1)
-
-	code2, err := CompileToolResponseFilterWithVars(filter, varNames)
-	require.NoError(t, err)
-	require.NotNil(t, code2)
-
-	// Pointer equality proves the same compiled object was returned from the cache.
-	assert.Same(t, code1, code2, "CompileToolResponseFilterWithVars should return cached code for identical (filter, varNames) pairs")
-}
-
-// TestCompileToolResponseFilterWithVars_DifferentVarsCacheMiss verifies that
-// the same filter string compiled with different variable name lists produces
-// distinct cache entries (different *gojq.Code pointers).
-func TestCompileToolResponseFilterWithVars_DifferentVarsCacheMiss(t *testing.T) {
-	// Use a filter that doesn't reference any specific variable so it compiles
-	// successfully with any varNames list.
-	filter := ". | {ok: true}"
-	code1, err := CompileToolResponseFilterWithVars(filter, []string{"$a"})
-	require.NoError(t, err)
-	require.NotNil(t, code1)
-
-	// Same filter string but a different variable name list → distinct cache key.
-	code2, err := CompileToolResponseFilterWithVars(filter, []string{"$a", "$b"})
-	require.NoError(t, err)
-	require.NotNil(t, code2)
-
-	assert.NotSame(t, code1, code2, "CompileToolResponseFilterWithVars should use distinct cache entries for different varNames")
-}
-
-func TestCompileToolResponseFilterWithVars_DoesNotReusePlainFilterCache(t *testing.T) {
-	// Same filter text compiled through different APIs must not share cache entries,
-	// because plain and variable-enabled paths have different cache key types/options.
-	filter := ". | {ok: true}"
-
-	plainCode, err := CompileToolResponseFilter(filter)
-	require.NoError(t, err)
-	require.NotNil(t, plainCode)
-
-	varCode, err := CompileToolResponseFilterWithVars(filter, nil)
-	require.NoError(t, err)
-	require.NotNil(t, varCode)
-
-	assert.NotSame(t, plainCode, varCode, "plain and var-enabled compilation should use distinct cache entries")
-}
-
-func TestToolResponseFilterVarsCacheKey_NoSeparatorCollision(t *testing.T) {
-	t.Parallel()
-
-	key1 := toolResponseFilterVarsCacheKey{
-		filter:      "a\x00b",
-		varNamesKey: buildVarNamesCacheKey([]string{"$c"}),
-	}
-	key2 := toolResponseFilterVarsCacheKey{
-		filter:      "a",
-		varNamesKey: buildVarNamesCacheKey([]string{"$b", "$c"}),
-	}
-
-	assert.NotEqual(t, key1, key2)
-}
-
-func TestCompileOptsWithVariables_DoesNotMutateSharedSecureOpts(t *testing.T) {
-	t.Parallel()
-
-	initialLen := len(secureCompileOpts)
-	opts := jqutil.CompileOptsWithVariables([]string{"$toolID"})
-
-	assert.Len(t, secureCompileOpts, initialLen)
-	assert.Len(t, opts, initialLen+1)
 }
 
 // ---------------------------------------------------------------------------
