@@ -49,6 +49,13 @@ func repoArgs(owner, repo string) map[string]interface{} {
 	}
 }
 
+// repoWithKeyArgs builds owner+repo args with one additional key/value pair.
+func repoWithKeyArgs(owner, repo, key, value string) map[string]interface{} {
+	args := repoArgs(owner, repo)
+	args[key] = value
+	return args
+}
+
 // prArgs builds owner+repo+pullNumber+method args.
 func prArgs(owner, repo, pullNumber, method string) map[string]interface{} {
 	return map[string]interface{}{argOwner: owner, argRepo: repo, argPullNumber: pullNumber, argMethod: method}
@@ -194,7 +201,7 @@ var routes = []route{
 		pattern:  regexp.MustCompile(`^/repos/([^/]+)/([^/]+)/commits/([^/]+)$`),
 		toolName: "get_commit",
 		extractArgs: func(m []string) map[string]interface{} {
-			return map[string]interface{}{argOwner: m[1], argRepo: m[2], "sha": m[3]}
+			return repoWithKeyArgs(m[1], m[2], "sha", m[3])
 		},
 	},
 	{
@@ -213,7 +220,7 @@ var routes = []route{
 		pattern:  regexp.MustCompile(`^/repos/([^/]+)/([^/]+)/git/ref/tags/(.+)$`),
 		toolName: "get_tag",
 		extractArgs: func(m []string) map[string]interface{} {
-			return map[string]interface{}{argOwner: m[1], argRepo: m[2], "tag": m[3]}
+			return repoWithKeyArgs(m[1], m[2], "tag", m[3])
 		},
 	},
 	{
@@ -232,7 +239,7 @@ var routes = []route{
 		pattern:  regexp.MustCompile(`^/repos/([^/]+)/([^/]+)/releases/tags/(.+)$`),
 		toolName: "get_release_by_tag",
 		extractArgs: func(m []string) map[string]interface{} {
-			return map[string]interface{}{argOwner: m[1], argRepo: m[2], "tag": m[3]}
+			return repoWithKeyArgs(m[1], m[2], "tag", m[3])
 		},
 	},
 	{
@@ -246,14 +253,14 @@ var routes = []route{
 		pattern:  regexp.MustCompile(`^/repos/([^/]+)/([^/]+)/contents/(.+)$`),
 		toolName: "get_file_contents",
 		extractArgs: func(m []string) map[string]interface{} {
-			return map[string]interface{}{argOwner: m[1], argRepo: m[2], "path": m[3]}
+			return repoWithKeyArgs(m[1], m[2], "path", m[3])
 		},
 	},
 	{
 		pattern:  regexp.MustCompile(`^/repos/([^/]+)/([^/]+)/git/trees/(.+)$`),
 		toolName: "get_file_contents",
 		extractArgs: func(m []string) map[string]interface{} {
-			return map[string]interface{}{argOwner: m[1], argRepo: m[2], "path": m[3]}
+			return repoWithKeyArgs(m[1], m[2], "path", m[3])
 		},
 	},
 
@@ -262,7 +269,7 @@ var routes = []route{
 		pattern:  regexp.MustCompile(`^/repos/([^/]+)/([^/]+)/labels/(.+)$`),
 		toolName: "get_label",
 		extractArgs: func(m []string) map[string]interface{} {
-			return map[string]interface{}{argOwner: m[1], argRepo: m[2], "name": m[3]}
+			return repoWithKeyArgs(m[1], m[2], "name", m[3])
 		},
 	},
 	{
@@ -304,14 +311,14 @@ var routes = []route{
 		pattern:  regexp.MustCompile(`^/repos/([^/]+)/([^/]+)/actions/runs/(\d+)/attempts/(\d+)/logs$`),
 		toolName: "get_job_logs",
 		extractArgs: func(m []string) map[string]interface{} {
-			return map[string]interface{}{argOwner: m[1], argRepo: m[2], "run_id": m[3]}
+			return repoWithKeyArgs(m[1], m[2], "run_id", m[3])
 		},
 	},
 	{
 		pattern:  regexp.MustCompile(`^/repos/([^/]+)/([^/]+)/actions/runs/(\d+)/logs$`),
 		toolName: "get_job_logs",
 		extractArgs: func(m []string) map[string]interface{} {
-			return map[string]interface{}{argOwner: m[1], argRepo: m[2], "run_id": m[3]}
+			return repoWithKeyArgs(m[1], m[2], "run_id", m[3])
 		},
 	},
 	{
@@ -339,7 +346,7 @@ var routes = []route{
 		pattern:  regexp.MustCompile(`^/repos/([^/]+)/([^/]+)/actions/jobs/(\d+)/logs$`),
 		toolName: "get_job_logs",
 		extractArgs: func(m []string) map[string]interface{} {
-			return map[string]interface{}{argOwner: m[1], argRepo: m[2], "job_id": m[3]}
+			return repoWithKeyArgs(m[1], m[2], "job_id", m[3])
 		},
 	},
 	{
@@ -431,14 +438,14 @@ var routes = []route{
 		pattern:  regexp.MustCompile(`^/repos/([^/]+)/([^/]+)/discussions/(\d+)/comments$`),
 		toolName: "get_discussion_comments",
 		extractArgs: func(m []string) map[string]interface{} {
-			return map[string]interface{}{argOwner: m[1], argRepo: m[2], argDiscussionNumber: m[3]}
+			return repoWithKeyArgs(m[1], m[2], argDiscussionNumber, m[3])
 		},
 	},
 	{
 		pattern:  regexp.MustCompile(`^/repos/([^/]+)/([^/]+)/discussions/(\d+)$`),
 		toolName: "list_discussions",
 		extractArgs: func(m []string) map[string]interface{} {
-			return map[string]interface{}{argOwner: m[1], argRepo: m[2], argDiscussionNumber: m[3]}
+			return repoWithKeyArgs(m[1], m[2], argDiscussionNumber, m[3])
 		},
 	},
 
@@ -447,7 +454,9 @@ var routes = []route{
 		pattern:  regexp.MustCompile(`^/repos/([^/]+)/([^/]+)/commits/([^/]+)/check-(?:runs|suites)$`),
 		toolName: "pull_request_read",
 		extractArgs: func(m []string) map[string]interface{} {
-			return map[string]interface{}{argOwner: m[1], argRepo: m[2], "sha": m[3], argMethod: "get_check_runs"}
+			args := repoWithKeyArgs(m[1], m[2], "sha", m[3])
+			args[argMethod] = "get_check_runs"
+			return args
 		},
 	},
 
