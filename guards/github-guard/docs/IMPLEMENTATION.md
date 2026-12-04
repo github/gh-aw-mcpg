@@ -31,11 +31,13 @@ rust-guard/src/
 ├── lib.rs         # Main entry point, WASM exports, memory management
 ├── labels/        # DIFC label generation and response labeling
 │   ├── mod.rs
+│   ├── constants.rs
+│   ├── helpers.rs
 │   ├── tool_rules.rs
+│   ├── response_paths.rs
 │   ├── response_items.rs
 │   └── backend.rs
-├── tools.rs       # Tool classification (read/write/merge/delete)
-└── permissions.rs # Permission level helpers and utilities
+└── tools.rs       # Tool classification (read/write/merge/delete)
 ```
 
 ### ✅ WASM Exports
@@ -124,8 +126,7 @@ github-guard/
 │   ├── src/
 │   │   ├── lib.rs         # WASM exports
 │   │   ├── labels/        # Label generation modules
-│   │   ├── tools.rs       # Tool classification
-│   │   └── permissions.rs # Permission helpers
+│   │   └── tools.rs       # Tool classification
 │   ├── Cargo.toml
 │   └── build.sh
 ├── docs/

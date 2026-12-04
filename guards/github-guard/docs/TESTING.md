@@ -6,9 +6,8 @@ This document describes the testing strategy and provides instructions for runni
 
 The GitHub Guard includes tests covering:
 
-- ✅ **Permission Level Parsing**: Verify permission string parsing
-- ✅ **Permission Level Checks**: Test writer/maintainer detection
-- ✅ **Bot Account Detection**: Test bot username identification
+- ✅ **Collaborator Permissions**: Verify backend lookup and integrity floors
+- ✅ **Bot Account Detection**: Test trusted bot identification
 - ✅ **WASM Build Verification**: Ensure WASM compiles correctly
 
 ## Running Tests with Makefile
@@ -109,15 +108,7 @@ See [docs/OVERVIEW.md](./OVERVIEW.md#operating-modes) for detailed mode descript
 cd rust-guard && cargo test
 ```
 
-Expected output:
-```
-running 3 tests
-test permissions::tests::test_bot_detection ... ok
-test permissions::tests::test_permission_level_checks ... ok
-test permissions::tests::test_permission_level_parsing ... ok
-
-test result: ok. 3 passed; 0 failed; 0 ignored
-```
+The output lists the Rust unit tests and their results.
 
 ### Run Tests with Verbose Output
 
@@ -128,11 +119,11 @@ cd rust-guard && cargo test -- --nocapture
 ### Run Specific Tests
 
 ```bash
-# Test permission parsing
-cd rust-guard && cargo test test_permission_level_parsing
+# Test collaborator permission floors
+cd rust-guard && cargo test test_collaborator_permission_floor
 
-# Test bot detection
-cd rust-guard && cargo test test_bot_detection
+# Test trusted bot detection
+cd rust-guard && cargo test test_trusted_first_party_bot_detection
 ```
 
 ## Log Files and Storage Locations
@@ -259,46 +250,15 @@ Notes:
 
 ### Important distinction: permission vs integrity floor
 
-The tests in `rust-guard/src/permissions.rs` validate parsing and helper logic for repository
-permission levels (`admin`, `maintain`, `write`, `triage`, `read`, etc.).
+The tests in `rust-guard/src/labels/backend.rs` cover collaborator permission lookup.
+Tests in `rust-guard/src/labels/helpers.rs` cover mapping repository permission levels
+(`admin`, `maintain`, `write`, `triage`, `read`, etc.) to integrity floors.
 
 Integrity initialization for issue/PR content is driven by GitHub response field
 `author_association` and is implemented in `rust-guard/src/labels/helpers.rs`
 (`author_association_floor_from_str`).
 
-These are related concepts but tested in different places.
-
-### test_permission_level_parsing
-
-Tests the permission level parsing from GitHub API strings.
-
-**Test Cases:**
-- `"admin"` → `PermissionLevel::Admin`
-- `"maintain"` → `PermissionLevel::Maintain`
-- `"write"` / `"push"` → `PermissionLevel::Write`
-- `"read"` / `"pull"` → `PermissionLevel::Read`
-- `"unknown"` → `PermissionLevel::None`
-
-**Why these matter:**
-- Ensures correct interpretation of GitHub permission strings
-- Handles case-insensitive matching
-- Maps legacy permission names (push/pull)
-
-### test_permission_level_checks
-
-Tests permission level methods.
-
-**Test Cases:**
-- `Admin.is_maintainer()` → `true`
-- `Maintain.is_maintainer()` → `true`
-- `Write.is_maintainer()` → `false`
-- `Admin.is_contributor()` → `true`
-- `Write.is_contributor()` → `true`
-- `Read.is_contributor()` → `false`
-
-**Why these matter:**
-- Validates hierarchical permission model
-- Ensures proper access control decisions
+These are related but distinct inputs to integrity labeling.
 
 ### author_association integrity initialization
 
@@ -332,21 +292,18 @@ In the implementation:
 After initialization, tool-specific logic can further elevate integrity (for example,
 private repo defaults or merged/default-branch evidence).
 
-### test_bot_detection
+### test_trusted_first_party_bot_detection
 
-Tests bot account identification.
+Tests trusted first-party bot identification.
 
 **Test Cases:**
-- `"dependabot[bot]"` → detected as bot
-- `"renovate"` → detected as bot
-- `"github-actions"` → detected as bot
-- `"octocat"` → not a bot
-- `"user-bot-helper"` → detected as bot (ends with `-bot`)
+- `"dependabot[bot]"` and `"github-actions"` → trusted
+- `"renovate[bot]"` and `"octocat"` → not trusted first-party bots
+- First-party bot matching is case-insensitive
 
 **Why these matter:**
-- Bots receive approved-level integrity (with unapproved floor)
-- Prevents false negatives on bot detection
-- Case-insensitive matching
+- Trusted bots can receive approved-level integrity
+- Third-party bot names do not automatically confer trust
 
 ## Writing New Tests
 
