@@ -394,7 +394,14 @@ func (s *Store) HasLiveExecutorBearer(executorBearer string) bool {
 
 func (s *Store) authorize(executorBearer, repository, tool string, bindingMatches func(*Identity) bool) (*Identity, error) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
+	var logFormat string
+	var logArgs []any
+	defer func() {
+		s.mu.Unlock()
+		if logFormat != "" {
+			logStore.Printf(logFormat, logArgs...)
+		}
+	}()
 	now := time.Now()
 	s.cleanupExpiredLocked(now)
 
@@ -403,28 +410,29 @@ func (s *Store) authorize(executorBearer, repository, tool string, bindingMatche
 	// independent of the loader: if a future change ever reconstructs some
 	// state before detecting corruption, the data plane still fails closed.
 	if s.recoveryIncomplete {
-		logStore.Print("authorize: refusing, delegation state recovery is incomplete")
+		logFormat = "authorize: refusing, delegation state recovery is incomplete"
 		return nil, fmt.Errorf("delegation state recovery is incomplete")
 	}
 	if !now.Before(s.envelope.ExpiresAt) {
-		logStore.Print("authorize: refusing, delegation envelope has expired")
+		logFormat = "authorize: refusing, delegation envelope has expired"
 		return nil, fmt.Errorf("delegation envelope has expired")
 	}
 	identity, ok := s.byBearer[bearerDigest(executorBearer)]
 	if !ok {
-		logStore.Print("authorize: unknown or revoked delegated identity presented")
+		logFormat = "authorize: unknown or revoked delegated identity presented"
 		return nil, fmt.Errorf("unknown or revoked delegated identity")
 	}
 	if !bindingMatches(identity) {
-		logStore.Print("authorize: refusing, identity not bound to this run or enclave backend")
+		logFormat = "authorize: refusing, identity not bound to this run or enclave backend"
 		return nil, fmt.Errorf("delegated identity is not bound to this run or enclave backend")
 	}
 	if identity.Repository != repository {
-		logStore.Print("authorize: refusing, identity not bound to this repository")
+		logFormat = "authorize: refusing, identity not bound to this repository"
 		return nil, fmt.Errorf("delegated identity is not bound to this repository")
 	}
 	if !IsDelegatedTool(tool) {
-		logStore.Printf("authorize: refusing, tool %q is outside the delegated policy", tool)
+		logFormat = "authorize: refusing, tool %q is outside the delegated policy"
+		logArgs = []any{tool}
 		return nil, fmt.Errorf("tool is outside the delegated policy")
 	}
 	return identity, nil
