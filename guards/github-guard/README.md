@@ -296,8 +296,7 @@ github-guard/
 │   │   │   ├── response_paths.rs # Path-based response labeling
 │   │   │   ├── response_items.rs # Item-based response labeling
 │   │   │   └── README.md        # Module documentation
-│   │   ├── tools.rs       # Tool classification
-│   │   └── permissions.rs # Permission helpers
+│   │   └── tools.rs       # Tool classification
 │   ├── Cargo.toml
 │   └── build.sh
 ├── docs/                   # Documentation

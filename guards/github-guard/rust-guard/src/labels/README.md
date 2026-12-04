@@ -78,7 +78,7 @@ Public module interface:
 - Re-exports public API from sub-modules
 - Contains `extract_mcp_response()` for unwrapping MCP responses
 - Defines response labeling structures (PathLabelEntry, PathLabelResult)
-- Contains a comprehensive test suite
+- Contains a comprehensive unit test suite
 
 ## Key Design Decisions
 
@@ -106,7 +106,7 @@ Functions like `secret_label()`, `writer_integrity()` return `Vec<String>` rathe
 
 Areas identified for further refactoring (from quality evaluation):
 
-1. **Split large functions** - `label_response_paths` (309 lines) and `label_response_items` (375 lines) could be split into per-tool handler functions
+1. **Split large functions** - `label_response_paths` and `label_response_items` could be split into per-tool handler functions
 
 2. **Reduce string duplication** - More field extraction could use `get_str_or()` to borrow strings and constants from `field_names`
 
@@ -114,7 +114,7 @@ Areas identified for further refactoring (from quality evaluation):
 
 ## Testing
 
-Labeling logic is covered by unit tests in `mod.rs::tests` and the per-module test blocks. Run with:
+Labeling logic is covered by unit tests throughout the module. Run with:
 ```bash
 cd rust-guard && cargo test --lib
 ```

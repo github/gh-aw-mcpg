@@ -390,11 +390,13 @@ github-guard/
 │   │   ├── lib.rs         # Main entry point, WASM exports
 │   │   ├── labels/        # DIFC label generation module
 │   │   │   ├── mod.rs
+│   │   │   ├── constants.rs
+│   │   │   ├── helpers.rs
 │   │   │   ├── tool_rules.rs
+│   │   │   ├── response_paths.rs
 │   │   │   ├── response_items.rs
 │   │   │   └── backend.rs
-│   │   ├── tools.rs       # Tool classification
-│   │   └── permissions.rs # Permission helpers
+│   │   └── tools.rs       # Tool classification
 │   ├── Cargo.toml
 │   └── build.sh
 ├── docs/

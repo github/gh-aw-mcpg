@@ -24,21 +24,14 @@ End-to-end tests with GitHub Copilot CLI.
 
 ## Unit Tests
 
-### Permission Tests (permissions.rs)
+### Permission and Trust Tests
 
-**test_permission_level_parsing** (8 cases)
-- Parses GitHub permission strings: admin, maintain, write, read
-- Handles legacy names: push → write, pull → read
-- Case-insensitive matching
+**Collaborator permission tests** (`labels/backend.rs` and `labels/helpers.rs`)
+- Retrieve collaborator permissions from backend responses
+- Map permission levels to integrity floors, including case and whitespace handling
 
-**test_permission_level_checks** (6 cases)
-- `is_maintainer()`: Admin, Maintain → true; Write, Read → false
-- `is_contributor()`: Admin, Maintain, Write → true; Read → false
-
-**test_bot_detection** (5 cases)
-- Detects `[bot]` suffix
-- Detects `-bot` suffix
-- Recognizes known bots: dependabot, renovate, github-actions
+**Trusted bot tests** (`labels/mod.rs` and `labels/helpers.rs`)
+- Recognize trusted first-party and configured bots
 
 ## Labeling Coverage
 
@@ -75,7 +68,7 @@ make test
 cd rust-guard && cargo test -- --nocapture
 
 # Run specific test
-cd rust-guard && cargo test test_bot_detection
+cd rust-guard && cargo test test_trusted_first_party_bot_detection
 ```
 
 ## Integration Tests
