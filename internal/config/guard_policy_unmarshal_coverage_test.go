@@ -2,6 +2,7 @@ package config
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -150,57 +151,67 @@ func TestAllowOnlyPolicyUnmarshalJSON_FieldErrorPaths(t *testing.T) {
 		{
 			name:    "min-integrity field invalid JSON type",
 			json:    `{"repos": "all", "min-integrity": [1,2,3]}`,
-			wantErr: "invalid allow-only.min-integrity",
+			wantErr: "invalid allow-only.min-integrity: json: cannot unmarshal array into Go value of type string",
+		},
+		{
+			name:    "case-insensitive integrity alias invalid JSON type",
+			json:    `{"repos": "all", "InTeGrItY": [1,2,3]}`,
+			wantErr: "invalid allow-only.min-integrity: json: cannot unmarshal array into Go value of type string",
 		},
 		{
 			name:    "blocked-users field invalid JSON type",
 			json:    `{"repos": "all", "min-integrity": "none", "blocked-users": "notanarray"}`,
-			wantErr: "invalid allow-only.blocked-users",
+			wantErr: "invalid allow-only.blocked-users: json: cannot unmarshal string into Go value of type []string",
 		},
 		{
 			name:    "tool-call-limits field invalid JSON type",
 			json:    `{"repos": "all", "min-integrity": "none", "tool-call-limits": "notamap"}`,
-			wantErr: "invalid allow-only.tool-call-limits",
+			wantErr: "invalid allow-only.tool-call-limits: json: cannot unmarshal string into Go value of type map[string]int",
 		},
 		{
 			name:    "approval-labels field invalid JSON type",
 			json:    `{"repos": "all", "min-integrity": "none", "approval-labels": 42}`,
-			wantErr: "invalid allow-only.approval-labels",
+			wantErr: "invalid allow-only.approval-labels: json: cannot unmarshal number into Go value of type []string",
 		},
 		{
 			name:    "trusted-users field invalid JSON type",
 			json:    `{"repos": "all", "min-integrity": "none", "trusted-users": true}`,
-			wantErr: "invalid allow-only.trusted-users",
+			wantErr: "invalid allow-only.trusted-users: json: cannot unmarshal bool into Go value of type []string",
 		},
 		{
 			name:    "endorsement-reactions field invalid JSON type",
 			json:    `{"repos": "all", "min-integrity": "none", "endorsement-reactions": "not-an-array"}`,
-			wantErr: "invalid allow-only.endorsement-reactions",
+			wantErr: "invalid allow-only.endorsement-reactions: json: cannot unmarshal string into Go value of type []string",
 		},
 		{
 			name:    "disapproval-reactions field invalid JSON type",
 			json:    `{"repos": "all", "min-integrity": "none", "disapproval-reactions": 123}`,
-			wantErr: "invalid allow-only.disapproval-reactions",
+			wantErr: "invalid allow-only.disapproval-reactions: json: cannot unmarshal number into Go value of type []string",
 		},
 		{
 			name:    "disapproval-integrity field invalid JSON type",
 			json:    `{"repos": "all", "min-integrity": "none", "disapproval-integrity": []}`,
-			wantErr: "invalid allow-only.disapproval-integrity",
+			wantErr: "invalid allow-only.disapproval-integrity: json: cannot unmarshal array into Go value of type string",
 		},
 		{
 			name:    "endorser-min-integrity field invalid JSON type",
 			json:    `{"repos": "all", "min-integrity": "none", "endorser-min-integrity": {}}`,
-			wantErr: "invalid allow-only.endorser-min-integrity",
+			wantErr: "invalid allow-only.endorser-min-integrity: json: cannot unmarshal object into Go value of type string",
 		},
 		{
 			name:    "promotion-label field invalid JSON type",
 			json:    `{"repos": "all", "min-integrity": "none", "promotion-label": 123}`,
-			wantErr: "invalid allow-only.promotion-label",
+			wantErr: "invalid allow-only.promotion-label: json: cannot unmarshal number into Go value of type string",
 		},
 		{
 			name:    "demotion-label field invalid JSON type",
 			json:    `{"repos": "all", "min-integrity": "none", "demotion-label": [1,2,3]}`,
-			wantErr: "invalid allow-only.demotion-label",
+			wantErr: "invalid allow-only.demotion-label: json: cannot unmarshal array into Go value of type string",
+		},
+		{
+			name:    "case-insensitive demotion-label field invalid JSON type",
+			json:    `{"repos": "all", "min-integrity": "none", "DEMOTION-LABEL": [1,2,3]}`,
+			wantErr: "invalid allow-only.demotion-label: json: cannot unmarshal array into Go value of type string",
 		},
 	}
 
@@ -208,8 +219,9 @@ func TestAllowOnlyPolicyUnmarshalJSON_FieldErrorPaths(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			p := &AllowOnlyPolicy{}
 			err := json.Unmarshal([]byte(tt.json), p)
-			require.Error(t, err)
-			assert.ErrorContains(t, err, tt.wantErr)
+			require.EqualError(t, err, tt.wantErr)
+			var typeError *json.UnmarshalTypeError
+			assert.ErrorAs(t, err, &typeError)
 		})
 	}
 }
@@ -429,6 +441,7 @@ func TestAllowOnlyPolicyUnmarshalJSON_FullRoundTrip(t *testing.T) {
 		Repos:                []interface{}{"myorg/*", "myorg/repo"},
 		MinIntegrity:         "approved",
 		BlockedUsers:         []string{"bad-actor"},
+		RefusalLabels:        []string{"refused"},
 		ApprovalLabels:       []string{"approved"},
 		TrustedUsers:         []string{"contractor"},
 		ToolCallLimits:       map[string]int{"issue_read": 1},
@@ -436,23 +449,27 @@ func TestAllowOnlyPolicyUnmarshalJSON_FullRoundTrip(t *testing.T) {
 		DisapprovalReactions: []string{"THUMBS_DOWN"},
 		DisapprovalIntegrity: "none",
 		EndorserMinIntegrity: "approved",
+		PromotionLabel:       "promote",
+		DemotionLabel:        "demote",
 	}
 
 	data, err := json.Marshal(original)
 	require.NoError(t, err)
 
-	parsed := &AllowOnlyPolicy{}
-	err = json.Unmarshal(data, parsed)
+	var fields map[string]json.RawMessage
+	require.NoError(t, json.Unmarshal(data, &fields))
+	uppercaseFields := make(map[string]json.RawMessage, len(fields))
+	for key, value := range fields {
+		uppercaseFields[strings.ToUpper(key)] = value
+	}
+	uppercaseData, err := json.Marshal(uppercaseFields)
 	require.NoError(t, err)
 
-	assert.Equal(t, original.Repos, parsed.Repos)
-	assert.Equal(t, original.MinIntegrity, parsed.MinIntegrity)
-	assert.Equal(t, original.BlockedUsers, parsed.BlockedUsers)
-	assert.Equal(t, original.ApprovalLabels, parsed.ApprovalLabels)
-	assert.Equal(t, original.TrustedUsers, parsed.TrustedUsers)
-	assert.Equal(t, original.ToolCallLimits, parsed.ToolCallLimits)
-	assert.Equal(t, original.EndorsementReactions, parsed.EndorsementReactions)
-	assert.Equal(t, original.DisapprovalReactions, parsed.DisapprovalReactions)
-	assert.Equal(t, original.DisapprovalIntegrity, parsed.DisapprovalIntegrity)
-	assert.Equal(t, original.EndorserMinIntegrity, parsed.EndorserMinIntegrity)
+	for name, input := range map[string][]byte{"canonical": data, "uppercase": uppercaseData} {
+		t.Run(name, func(t *testing.T) {
+			parsed := &AllowOnlyPolicy{}
+			require.NoError(t, json.Unmarshal(input, parsed))
+			assert.Equal(t, original, parsed)
+		})
+	}
 }

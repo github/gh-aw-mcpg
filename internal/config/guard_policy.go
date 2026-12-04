@@ -223,8 +223,22 @@ func (p *AllowOnlyPolicy) UnmarshalJSON(data []byte) error {
 	}
 	logGuardPolicy.Printf("UnmarshalJSON: parsing allow-only policy, fields=%d", len(raw))
 
+	fields := map[string]any{
+		"tool-call-limits":       &p.ToolCallLimits,
+		"blocked-users":          &p.BlockedUsers,
+		"approval-labels":        &p.ApprovalLabels,
+		"trusted-users":          &p.TrustedUsers,
+		"endorsement-reactions":  &p.EndorsementReactions,
+		"disapproval-reactions":  &p.DisapprovalReactions,
+		"disapproval-integrity":  &p.DisapprovalIntegrity,
+		"endorser-min-integrity": &p.EndorserMinIntegrity,
+		"promotion-label":        &p.PromotionLabel,
+		"demotion-label":         &p.DemotionLabel,
+	}
+
 	for key, value := range raw {
-		switch strings.ToLower(key) {
+		field := strings.ToLower(key)
+		switch field {
 		case "repos":
 			if err := json.Unmarshal(value, &p.Repos); err != nil {
 				return fmt.Errorf("invalid allow-only.repos: %w", err)
@@ -233,54 +247,20 @@ func (p *AllowOnlyPolicy) UnmarshalJSON(data []byte) error {
 			if err := json.Unmarshal(value, &p.MinIntegrity); err != nil {
 				return fmt.Errorf("invalid allow-only.min-integrity: %w", err)
 			}
-		case "tool-call-limits":
-			if err := json.Unmarshal(value, &p.ToolCallLimits); err != nil {
-				return fmt.Errorf("invalid allow-only.tool-call-limits: %w", err)
-			}
-		case "blocked-users":
-			if err := json.Unmarshal(value, &p.BlockedUsers); err != nil {
-				return fmt.Errorf("invalid allow-only.blocked-users: %w", err)
-			}
 		case "refusal-labels":
 			refusalLabels, err := unmarshalStringListOrExpression(value)
 			if err != nil {
 				return fmt.Errorf("invalid allow-only.refusal-labels: %w", err)
 			}
 			p.RefusalLabels = refusalLabels
-		case "approval-labels":
-			if err := json.Unmarshal(value, &p.ApprovalLabels); err != nil {
-				return fmt.Errorf("invalid allow-only.approval-labels: %w", err)
-			}
-		case "trusted-users":
-			if err := json.Unmarshal(value, &p.TrustedUsers); err != nil {
-				return fmt.Errorf("invalid allow-only.trusted-users: %w", err)
-			}
-		case "endorsement-reactions":
-			if err := json.Unmarshal(value, &p.EndorsementReactions); err != nil {
-				return fmt.Errorf("invalid allow-only.endorsement-reactions: %w", err)
-			}
-		case "disapproval-reactions":
-			if err := json.Unmarshal(value, &p.DisapprovalReactions); err != nil {
-				return fmt.Errorf("invalid allow-only.disapproval-reactions: %w", err)
-			}
-		case "disapproval-integrity":
-			if err := json.Unmarshal(value, &p.DisapprovalIntegrity); err != nil {
-				return fmt.Errorf("invalid allow-only.disapproval-integrity: %w", err)
-			}
-		case "endorser-min-integrity":
-			if err := json.Unmarshal(value, &p.EndorserMinIntegrity); err != nil {
-				return fmt.Errorf("invalid allow-only.endorser-min-integrity: %w", err)
-			}
-		case "promotion-label":
-			if err := json.Unmarshal(value, &p.PromotionLabel); err != nil {
-				return fmt.Errorf("invalid allow-only.promotion-label: %w", err)
-			}
-		case "demotion-label":
-			if err := json.Unmarshal(value, &p.DemotionLabel); err != nil {
-				return fmt.Errorf("invalid allow-only.demotion-label: %w", err)
-			}
 		default:
-			return fmt.Errorf("allow-only contains unsupported field %q", key)
+			dest, ok := fields[field]
+			if !ok {
+				return fmt.Errorf("allow-only contains unsupported field %q", key)
+			}
+			if err := json.Unmarshal(value, dest); err != nil {
+				return fmt.Errorf("invalid allow-only.%s: %w", field, err)
+			}
 		}
 	}
 
