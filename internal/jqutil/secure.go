@@ -40,15 +40,3 @@ func ParseErrorDetails(err error) string {
 	log.Printf("ParseErrorDetails: parsed gojq error at offset=%d, token=%q", parseErr.Offset, token)
 	return fmt.Sprintf(" at offset %d (token %q)", parseErr.Offset, token)
 }
-
-// CompileOptsWithVariables returns a new slice combining SecureCompileOpts with
-// gojq.WithVariables for the given variable names. The returned slice is always
-// a fresh allocation, so callers never mutate the shared SecureCompileOpts
-// backing array.
-func CompileOptsWithVariables(varNames []string) []gojq.CompilerOption {
-	log.Printf("CompileOptsWithVariables: building compiler options for %d variable(s)", len(varNames))
-	opts := make([]gojq.CompilerOption, 0, len(SecureCompileOpts)+1)
-	opts = append(opts, SecureCompileOpts...)
-	opts = append(opts, gojq.WithVariables(varNames))
-	return opts
-}

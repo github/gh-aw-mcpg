@@ -36,20 +36,6 @@ func TestCompileToolResponseFilter_CompileError(t *testing.T) {
 	assert.ErrorContains(t, err, "failed to compile tool response filter")
 }
 
-// TestCompileToolResponseFilterWithVars_CompileError verifies the analogous
-// compile-error branch in CompileToolResponseFilterWithVars (lines 320-323).
-// A filter that references "$undeclared" when only "$declared" is named fails.
-func TestCompileToolResponseFilterWithVars_CompileError(t *testing.T) {
-	t.Parallel()
-
-	// "$undeclared" is referenced in the filter but only "$declared" is listed
-	// in varNames, so gojq.Compile returns "variable not defined".
-	code, err := CompileToolResponseFilterWithVars(". + $undeclared", []string{"$declared"})
-	require.Error(t, err, "should fail when filter references undeclared variable")
-	assert.Nil(t, code, "code should be nil on compile error")
-	assert.ErrorContains(t, err, "failed to compile tool response filter")
-}
-
 // ---------------------------------------------------------------------------
 // wrapToolHandler: json.Marshal(data) failure (lines 581-584)
 // ---------------------------------------------------------------------------

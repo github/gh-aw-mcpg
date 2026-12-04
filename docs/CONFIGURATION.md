@@ -266,6 +266,9 @@ Non-absolute entries and the filesystem root (`/`) are ignored. When the resulti
 - **`tool_response_filters`** (optional): Per-tool jq expressions that transform tool response data before it is returned to the agent and before large-payload preview/schema processing runs
   - Map key: tool name; map value: jq expression string
   - Expressions are validated at startup (compile check); invalid jq causes startup/config validation failure
+  - Startup validation does not execute the filter or verify it against response data. At runtime, a filter must produce exactly one value; errors (including type errors on null/missing fields or `error(...)`), no output (`empty` or `halt`), and multiple outputs cause a warning to be logged and the original, unfiltered response to continue through normal large-payload processing (**fail-open**).
+  - Filters are for response shaping, not access control or security redaction: fields intended to be removed can still reach the agent if filtering fails.
+  - Runtime variables such as `$serverID` and `$sessionID` are not provided. Locally bound jq variables (`. as $value | ...`) are supported; `$ENV` and `env` expose no process environment variables.
   - JSON key name is intentionally snake_case: `tool_response_filters` (there is no `toolResponseFilters` alias)
   - Example:
     ```json
