@@ -475,7 +475,11 @@ func (us *UnifiedServer) callBackendTool(ctx context.Context, serverID, toolName
 	}
 
 	// **Phase 6: Label accumulation (propagate mode)**
-	guard.RunPipelinePhase6(pre, labeledData, enforcementMode)
+	phase6Data := difc.LabeledData(labeledData)
+	if difcFiltered != nil {
+		phase6Data = difcFiltered
+	}
+	guard.RunPipelinePhase6(pre, phase6Data, enforcementMode)
 
 	// Convert finalResult to SDK CallToolResult format
 	callResult, err := mcp.ConvertToCallToolResult(finalResult)

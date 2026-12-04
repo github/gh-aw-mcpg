@@ -154,6 +154,24 @@ func TestCollectionLabeledData_Overall_WithItems(t *testing.T) {
 			expectIntegrity: []Tag{"shared"},
 		},
 		{
+			name: "wildcard integrity followed by a specific tag",
+			items: []LabeledItem{
+				{Labels: &LabeledResource{Integrity: *NewIntegrityLabel(WildcardTag)}},
+				{Labels: &LabeledResource{Integrity: *NewIntegrityLabel("approved")}},
+			},
+			expectSecrecy:   []Tag{},
+			expectIntegrity: []Tag{"approved"},
+		},
+		{
+			name: "specific integrity tag followed by wildcard",
+			items: []LabeledItem{
+				{Labels: &LabeledResource{Integrity: *NewIntegrityLabel("approved")}},
+				{Labels: &LabeledResource{Integrity: *NewIntegrityLabel(WildcardTag)}},
+			},
+			expectSecrecy:   []Tag{},
+			expectIntegrity: []Tag{"approved"},
+		},
+		{
 			name: "empty integrity clears earlier tags and cannot be reseeded",
 			items: []LabeledItem{
 				{Labels: &LabeledResource{

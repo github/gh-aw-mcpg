@@ -147,7 +147,12 @@ func aggregateLabels(items []LabeledItem, emptyDescription, description string) 
 			if !hasIntegrity {
 				overall.Integrity.Label.Union(item.Labels.Integrity.Label)
 				hasIntegrity = true
-			} else {
+			} else if overall.Integrity.Label.Contains(WildcardTag) {
+				if !item.Labels.Integrity.Label.Contains(WildcardTag) {
+					overall.Integrity.Label.Remove(WildcardTag)
+					overall.Integrity.Label.Union(item.Labels.Integrity.Label)
+				}
+			} else if !item.Labels.Integrity.Label.Contains(WildcardTag) {
 				overall.Integrity.Label.Intersect(item.Labels.Integrity.Label)
 			}
 		} else {
