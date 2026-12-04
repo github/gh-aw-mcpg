@@ -7,7 +7,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestRepoWithKeyArgs(t *testing.T) {
+func TestRepoWithKeyArgs_ResourceKeys(t *testing.T) {
 	tests := []struct {
 		key   string
 		value string
