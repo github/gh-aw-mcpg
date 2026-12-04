@@ -67,6 +67,7 @@ func NewStore(envelope *Envelope, generation uint64) (*Store, error) {
 	envelopeCopy.AllowedRepositories = slices.Clone(envelope.AllowedRepositories)
 	envelopeCopy.AllowedOwners = slices.Clone(envelope.AllowedOwners)
 	envelopeCopy.AllowedSchemaHashes = slices.Clone(envelope.AllowedSchemaHashes)
+	logStore.Printf("NewStore: generation=%d, allowedRepositories=%d, allowedOwners=%d, allowedSchemaHashes=%d", generation, len(envelopeCopy.AllowedRepositories), len(envelopeCopy.AllowedOwners), len(envelopeCopy.AllowedSchemaHashes))
 	return &Store{
 		envelope:            &envelopeCopy,
 		generation:          generation,
@@ -176,8 +177,10 @@ func (s *Store) createOrConfirmAt(req CreateOrConfirmRequest, now time.Time) (*I
 	if existing, ok := s.byInvocation[key]; ok {
 		if existing.bindingEquals(req) {
 			if existing.Revoked {
+				logStore.Print("createOrConfirmAt: invocation already has a terminal outcome, denying")
 				return nil, fmt.Errorf("delegation request denied: invocation has a terminal outcome")
 			}
+			logStore.Print("createOrConfirmAt: idempotent replay of existing identity")
 			emitAudit(newAuditEvent("confirm", req, "confirmed", "idempotent-replay", s.generation))
 			return existing.toResult(), nil
 		}
@@ -185,17 +188,20 @@ func (s *Store) createOrConfirmAt(req CreateOrConfirmRequest, now time.Time) (*I
 		// invocation so it cannot be confused with the newly requested
 		// binding, even when the caller supplied a different idempotency
 		// key than the one that originally created it.
+		logStore.Print("createOrConfirmAt: invocation binding mismatch, revoking existing identity")
 		s.revokeLocked(existing)
 		emitAudit(newAuditEventWithHandle("create_or_confirm", req, "mismatch", "invocation-binding-mismatch", existing.Handle, s.generation))
 		return nil, fmt.Errorf("delegation request denied: invocation bound to a different identity")
 	}
 
 	if s.recoveryIncomplete {
+		logStore.Print("createOrConfirmAt: denying admission, restart recovery incomplete")
 		emitAudit(newAuditEvent("create_or_confirm", req, "denied", "recovery-incomplete", s.generation))
 		return nil, fmt.Errorf("delegation request denied: restart recovery incomplete")
 	}
 
 	if !s.admitSchemaHashLocked(req.SchemaHash) {
+		logStore.Print("createOrConfirmAt: denying admission, dynamic schema hash bound exceeded")
 		emitAudit(newAuditEvent("create_or_confirm", req, "denied", "dynamic-schema-hash-bound-exceeded", s.generation))
 		return nil, fmt.Errorf("delegation request denied: dynamic schema hash bound exceeded")
 	}
@@ -294,6 +300,7 @@ func (s *Store) revokeLocked(identity *Identity) {
 func (s *Store) cleanupExpiredLocked(now time.Time) {
 	for _, identity := range s.byHandle {
 		if !now.Before(identity.ExpiresAt) {
+			logStore.Printf("cleanupExpiredLocked: expiring identity, policyGeneration=%d", identity.PolicyGeneration)
 			expired := *identity
 			s.revokeLocked(identity)
 			emitAudit(newIdentityAuditEvent("expire", &expired, "expired", "ttl-elapsed"))
@@ -387,7 +394,14 @@ func (s *Store) HasLiveExecutorBearer(executorBearer string) bool {
 
 func (s *Store) authorize(executorBearer, repository, tool string, bindingMatches func(*Identity) bool) (*Identity, error) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
+	var logFormat string
+	var logArgs []any
+	defer func() {
+		s.mu.Unlock()
+		if logFormat != "" {
+			logStore.Printf(logFormat, logArgs...)
+		}
+	}()
 	now := time.Now()
 	s.cleanupExpiredLocked(now)
 
@@ -396,23 +410,29 @@ func (s *Store) authorize(executorBearer, repository, tool string, bindingMatche
 	// independent of the loader: if a future change ever reconstructs some
 	// state before detecting corruption, the data plane still fails closed.
 	if s.recoveryIncomplete {
+		logFormat = "authorize: refusing, delegation state recovery is incomplete"
 		return nil, fmt.Errorf("delegation state recovery is incomplete")
 	}
 	if !now.Before(s.envelope.ExpiresAt) {
+		logFormat = "authorize: refusing, delegation envelope has expired"
 		return nil, fmt.Errorf("delegation envelope has expired")
 	}
 	identity, ok := s.byBearer[bearerDigest(executorBearer)]
 	if !ok {
-		logStore.Print("authorize: unknown or revoked delegated identity presented")
+		logFormat = "authorize: unknown or revoked delegated identity presented"
 		return nil, fmt.Errorf("unknown or revoked delegated identity")
 	}
 	if !bindingMatches(identity) {
+		logFormat = "authorize: refusing, identity not bound to this run or enclave backend"
 		return nil, fmt.Errorf("delegated identity is not bound to this run or enclave backend")
 	}
 	if identity.Repository != repository {
+		logFormat = "authorize: refusing, identity not bound to this repository"
 		return nil, fmt.Errorf("delegated identity is not bound to this repository")
 	}
 	if !IsDelegatedTool(tool) {
+		logFormat = "authorize: refusing, tool %q is outside the delegated policy"
+		logArgs = []any{tool}
 		return nil, fmt.Errorf("tool is outside the delegated policy")
 	}
 	return identity, nil

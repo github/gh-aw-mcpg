@@ -1,9 +1,12 @@
 package delegation
 
 import (
+	"os"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/github/gh-aw-mcpg/internal/logger"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -238,6 +241,60 @@ func TestAuthorize_RejectsWrongRepoWrongToolWrongRunAndReplay(t *testing.T) {
 
 	require.NoError(t, store.Revoke(created.Handle))
 	assert.Error(t, store.Authorize(created.ExecutorBearer, req.RunID, req.EnclaveBackend, req.Repository, "issue_read"), "revoked identity must be rejected")
+}
+
+func TestAuthorize_DenialLogDoesNotHoldStoreLock(t *testing.T) {
+	store, _ := newTestStore(t)
+	req := validRequest()
+	created, err := store.CreateOrConfirm(req)
+	require.NoError(t, err)
+
+	t.Setenv("DEBUG", "delegation:store")
+	previousLogger := logStore
+	logStore = logger.New("delegation:store")
+	t.Cleanup(func() { logStore = previousLogger })
+	require.True(t, logStore.Enabled())
+
+	reader, writer, err := os.Pipe()
+	require.NoError(t, err)
+	previousStderr := os.Stderr
+	os.Stderr = writer
+	done := make(chan error, 1)
+	t.Cleanup(func() {
+		_ = reader.Close()
+		assert.ErrorContains(t, <-done, "tool is outside the delegated policy")
+		os.Stderr = previousStderr
+		_ = writer.Close()
+	})
+
+	go func() {
+		done <- store.Authorize(created.ExecutorBearer, req.RunID, req.EnclaveBackend, req.Repository, strings.Repeat("x", 1<<20))
+	}()
+
+	started := make(chan error, 1)
+	go func() {
+		var b [1]byte
+		_, err := reader.Read(b[:])
+		started <- err
+	}()
+	select {
+	case err := <-started:
+		require.NoError(t, err)
+	case <-time.After(5 * time.Second):
+		t.Fatal("authorization log did not start")
+	}
+
+	select {
+	case err := <-done:
+		done <- err
+		t.Fatal("authorization returned before the log sink was unblocked")
+	default:
+	}
+	locked := store.mu.TryLock()
+	if locked {
+		store.mu.Unlock()
+	}
+	assert.True(t, locked, "authorization must release the store lock before writing its denial log")
 }
 
 func TestAuthorizeExecutor_ReturnsIdentityHandleForIsolation(t *testing.T) {
