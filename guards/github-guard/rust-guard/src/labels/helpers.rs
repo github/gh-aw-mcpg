@@ -1017,12 +1017,6 @@ pub(crate) fn ensure_integrity_baseline(
 // 3. These are small, fixed-size collections (0-2 items)
 // 4. Returning an iterator would require Box<dyn Iterator> (heap allocation anyway)
 //    or complex lifetime management
-//
-// Compare with `maintainers()` and `contributors()` which return `impl Iterator`
-// because they return REFERENCES to existing data, enabling zero-allocation
-// operations like `.count()` or lazy evaluation with `.filter()`.
-//
-// See: maintainers() and contributors() in permissions.rs for the iterator pattern
 // ============================================================================
 
 /// Returns a vec with the "secret" label

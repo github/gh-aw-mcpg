@@ -17,14 +17,14 @@ labels/
 
 ## Purpose of Each File
 
-### constants.rs (61 lines)
+### constants.rs
 Contains all constant values used throughout the labeling system:
 - `label_constants` - Standard label strings (secret, private:user, approved:github, etc.)
 - `field_names` - JSON field name constants for consistent extraction
 - File pattern constants for secret detection
 - Buffer sizes and limits
 
-### helpers.rs (250 lines)
+### helpers.rs
 Common utility functions including:
 - Label generation helpers (secret_label, writer_integrity, etc.)
 - JSON extraction functions (get_string_field, extract_repo_info, etc.)
@@ -32,12 +32,12 @@ Common utility functions including:
 - User classification helpers (`is_blocked_user`, `is_trusted_user`)
 - Note: the current helpers API does not include a separate `is_bot` helper
 
-### backend.rs (92 lines)
+### backend.rs
 Backend API calls for verifying user status:
 - `count_merged_prs()` - Check user's merged PR count in a repository
 - `is_verified_contributor()` - Determine if user has trusted contributor status
 
-### tool_rules.rs (213 lines)
+### tool_rules.rs
 The `apply_tool_labels()` function applies tool-specific labeling rules based on:
 - Tool name (get_issue, list_pull_requests, search_code, etc.)
 - Tool arguments
@@ -48,7 +48,7 @@ Each tool type gets appropriate:
 - Integrity labels (`merged:repo`, `approved:repo`, `unapproved:repo`, or empty for untrusted)
 - Description strings
 
-### response_paths.rs (341 lines)
+### response_paths.rs
 **Preferred response labeling format**
 
 Generates path-based labels using RFC 6901 JSON Pointers:
@@ -60,7 +60,7 @@ Use for:
 - Collection responses (lists of issues, PRs, commits, etc.)
 - Large result sets where memory efficiency matters
 
-### response_items.rs (391 lines)
+### response_items.rs
 **Legacy response labeling format**
 
 Generates item-based labels by cloning data:
@@ -73,12 +73,12 @@ Use only when:
 - You need the data embedded with labels
 - Working with single-item responses
 
-### mod.rs (419 lines)
+### mod.rs
 Public module interface:
 - Re-exports public API from sub-modules
 - Contains `extract_mcp_response()` for unwrapping MCP responses
 - Defines response labeling structures (PathLabelEntry, PathLabelResult)
-- Contains comprehensive test suite (22 tests)
+- Contains a comprehensive unit test suite
 
 ## Key Design Decisions
 
@@ -102,13 +102,11 @@ Functions like `secret_label()`, `writer_integrity()` return `Vec<String>` rathe
 3. Collections are small (0-2 items), so overhead is minimal
 4. Returning iterators would require `Box<dyn Iterator>` or complex lifetimes
 
-Compare with `maintainers()` and `contributors()` in permissions.rs which return iterators because they reference existing data.
-
 ## Future Improvements
 
 Areas identified for further refactoring (from quality evaluation):
 
-1. **Split large functions** - `label_response_paths` (309 lines) and `label_response_items` (375 lines) could be split into per-tool handler functions
+1. **Split large functions** - `label_response_paths` and `label_response_items` could be split into per-tool handler functions
 
 2. **Reduce string duplication** - More field extraction could use `get_str_or()` to borrow strings and constants from `field_names`
 
@@ -116,7 +114,7 @@ Areas identified for further refactoring (from quality evaluation):
 
 ## Testing
 
-All labeling logic is covered by 22 unit tests in `mod.rs::tests`. Run with:
+Labeling logic is covered by unit tests throughout the module. Run with:
 ```bash
 cd rust-guard && cargo test --lib
 ```
