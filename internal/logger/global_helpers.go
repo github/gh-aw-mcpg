@@ -23,6 +23,8 @@ import (
 	"sync"
 )
 
+var logGlobalHelpers = ForFile()
+
 // lockable provides a mutex and a withLock helper method. Embed this struct
 // in logger types that need a sync.Mutex plus a withLock convenience method
 // to eliminate the repeated per-type withLock boilerplate.
@@ -171,9 +173,12 @@ func initAndSetGlobalLogger[T closableLogger](
 	factory loggerFactory[T],
 	onlyOnSuccess bool,
 ) error {
+	logGlobalHelpers.Printf("Initializing global logger: logDir=%s, fileName=%s, onlyOnSuccess=%v", logDir, fileName, onlyOnSuccess)
 	logger, err := initLogger(logDir, fileName, flags, factory)
 	if !onlyOnSuccess || err == nil {
 		initGlobalLogger(mu, current, logger)
+	} else {
+		logGlobalHelpers.Printf("Keeping existing global logger after init failure: fileName=%s, error=%v", fileName, err)
 	}
 	return err
 }
@@ -186,7 +191,9 @@ func initAndSetGlobalNoFileLogger[T closableLogger](
 	logDir string,
 	factory loggerFactory[T],
 ) error {
+	logGlobalHelpers.Printf("Initializing file-less global logger: logDir=%s", logDir)
 	if err := os.MkdirAll(logDir, 0755); err != nil {
+		logGlobalHelpers.Printf("Failed to create log directory, applying error handler: logDir=%s, error=%v", logDir, err)
 		logger, initErr := factory.onError(err, logDir, "")
 		if initErr != nil {
 			return initErr
@@ -223,6 +230,7 @@ func initAndSetGlobalNoFileLogger[T closableLogger](
 //  4. Releases the mutex lock
 //  5. Returns any error from the Close() operation
 func closeGlobalLogger[T closableLogger](mu *sync.RWMutex, logger *T) error {
+	logGlobalHelpers.Print("Closing global logger")
 	mu.Lock()
 	defer mu.Unlock()
 
