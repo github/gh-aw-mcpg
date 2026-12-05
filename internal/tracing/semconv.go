@@ -1,5 +1,5 @@
 // Package tracing provides OpenTelemetry OTLP trace export for the MCP Gateway.
-// This file is the single source of truth for go.opentelemetry.io/otel/semconv/v1.43.0
+// This file is the single source of truth for go.opentelemetry.io/otel/semconv/v1.45.0
 // imports in the tracing package. All callers inside and outside this package should
 // reference these re-exports so that upgrading semconv only requires editing this file.
 // Keep this semconv version in lockstep with the pinned otel/sdk version in go.mod to
@@ -8,19 +8,19 @@
 // Upgrading semconv:
 //  1. Bump the go.opentelemetry.io/otel* modules in go.mod (all otel modules share a version).
 //  2. Update the semconv import path below to the version used by that release's
-//     sdk/resource detectors (otel/sdk v1.47.0 uses semconv/v1.43.0). This file must
+//     sdk/resource detectors (otel/sdk v1.48.0 uses semconv/v1.45.0). This file must
 //     remain the only direct semconv import in the repository; verify with
 //     `grep -rn "otel/semconv" --include=*.go .` and route any new usage through a
 //     re-export added here.
 //  3. Apply any renames listed in the release's migration guide, published at
-//     https://github.com/open-telemetry/opentelemetry-go/blob/main/semconv/v1.43.0/MIGRATION.md
+//     https://github.com/open-telemetry/opentelemetry-go/blob/main/semconv/v1.45.0/MIGRATION.md
 //     (substitute the new version in the path), then update expectedSchemaURL in
 //     semconv_test.go so the drift guard matches the new schema URL.
 package tracing
 
 import (
 	"go.opentelemetry.io/otel/attribute"
-	semconv "go.opentelemetry.io/otel/semconv/v1.43.0"
+	semconv "go.opentelemetry.io/otel/semconv/v1.45.0"
 )
 
 // SchemaURL is the semconv schema URL for this semantic conventions version.
