@@ -960,6 +960,33 @@ func TestRecordStart_ClearsError(t *testing.T) {
 	assert.Empty(t, state.LastError)
 }
 
+func TestRecordStartAndError_AfterCloseAreNoOps(t *testing.T) {
+	tests := []struct {
+		name   string
+		record func(l *Launcher)
+	}{
+		{name: "recordStart", record: func(l *Launcher) { l.recordStart("test-server") }},
+		{name: "recordError", record: func(l *Launcher) { l.recordError("test-server", "crashed") }},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg := newTestConfig(map[string]*config.ServerConfig{
+				"test-server": {Type: "stdio", Command: "echo"},
+			})
+			l := New(context.Background(), cfg)
+			l.Close()
+
+			tt.record(l)
+
+			l.mu.RLock()
+			defer l.mu.RUnlock()
+			assert.NotContains(t, l.serverStartTimes, "test-server", "closed launcher must not record a start time")
+			assert.NotContains(t, l.serverErrors, "test-server", "closed launcher must not record an error")
+		})
+	}
+}
+
 func TestGetServerState_ErrorTakesPrecedenceOverStart(t *testing.T) {
 	cfg := newTestConfig(map[string]*config.ServerConfig{
 		"test-server": {Type: "stdio", Command: "echo"},
