@@ -20,6 +20,7 @@ import (
 
 type releaseTestStep struct {
 	Name string
+	If   string
 	Uses string
 	Run  string
 	With map[string]string
@@ -408,6 +409,50 @@ func TestMcpScriptsServersKeepAPIKeyAuthentication(t *testing.T) {
 			assert.Contains(t, string(content), "              apiKey: apiKey,\n")
 		})
 	}
+}
+
+func TestSmokeCopilotKeepsDockerBridgeActiveBeforeMcpScripts(t *testing.T) {
+	t.Parallel()
+
+	content, err := os.ReadFile(filepath.Join(".github", "workflows", "smoke-copilot.md"))
+	require.NoError(t, err)
+	parts := strings.SplitN(string(content), "---", 3)
+	require.Len(t, parts, 3)
+	var source struct {
+		Steps     []releaseTestStep
+		PostSteps []releaseTestStep `yaml:"post-steps"`
+	}
+	require.NoError(t, yaml.Load([]byte(parts[1]), &source, yaml.WithUniqueKeys()))
+
+	steps := readReleaseJobs(t, "smoke-copilot.lock.yml")["agent"].Steps
+	bridgeIndex, serverIndex, cleanupIndex := -1, -1, -1
+	for i, step := range steps {
+		switch step.Name {
+		case "Keep Docker bridge active for MCP scripts":
+			bridgeIndex = i
+		case "Start MCP Scripts HTTP Server":
+			serverIndex = i
+		case "Stop MCP scripts bridge container":
+			cleanupIndex = i
+		}
+	}
+	require.NotEqual(t, -1, bridgeIndex)
+	require.Greater(t, serverIndex, bridgeIndex, "docker0 must be active before Node discovers listen addresses")
+	require.Greater(t, cleanupIndex, serverIndex)
+
+	require.NotEmpty(t, source.Steps)
+	assert.Equal(t, source.Steps[0].Run, steps[bridgeIndex].Run)
+	assert.Contains(t, steps[bridgeIndex].Run, "docker run --detach --rm --network bridge")
+	assert.Contains(t, steps[bridgeIndex].Run, "--name smoke-copilot-mcp-bridge --entrypoint /bin/sleep")
+	assert.Regexp(t, `ghcr\.io/github/gh-aw-node@sha256:[a-f0-9]{64} infinity`, steps[bridgeIndex].Run)
+	assert.NotContains(t, steps[bridgeIndex].Run, "--network host")
+	assert.NotContains(t, steps[bridgeIndex].Run, "--privileged")
+
+	require.Len(t, source.PostSteps, 1)
+	assert.Equal(t, strings.TrimSpace(source.PostSteps[0].Run), strings.TrimSpace(steps[cleanupIndex].Run))
+	assert.Equal(t, "always()", source.PostSteps[0].If)
+	assert.Equal(t, "always()", steps[cleanupIndex].If)
+	assert.Contains(t, steps[cleanupIndex].Run, "docker stop smoke-copilot-mcp-bridge")
 }
 
 func TestDailyComplianceCheckerReviewInputs(t *testing.T) {
