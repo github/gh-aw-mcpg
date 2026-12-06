@@ -24,7 +24,7 @@ imports:
 
 safe-outputs:
   threat-detection:
-    enabled: false
+    enabled: true
   create-issue:
     title-prefix: "[guard-coverage] "
     labels: [guard, automation, security]

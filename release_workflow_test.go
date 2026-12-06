@@ -374,6 +374,11 @@ func TestAgenticWorkflowsGuardCoverageUsesDefaultBranchForCLISource(t *testing.T
 	require.Len(t, parts, 3)
 
 	var workflow struct {
+		SafeOutputs struct {
+			ThreatDetection struct {
+				Enabled bool `yaml:"enabled"`
+			} `yaml:"threat-detection"`
+		} `yaml:"safe-outputs"`
 		Tools struct {
 			GitHub struct {
 				AllowedRepos []string `yaml:"allowed-repos"`
@@ -382,6 +387,8 @@ func TestAgenticWorkflowsGuardCoverageUsesDefaultBranchForCLISource(t *testing.T
 		}
 	}
 	require.NoError(t, yaml.Load([]byte(parts[1]), &workflow, yaml.WithUniqueKeys()))
+	assert.True(t, workflow.SafeOutputs.ThreatDetection.Enabled,
+		"the auditor must retain safe-output threat detection")
 	assert.Equal(t, "unapproved", workflow.Tools.GitHub.MinIntegrity,
 		"CLI source discovery must not lower the auditor's integrity policy")
 	assert.ElementsMatch(t, []string{"github/gh-aw-mcpg", "github/github-mcp-server", "cli/cli"},
@@ -396,6 +403,7 @@ func TestAgenticWorkflowsGuardCoverageUsesDefaultBranchForCLISource(t *testing.T
 	require.NoError(t, err)
 	assert.Contains(t, string(lock), `"min-integrity": "unapproved"`)
 	assert.NotContains(t, string(lock), `"min-integrity": "none"`)
+	assert.Contains(t, string(lock), `"threat_detection":{"mode":"enabled"}`)
 	assert.Contains(t, string(lock), `"GITHUB_READ_ONLY": "1"`)
 	assert.Contains(t, string(lock), "GH_AW_GITHUB_MIN_INTEGRITY: 'unapproved'")
 	assert.Contains(t, string(lock), "GH_AW_MIN_INTEGRITY: unapproved")
