@@ -112,6 +112,151 @@ Run `./awmg --help` for full CLI options. Selected frequently-used flags (run `.
 ./awmg --config config.toml --log-dir /path    # Custom log directory
 ```
 
+## Guardian Configuration
+
+Guardian is an optional **top-level** `guardian` object, alongside `gateway` and
+`mcpServers` (JSON) or `servers` (TOML). Omit it to disable Guardian; a present
+section activates inspections and must be valid. There is no `enabled` flag.
+Guardian provides fail-closed **allow/deny only**, not ACS-Core policy negotiation,
+transformation, or remediation. See the Guardian protocol support section for the
+supported protocol surface.
+
+For servers in Guardian's result-inspection scope, WASM guard WASI stdout and stderr
+are discarded because guards may receive results before Guardian authorizes their
+release. Guards for other servers retain the default output behavior.
+
+| TOML key | JSON key | Meaning / default |
+| --- | --- | --- |
+| `endpoint` | `endpoint` | Required inspection URL. HTTPS except HTTP to a literal loopback IP for development only (`127.0.0.1` or `[::1]`, not DNS `localhost`). Userinfo, query strings, fragments, and malformed hostnames are rejected. |
+| `token_env` | `tokenEnv` | Optional deployment environment variable name containing the bearer token. |
+| `secret_env` | `secretEnv` | Required deployment environment variable name containing a base64 signing secret (at least 32 decoded random bytes). |
+| `key_id` | `keyId` | Required non-empty signing key identifier. |
+| `timeout_ms` | `timeoutMs` | Inspection timeout in milliseconds, `1..300000`; omitted or `0` defaults to `10000`. |
+| `protocol_version` | `protocolVersion` | Defaults to `0.1.0`, the only accepted version. |
+| `servers` | `servers` | Empty/omitted means all configured servers. Otherwise exact configured server IDs only; duplicates and wildcards are rejected. |
+| `inspect_results` | `inspectResults` | Inspect tool results as well as calls; defaults to `true`. |
+| `include_payloads` | `includePayloads` | Defaults to `false`: only metadata and SHA-256 digests are sent. Set to `true` only when sending full payloads to Guardian is authorized. |
+| `ca_cert_file` | `caCertFile` | Optional absolute path to a trusted CA PEM file for Guardian TLS. |
+
+```toml
+[guardian]
+endpoint = "https://guardian.example.com/inspect"
+secret_env = "GUARDIAN_SIGNING_SECRET"
+key_id = "deployment-key"
+servers = ["github"]
+```
+
+Equivalent JSON object to add at the top level of a valid stdin configuration:
+
+```json
+{
+  "guardian": {
+    "endpoint": "https://guardian.example.com/inspect",
+    "secretEnv": "GUARDIAN_SIGNING_SECRET",
+    "keyId": "deployment-key",
+    "servers": ["github"]
+  }
+}
+```
+
+**Deployment security:** Environment names must match `[A-Za-z_][A-Za-z0-9_]*`.
+Use the literal name `GUARDIAN_SIGNING_SECRET`, never its value or
+`${GUARDIAN_SIGNING_SECRET}`. Guardian settings are excluded from JSON stdin's
+global environment expansion. Config validation checks references, not environment
+existence or credential contents; the Guardian client validates those at startup.
+Keep these variables deployment-only: never route Guardian token or signing-secret
+variables into MCP server `env`, Docker arguments, headers, or agent credentials.
+Validation rejects exact credential environment names in server `env` and Docker
+environment flags, credential variable expansions under other names, and copies
+of non-empty deployment credential values in server environment values, headers,
+arguments (including entrypoint arguments), URLs, or agent credentials. These
+checks apply to all configured backends, not just the Guardian inspection scope.
+Both the encoded signing secret and valid decoded keying bytes are protected.
+Docker runtime `--env-file` flags are rejected while Guardian is active because
+their credential-forwarding contents cannot be inspected safely.
+JSON stdin also rejects expansion of these credentials anywhere outside the
+Guardian object, including aliases whose deployment values match the credentials.
+Unknown Guardian fields are rejected in both formats. HTTP loopback is strictly a
+development exception; use HTTPS in deployments.
+
+### Guardian protocol support (experimental)
+
+This implementation pins **ACS Instrument v0.1.0** and the schemas, MCP integration
+document, reference implementations, and decision log at
+[`GenAI-Security-Project/agent-control-standard@6017441c2b5e6247f5f53f51bf641dd4a8b80c22`](https://github.com/GenAI-Security-Project/agent-control-standard/tree/6017441c2b5e6247f5f53f51bf641dd4a8b80c22).
+The normative [Instrument specification](https://github.com/GenAI-Security-Project/agent-control-standard/blob/6017441c2b5e6247f5f53f51bf641dd4a8b80c22/docs/spec/instrument/specification.md)
+and [decision log](https://github.com/GenAI-Security-Project/agent-control-standard/blob/6017441c2b5e6247f5f53f51bf641dd4a8b80c22/docs/decisions/index.md)
+are evolving independently. This is a deliberately limited enforcement-point
+integration, **not a claim of ACS-Core or complete ACS conformance**.
+
+| Surface | Support / limitation |
+| --- | --- |
+| Transport | JSON-RPC 2.0 HTTP POST. No redirects, environment-configured HTTP proxies, retries, notifications, streaming, or batches. |
+| Negotiation | `handshake/hello`, pinned version, transport, evaluated methods, HMAC signatures, and bounded request timeouts. No conformance profiles or provenance production are advertised. |
+| Lifecycle | A fresh random ACS session per eligible MCP invocation: hello, negotiated `steps/sessionStart`, request, optional result, negotiated `steps/sessionEnd`. The request hook and enabled result hook are required. Not a complete agent conversation or cumulative session context. Gateway authentication identities are never used as ACS identifiers. |
+| Request authorization | `steps/toolCallRequest` after mandatory local delegation, per-agent, allowed-tool, budget, and DIFC checks. Only the frozen authorized operation is sent to the backend. Guard-internal metadata enrichment is not separately instrumented. |
+| Result inspection | `steps/toolCallResult`, correlated with `request_id_ref`, after local DIFC response enforcement and before release. Inspection covers the MCP result, JSON-RPC errors, and all retained data used by payload middleware (including metadata). A denial withholds both the MCP result and intermediate middleware data. It cannot roll back side effects of a completed tool. |
+| Dispositions | Only `allow` and `deny`. `modify`, `ask`, `defer`, unknown dispositions, invalid decisions, and communication or cryptographic failures block execution or result release. There is no modification or approval workflow. |
+| Cryptography | Required HMAC-SHA256 signatures using HKDF-SHA256, session ID as UTF-8 info, no salt, 32-byte derived key; RFC 8785 JCS over the complete envelope without its signature. Pre-shared secrets are provisioned out of band. Asymmetric, hybrid, PQC, and key rotation are not implemented. |
+| Replay / substitution | Fresh UUID request IDs, timestamps, nonces, strict JSON-RPC and ACS request correlation, and per-session response verification. Decisions are never cached or reused. |
+| Data minimization | Metadata and a digest of the exact operation by default. Payload inspection is opt-in and secrets are redacted. Guardians must not interpret omitted/redacted content as fully inspected data. No backend headers, environment, agent authentication, or Guardian credentials are attached. |
+| Context chain | Carry the Guardian's published chain head where supplied. No independent ContextEntry chain recomputation or non-repudiation claim. |
+| Observability | Metadata-only `guardian_enforcement` events (`_schema: "guardian-enforcement/v1"`) in the existing JSONL and operational logs: hashed local session and policy IDs, invocation/request/Guardian-session IDs, server/tool, disposition, latency, failure category, and actual outcome. No payloads or Guardian reasoning are logged. No new ACS OpenTelemetry semantic conventions are introduced. |
+| MCP wrapping | `protocols/MCP/*` was evaluated but is not advertised or used. Standard tool hooks suffice for this scope; discovery, prompts, resources, native operations, and agent-engine hooks remain outside it. |
+
+**Pinned-spec differences:** D-036/D-045 change the published default failure
+posture from proceed to deny; this integration always denies regardless of the
+Guardian's preference. D-040/D-046 make refusals, integrity failures, and HTTP 429
+blocking; they are blocking here too. D-039 requires signing every response,
+including ServerHello, although `handshake.json` does not declare its signature
+property. Signed ServerHello uses `result.signature`, consistent with the
+decision-result envelope, matching the pinned Go reference Guardian; an unsigned
+handshake is rejected. The `supported_dispositions`, `modify_capable`, and
+`approver_capable` hello extensions advertise this client's limited capability,
+but v0.1 defines no disposition-negotiation fields. Per §6.5/§9.2, configure the
+Guardian's policy for `agent_id: "mcp-gateway"` out of band to support only
+allow/deny; unknown extensions may be ignored. Unsupported dispositions still
+block locally. The `payload.mcp_gateway` extension carries length-delimited
+operation and payload SHA-256 commitments, payload size, and inspection mode.
+These gateway extensions are not new ACS normative fields.
+
+Session-end delivery is bounded best-effort audit finalization, not an additional
+authorization decision. Its failure is recorded and cannot undo an executed
+operation. A Guardian outage during request authorization or result inspection
+always fails closed.
+
+**Interoperability:** `TestPinnedReferenceRequestAndResponseVectors` checks the
+upstream Go Guardian's HKDF, JCS, and signed request/response vectors.
+`TestGuardianUpstreamReference` additionally exercises the gateway against the
+unchanged pinned upstream
+[`examples/custom-engine`](https://github.com/GenAI-Security-Project/agent-control-standard/tree/6017441c2b5e6247f5f53f51bf641dd4a8b80c22/reference-implementations/agt-go/examples/custom-engine)
+Guardian over HTTP: a signed request/result lifecycle succeeds, and an invalid
+request signature prevents backend execution. This example needs Go 1.27.4 but
+no LLM or native AGT runtime. Normal repository tests do not fetch or start it.
+
+To repeat the live test, download the upstream source archive at the pinned
+commit, generate a temporary base64 secret with `openssl rand -base64 32`, and
+start the example from its directory with that secret in `ACS_HMAC_SECRET` and
+`ACS_HMAC_KEY_ID=interoperability-test`. Then, from the gateway checkout:
+
+```bash
+# Use the same temporary secret as the reference Guardian; do not log it.
+export AWMG_ACS_REFERENCE_URL=http://127.0.0.1:8788/acs
+export AWMG_ACS_REFERENCE_KEY_ID=interoperability-test
+export AWMG_ACS_REFERENCE_SECRET="$ACS_HMAC_SECRET"
+go test ./internal/server -run '^TestGuardianUpstreamReference$' -count=1 -v
+```
+
+Measure the additional Guardian gating cost (four HTTP round trips per invocation
+without result inspection, five with it) with:
+
+```bash
+go test ./internal/acs -run '^$' -bench BenchmarkInvocationRoundTrips -benchmem
+```
+
+Network distance and the Guardian's evaluator cost dominate production latency;
+the loopback benchmark is not an SLA.
+
 ## Server Configuration Fields
 
 - **`type`** (optional): Server transport type

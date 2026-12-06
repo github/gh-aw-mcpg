@@ -24,6 +24,9 @@ type StdinConfig struct {
 	// Gateway holds global gateway settings
 	Gateway *StdinGatewayConfig `json:"gateway,omitempty"`
 
+	// Guardian optionally enables Guardian inspections.
+	Guardian *GuardianConfig `json:"guardian,omitempty"`
+
 	// Guards holds guard configurations for DIFC enforcement
 	Guards map[string]*StdinGuardConfig `json:"guards,omitempty"`
 
@@ -317,6 +320,7 @@ func intPtrOrDefault(ptr *int, defaultValue int) int {
 //
 // Fields stripped:
 //   - Top-level "guards": gateway-specific guard configuration
+//   - Top-level "guardian": strictly validated Guardian configuration
 //   - Per-server "guard": reference to a named guard
 //   - Per-server "tool_response_filters": gateway-side jq response shaping config
 //
@@ -330,6 +334,7 @@ func stripExtensionFieldsForValidation(data []byte) ([]byte, error) {
 
 	// Strip top-level "guards" extension field
 	delete(config, "guards")
+	delete(config, "guardian")
 
 	// Strip per-server gateway extensions not present in the embedded schema.
 	serverCount := 0
@@ -364,9 +369,9 @@ func LoadFromStdin() (*Config, error) {
 		return nil, fmt.Errorf("failed to normalize configuration: %w", err)
 	}
 
-	// Pre-process: expand ${VAR} expressions before schema validation
+	// Pre-process: expand ${VAR} expressions outside Guardian before schema validation
 	// This ensures the schema validates expanded values, not variable syntax
-	data, err = ExpandRawJSONVariables(data)
+	data, err = expandStdinVariables(data)
 	if err != nil {
 		return nil, err
 	}
@@ -418,6 +423,9 @@ func LoadFromStdin() (*Config, error) {
 
 // convertStdinConfig converts StdinConfig to internal Config format.
 func convertStdinConfig(stdinCfg *StdinConfig) (*Config, error) {
+	if err := validateGuardianStdinForwarding(stdinCfg); err != nil {
+		return nil, err
+	}
 	logStdin.Printf("Converting stdin config: %d servers", len(stdinCfg.MCPServers))
 	cfg := &Config{
 		Servers: make(map[string]*ServerConfig),
@@ -523,6 +531,10 @@ func convertStdinConfig(stdinCfg *StdinConfig) (*Config, error) {
 	}
 
 	if err := validateAgentPolicies(cfg); err != nil {
+		return nil, err
+	}
+
+	if err := cfg.ValidateGuardian(); err != nil {
 		return nil, err
 	}
 

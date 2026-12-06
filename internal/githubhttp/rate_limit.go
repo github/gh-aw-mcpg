@@ -7,8 +7,6 @@ import (
 	"time"
 
 	"github.com/github/gh-aw-mcpg/internal/logger"
-	"github.com/github/gh-aw-mcpg/internal/sanitize"
-	"github.com/github/gh-aw-mcpg/internal/util"
 )
 
 var logRateLimit = logger.ForFile()
@@ -22,7 +20,7 @@ func ParseRateLimitResetHeader(value string) time.Time {
 	}
 	unix, err := strconv.ParseInt(strings.TrimSpace(value), 10, 64)
 	if err != nil {
-		logRateLimit.Printf("Failed to parse X-RateLimit-Reset header value=%q: %v", value, err)
+		logRateLimit.Printf("Failed to parse X-RateLimit-Reset header (length=%d)", len(value))
 		return time.Time{}
 	}
 	reset := time.Unix(unix, 0)
@@ -37,7 +35,7 @@ func ParseRateLimitResetFromText(text string) time.Time {
 	lower := strings.ToLower(text)
 	idx := strings.Index(lower, "rate reset in ")
 	if idx < 0 {
-		logRateLimit.Printf("ParseRateLimitResetFromText: no reset time pattern found in text=%q", util.Truncate(sanitize.SanitizeString(text), 120))
+		logRateLimit.Printf("ParseRateLimitResetFromText: no reset time pattern found (length=%d)", len(text))
 		return time.Time{}
 	}
 	rest := text[idx+len("rate reset in "):]
@@ -63,7 +61,7 @@ func IsRateLimitText(text string) bool {
 		strings.Contains(lower, "secondary rate limit") ||
 		strings.Contains(lower, "too many requests")
 	if isRateLimit {
-		logRateLimit.Printf("IsRateLimitText: detected rate-limit indicator in text=%q", util.Truncate(sanitize.SanitizeString(text), 120))
+		logRateLimit.Printf("IsRateLimitText: detected rate-limit indicator (length=%d)", len(text))
 	}
 	return isRateLimit
 }
@@ -79,8 +77,7 @@ func RateLimitSignal(resp *http.Response) (bool, string, string) {
 	remaining := resp.Header.Get("X-Ratelimit-Remaining")
 	limited := is429 || remaining == "0"
 	if limited {
-		logRateLimit.Printf("RateLimitSignal: rate limit detected, statusCode=%d, remaining=%s, reset=%s",
-			resp.StatusCode, remaining, resp.Header.Get("X-Ratelimit-Reset"))
+		logRateLimit.Printf("RateLimitSignal: rate limit detected, statusCode=%d", resp.StatusCode)
 	}
 	return limited, resp.Header.Get("X-Ratelimit-Reset"), remaining
 }

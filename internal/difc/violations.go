@@ -46,7 +46,7 @@ type ViolationError struct {
 }
 
 func (e *ViolationError) Error() string {
-	logViolations.Printf("Formatting %s violation: resource=%s, isWrite=%v", e.Type, e.Resource, e.IsWrite)
+	logViolations.Printf("Formatting %s violation: isWrite=%v", e.Type, e.IsWrite)
 	var msg string
 
 	if e.Type == SecrecyViolation {
@@ -73,7 +73,7 @@ func (e *ViolationError) Error() string {
 
 // Detailed returns a detailed error message with full context
 func (e *ViolationError) Detailed() string {
-	logViolations.Printf("Detailed: building full context for %s violation, resource=%s", e.Type, e.Resource)
+	logViolations.Printf("Detailed: building full context for %s violation", e.Type)
 	msg := e.Error()
 	msg += fmt.Sprintf("\n  Agent %s tags: %v", e.Type, e.AgentTags)
 	msg += fmt.Sprintf("\n  Resource %s tags: %v", e.Type, e.ResourceTags)
@@ -82,7 +82,7 @@ func (e *ViolationError) Detailed() string {
 
 // FormatViolationError creates a detailed error message explaining the violation and its implications.
 func FormatViolationError(result *EvaluationResult, agentSecrecy *SecrecyLabel, agentIntegrity *IntegrityLabel, resource *LabeledResource) error {
-	logViolations.Printf("FormatViolationError: decision=%s, reason=%q", result.Decision, result.Reason)
+	logViolations.Printf("FormatViolationError: decision=%s", result.Decision)
 	if result.Decision == AccessAllow {
 		logViolations.Print("FormatViolationError: access allowed, no violation error to format")
 		return nil
@@ -143,7 +143,7 @@ func formatIntegrityLevel(tags []Tag) string {
 		s, _ := splitTagScope(tag)
 		switch s {
 		case "merged":
-			logViolations.Printf("formatIntegrityLevel: resolved to \"merged\" from tags=%v", tags)
+			logViolations.Print("formatIntegrityLevel: resolved to merged")
 			return "\"merged\""
 		case "approved":
 			highest = "\"approved\""
@@ -154,7 +154,7 @@ func formatIntegrityLevel(tags []Tag) string {
 		}
 	}
 	if highest != "" {
-		logViolations.Printf("formatIntegrityLevel: resolved to %s from tags=%v", highest, tags)
+		logViolations.Printf("formatIntegrityLevel: resolved to %s", highest)
 		return highest
 	}
 	return fmt.Sprintf("%v", tags)
@@ -188,7 +188,7 @@ func formatSecrecyLevel(tags []Tag) string {
 	}
 
 	if bestScope != "" {
-		logViolations.Printf("formatSecrecyLevel: resolved to private(%s) from tags=%v", bestScope, tags)
+		logViolations.Print("formatSecrecyLevel: resolved to private")
 		return fmt.Sprintf("private (%s)", bestScope)
 	}
 	if hasPrivate {

@@ -158,7 +158,7 @@ func convertContentItem(ci map[string]any) (sdk.Content, error) {
 		return &sdk.EmbeddedResource{Resource: &res}, nil
 	default:
 		text, _ := ci["text"].(string)
-		logToolResult.Printf("Unknown content type '%s', treating as text", itemType)
+		logToolResult.Printf("Unknown content type (length=%d), treating as text", len(itemType))
 		return &sdk.TextContent{Text: text}, nil
 	}
 }

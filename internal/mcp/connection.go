@@ -460,6 +460,10 @@ func (c *Connection) SendRequestWithServerID(ctx context.Context, method string,
 		result, err = c.callSDKMethod(ctx, method, params)
 	}
 
+	if BackendResponseLoggingSuppressed(ctx) {
+		logInboundRPCResponse(serverID, nil, nil, loggingSnapshot, enclaveSession)
+		return result, err
+	}
 	return logInboundRPCResponseFromResult(serverID, result, err, loggingSnapshot, enclaveSession)
 }
 

@@ -39,7 +39,7 @@ func RecordSpanErrorSafe(span oteltrace.Span, internalErr error, publicMsg strin
 	if !span.IsRecording() {
 		return
 	}
-	logTracing.Printf("Recording span error (safe): msg=%s, internal=%v", publicMsg, internalErr)
+	logTracing.Printf("Recording span error (safe): msg=%s, hasInternalError=%t", publicMsg, internalErr != nil)
 	publicErr := errors.New(publicMsg)
 	span.RecordError(publicErr, oteltrace.WithStackTrace(true))
 	span.SetAttributes(ErrorType(publicErr))

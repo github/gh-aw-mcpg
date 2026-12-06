@@ -81,6 +81,9 @@ type Config struct {
 	// Gateway holds global gateway settings
 	Gateway *GatewayConfig `toml:"gateway" json:"gateway,omitempty"`
 
+	// Guardian optionally enables Guardian inspections independently of DIFC guards.
+	Guardian *GuardianConfig `toml:"guardian" json:"guardian,omitempty"`
+
 	// DIFCMode specifies the guards enforcement mode: strict (default), filter, or propagate
 	// strict: deny access that violates guards rules
 	// filter: silently remove tools/resources that violate guards rules
@@ -571,6 +574,9 @@ func LoadFromFile(path string) (*Config, error) {
 	if len(cfg.Servers) == 0 {
 		return nil, fmt.Errorf("no servers defined in configuration")
 	}
+	if err := cfg.ValidateGuardian(); err != nil {
+		return nil, err
+	}
 
 	// Validate TOML stdio servers use configured container runtime command (Spec Section 3.2.1)
 	stdioServerCount := 0
@@ -688,6 +694,10 @@ func LoadFromFile(path string) (*Config, error) {
 	}
 
 	if err := validateAgentPolicies(&cfg); err != nil {
+		return nil, err
+	}
+
+	if err := cfg.ValidateGuardian(); err != nil {
 		return nil, err
 	}
 

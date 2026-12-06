@@ -75,6 +75,27 @@ servers = ["github"]
 servers = ["github"]
 
 # ============================================================================
+# Guardian Inspections (Optional; disabled unless [guardian] is present)
+# ============================================================================
+# Top-level configuration, independent of DIFC guards; fail-closed allow/deny only,
+# not ACS-Core. See docs/CONFIGURATION.md for Guardian protocol support.
+# Environment references are literal deployment-only names, NOT ${VAR} expressions.
+# Never pass these credential variables into MCP server env, args, or headers.
+# HTTPS is required; HTTP literal loopback IPs are for local development only.
+#
+# [guardian]
+# endpoint = "https://guardian.example.com/inspect"
+# token_env = "GUARDIAN_BEARER_TOKEN"        # Optional bearer token env name
+# secret_env = "GUARDIAN_SIGNING_SECRET"    # Required: base64 of 32+ random bytes
+# key_id = "deployment-key"                 # Required non-empty signing key ID
+# timeout_ms = 10000                        # 1..300000; zero also defaults to 10000
+# protocol_version = "0.1.0"                # Only supported version
+# servers = ["github"]                     # Empty means all; exact IDs, no duplicates/wildcards
+# inspect_results = true                   # Default true
+# include_payloads = false                 # Default metadata + SHA-256 only
+# ca_cert_file = "/deployment/guardian-ca.pem" # Optional absolute CA PEM path
+
+# ============================================================================
 # MCP Server Configurations
 # ============================================================================
 # Define one or more MCP servers that the gateway will proxy to.

@@ -13,6 +13,7 @@ import (
 	"github.com/github/gh-aw-mcpg/internal/logger"
 	"github.com/github/gh-aw-mcpg/internal/mcp"
 	"github.com/github/gh-aw-mcpg/internal/mcpresult"
+	"github.com/github/gh-aw-mcpg/internal/sanitize"
 	"github.com/github/gh-aw-mcpg/internal/util"
 	"github.com/itchyny/gojq"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -303,14 +304,14 @@ func tryApplyToolResponseFilter(
 				filteredPayload, filterErr := applyToolResponseFilter(ctx, filterCode, textPayload)
 				if filterErr != nil {
 					logger.LogWarn("payload", "Failed to apply tool response filter to text payload, returning original response: tool=%s, queryID=%s, error=%v",
-						toolName, queryID, filterErr)
+						toolName, queryID, sanitize.RedactErrorForLog(filterErr))
 					return result, data
 				}
 
 				filteredJSON, marshalErr := json.Marshal(filteredPayload)
 				if marshalErr != nil {
 					logger.LogWarn("payload", "Failed to marshal filtered text payload, returning original response: tool=%s, queryID=%s, error=%v",
-						toolName, queryID, marshalErr)
+						toolName, queryID, sanitize.RedactErrorForLog(marshalErr))
 					return result, data
 				}
 
@@ -322,14 +323,14 @@ func tryApplyToolResponseFilter(
 	filteredData, filterErr := applyToolResponseFilter(ctx, filterCode, data)
 	if filterErr != nil {
 		logger.LogWarn("payload", "Failed to apply tool response filter, returning original response: tool=%s, queryID=%s, error=%v",
-			toolName, queryID, filterErr)
+			toolName, queryID, sanitize.RedactErrorForLog(filterErr))
 		return result, data
 	}
 
 	filteredResult, convertErr := mcp.ConvertToCallToolResult(filteredData)
 	if convertErr != nil {
 		logger.LogWarn("payload", "Failed to rebuild filtered tool response, returning original response: tool=%s, queryID=%s, error=%v",
-			toolName, queryID, convertErr)
+			toolName, queryID, sanitize.RedactErrorForLog(convertErr))
 		return result, data
 	}
 
@@ -364,7 +365,7 @@ func WrapToolHandler(
 	sizeThreshold int,
 	getSessionID func(context.Context) string,
 ) func(context.Context, *sdk.CallToolRequest, any) (*sdk.CallToolResult, any, error) {
-	return wrapToolHandler(handler, toolName, baseDir, pathPrefix, sizeThreshold, getSessionID, "")
+	return wrapToolHandler(handler, toolName, baseDir, pathPrefix, sizeThreshold, getSessionID, "", nil)
 }
 
 // WrapToolHandlerWithFilter wraps a tool handler with jq response filtering followed
@@ -378,7 +379,20 @@ func WrapToolHandlerWithFilter(
 	getSessionID func(context.Context) string,
 	filter string,
 ) func(context.Context, *sdk.CallToolRequest, any) (*sdk.CallToolResult, any, error) {
-	return wrapToolHandler(handler, toolName, baseDir, pathPrefix, sizeThreshold, getSessionID, filter)
+	return wrapToolHandler(handler, toolName, baseDir, pathPrefix, sizeThreshold, getSessionID, filter, nil)
+}
+
+// WrapToolHandlerWithReleaseCheck runs check after filtering and before any
+// response data is audited, persisted or returned.
+func WrapToolHandlerWithReleaseCheck(
+	handler func(context.Context, *sdk.CallToolRequest, any) (*sdk.CallToolResult, any, error),
+	toolName, baseDir, pathPrefix string,
+	sizeThreshold int,
+	getSessionID func(context.Context) string,
+	filter string,
+	check func(context.Context, *sdk.CallToolResult, any, error) (*sdk.CallToolResult, any, error),
+) func(context.Context, *sdk.CallToolRequest, any) (*sdk.CallToolResult, any, error) {
+	return wrapToolHandler(handler, toolName, baseDir, pathPrefix, sizeThreshold, getSessionID, filter, check)
 }
 
 // wrapToolHandler is the shared implementation for WrapToolHandler and
@@ -393,6 +407,7 @@ func wrapToolHandler(
 	sizeThreshold int,
 	getSessionID func(context.Context) string,
 	filter string,
+	check func(context.Context, *sdk.CallToolResult, any, error) (*sdk.CallToolResult, any, error),
 ) func(context.Context, *sdk.CallToolRequest, any) (*sdk.CallToolResult, any, error) {
 	logMiddleware.Printf("WrapToolHandler: wrapping tool=%s, sizeThreshold=%d bytes, baseDir=%s, pathPrefixSet=%v",
 		toolName, sizeThreshold, baseDir, pathPrefix != "")
@@ -423,13 +438,19 @@ func wrapToolHandler(
 		// Call the original handler
 		result, data, err := handler(ctx, req, args)
 		if err != nil {
+			if check != nil {
+				result, data, err = check(ctx, result, data, err)
+			}
 			logger.LogDebug("payload", "Tool call failed, skipping payload storage: tool=%s, queryID=%s, error=%v",
-				toolName, queryID, err)
+				toolName, queryID, sanitize.RedactErrorForLog(err))
 			return result, data, err
 		}
 
 		// Only process successful results with data
 		if result == nil || result.IsError || data == nil {
+			if check != nil {
+				result, data, err = check(ctx, result, data, err)
+			}
 			logger.LogDebug("payload", "Skipping payload storage: tool=%s, queryID=%s, reason=%s",
 				toolName, queryID,
 				func() string {
@@ -445,6 +466,12 @@ func wrapToolHandler(
 		}
 
 		result, data = tryApplyToolResponseFilter(ctx, filterCode, result, data, toolName, queryID)
+		if check != nil {
+			result, data, err = check(ctx, result, data, err)
+			if err != nil || result == nil || result.IsError || data == nil {
+				return result, data, err
+			}
+		}
 		auditObservedURLDomains(toolName, data)
 
 		// Fast path: when the handler (or filter) sets a text content item, its byte

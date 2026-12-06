@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/github/gh-aw-mcpg/internal/acs"
 	"github.com/github/gh-aw-mcpg/internal/config"
 	"github.com/github/gh-aw-mcpg/internal/delegation"
 	"github.com/github/gh-aw-mcpg/internal/difc"
@@ -119,6 +120,8 @@ type UnifiedServer struct {
 	// Configuration reference for guard loading
 	cfg *config.Config
 
+	guardian *acs.Client
+
 	delegation *delegation.RuntimeConfig
 
 	// Shutdown state tracking
@@ -153,6 +156,18 @@ type UnifiedServer struct {
 // NewUnified creates a new unified MCP server
 func NewUnified(ctx context.Context, cfg *config.Config) (*UnifiedServer, error) {
 	logUnified.Printf("Creating new unified server: sequentialLaunch=%v, servers=%d", cfg.SequentialLaunch, len(cfg.Servers))
+	if err := cfg.ValidateGuardian(); err != nil {
+		return nil, err
+	}
+	var guardian *acs.Client
+	if cfg.Guardian != nil {
+		var err error
+		guardian, err = acs.NewClient(cfg.Guardian)
+		if err != nil {
+			return nil, fmt.Errorf("guardian configuration failed: %w", err)
+		}
+		guardian = guardian.WithCredentials(guardianCredentials(cfg)...)
+	}
 	if cfg.Delegation != nil {
 		if err := cfg.Delegation.Validate(); err != nil {
 			logUnified.Printf("Delegation config validation failed: %v", err)
@@ -200,6 +215,7 @@ func NewUnified(ctx context.Context, cfg *config.Config) (*UnifiedServer, error)
 		DIFCComponents: difcComponents,
 		cfg:            cfg, // Store config for guard loading
 		delegation:     cfg.Delegation,
+		guardian:       guardian,
 
 		// Cache tracer at construction to avoid calling otel.Tracer on every request.
 		CachedTracer: tracing.CachedTracer{Tracer: tracing.Tracer()},

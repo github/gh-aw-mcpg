@@ -25,11 +25,17 @@ var logDifcLog = logger.ForFile()
 // filter decision stays diagnosable without persisting private resource metadata.
 func logFilteredItems(ctx context.Context, serverID, toolName string, filtered *difc.FilteredCollectionLabeledData) {
 	logDifcLog.Printf("Logging filtered items: serverID=%s, toolName=%s, count=%d", serverID, toolName, len(filtered.Filtered))
-	redactEnclave := sanitize.ShouldRedactPayload(mcp.IsEnclaveSession(ctx))
+	redactEnclave := sanitize.ShouldRedactPayload(mcp.IsEnclaveSession(ctx)) || mcp.BackendResponseLoggingSuppressed(ctx)
 	for _, detail := range filtered.Filtered {
 		entry := buildFilteredItemLogEntry(serverID, toolName, detail, redactEnclave)
 		if redactEnclave {
 			entry = entry.RedactForEnclave()
+		}
+		if mcp.BackendResponseLoggingSuppressed(ctx) {
+			entry.Reason = "filtered by DIFC policy"
+			entry.SecrecyTags = nil
+			entry.IntegrityTags = nil
+			entry.AuthorAssociation = ""
 		}
 		b, err := json.Marshal(entry)
 		if err != nil {
@@ -149,7 +155,7 @@ func buildDIFCSingleItemFilteredError(ctx context.Context, detail difc.FilteredI
 	if detail.Reason != "" {
 		msg = fmt.Sprintf("%s (%s)", msg, detail.Reason)
 	}
-	if !sanitize.ShouldRedactPayload(mcp.IsEnclaveSession(ctx)) {
+	if !sanitize.ShouldRedactPayload(mcp.IsEnclaveSession(ctx)) && !mcp.BackendResponseLoggingSuppressed(ctx) {
 		logDifcLog.Printf("buildDIFCSingleItemFilteredError: description=%s, policy=%s, reason=%s", desc, policyLabel, detail.Reason)
 	}
 	return errors.New(msg)

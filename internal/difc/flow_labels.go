@@ -109,7 +109,7 @@ func checkFlowHelper(srcLabel *Label, targetLabel *Label, checkSubset bool, labe
 			return true, nil
 		}
 		violatingTags := targetLabel.GetTags()
-		logLabels.Printf("%s CheckFlow denied: source is nil but target requires tags=%v", labelType, violatingTags)
+		logLabels.Printf("%s CheckFlow denied: source is nil but target requires %d tags", labelType, len(violatingTags))
 		return false, violatingTags
 	}
 
@@ -121,7 +121,7 @@ func checkFlowHelper(srcLabel *Label, targetLabel *Label, checkSubset bool, labe
 				return true, nil
 			}
 			violatingTags := srcLabel.GetTags()
-			logLabels.Printf("%s CheckFlow denied: target is nil/empty but source has tags=%v", labelType, violatingTags)
+			logLabels.Printf("%s CheckFlow denied: target is nil/empty but source has %d tags", labelType, len(violatingTags))
 			return false, violatingTags
 		}
 		// Integrity: any source can flow to nil target
@@ -156,7 +156,7 @@ func checkFlowHelper(srcLabel *Label, targetLabel *Label, checkSubset bool, labe
 			}
 		}
 		if len(violatingTags) > 0 {
-			logLabels.Printf("%s CheckFlow denied: source has tags not in target, extraTags=%v", labelType, violatingTags)
+			logLabels.Printf("%s CheckFlow denied: source has %d tags not in target", labelType, len(violatingTags))
 		}
 	} else {
 		// Integrity semantics: Check if all tags in target are in source (source ⊇ target)
@@ -166,7 +166,7 @@ func checkFlowHelper(srcLabel *Label, targetLabel *Label, checkSubset bool, labe
 			}
 		}
 		if len(violatingTags) > 0 {
-			logLabels.Printf("%s CheckFlow denied: source missing required tags=%v", labelType, violatingTags)
+			logLabels.Printf("%s CheckFlow denied: source missing %d required tags", labelType, len(violatingTags))
 		}
 	}
 

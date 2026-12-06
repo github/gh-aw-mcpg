@@ -299,6 +299,9 @@ func (us *UnifiedServer) registerToolsFromBackendContext(ctx context.Context, se
 			// Log the MCP tool call request
 			sessionID := us.getSessionID(ctx)
 			redactPayload := sanitize.ShouldRedactPayload(mcp.IsEnclaveSession(ctx))
+			if us.guardian != nil && us.guardian.InScope(serverIDCopy) && us.guardian.InspectResults() {
+				redactPayload = true
+			}
 			argsJSON, _ := json.Marshal(toolArgs)
 			sanitizedArgs := sanitize.PayloadTextForLog(argsJSON, redactPayload)
 			logger.LogInfo("client", "MCP tool call request, session=%s, tool=%s, args=%s", util.HashIdentifierForLog(sessionID), toolNameCopy, sanitizedArgs)
@@ -324,11 +327,30 @@ func (us *UnifiedServer) registerToolsFromBackendContext(ctx context.Context, se
 
 		// Wrap handler with jqschema middleware if applicable
 		finalHandler := handler
+		guardianScoped := us.guardian != nil && us.guardian.InScope(serverIDCopy)
 		if middleware.ShouldApplyMiddleware(prefixedName) {
-			if filter := getToolResponseFilter(us.cfg, serverIDCopy, toolNameCopy); filter != "" {
+			filter := getToolResponseFilter(us.cfg, serverIDCopy, toolNameCopy)
+			if guardianScoped {
+				finalHandler = middleware.WrapToolHandlerWithReleaseCheck(handler, prefixedName, us.payloadDir, us.payloadPathPrefix, us.payloadSizeThreshold, us.getSessionID, filter,
+					func(ctx context.Context, result *sdk.CallToolResult, data any, err error) (*sdk.CallToolResult, any, error) {
+						return ctx.Value(resultReleaseKey{}).(*resultRelease).check(ctx, result, data, err)
+					})
+			} else if filter != "" {
 				finalHandler = middleware.WrapToolHandlerWithFilter(handler, prefixedName, us.payloadDir, us.payloadPathPrefix, us.payloadSizeThreshold, us.getSessionID, filter)
 			} else {
 				finalHandler = middleware.WrapToolHandler(handler, prefixedName, us.payloadDir, us.payloadPathPrefix, us.payloadSizeThreshold, us.getSessionID)
+			}
+		}
+		if guardianScoped {
+			inner := finalHandler
+			finalHandler = func(ctx context.Context, req *sdk.CallToolRequest, args any) (result *sdk.CallToolResult, data any, err error) {
+				release := &resultRelease{}
+				ctx = context.WithValue(ctx, resultReleaseKey{}, release)
+				defer func() {
+					result, data, err = release.check(ctx, result, data, err)
+					release.finish(ctx, result, err)
+				}()
+				return inner(ctx, req, args)
 			}
 		}
 

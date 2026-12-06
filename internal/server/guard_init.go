@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"path/filepath"
 
 	"github.com/github/gh-aw-mcpg/internal/config"
@@ -51,7 +52,7 @@ func (us *UnifiedServer) registerGuard(serverID string) error {
 		logger.LogWarnToServer(serverID, "difc", "Failed to discover WASM guard: %v", err)
 	} else if found {
 		ctx := context.Background()
-		loadedGuard, loadErr := guard.NewWasmGuard(ctx, serverID, wasmPath, nil)
+		loadedGuard, loadErr := us.newServerWasmGuard(ctx, serverID, serverID, wasmPath)
 		if loadErr != nil {
 			logger.LogWarnToServer(serverID, "difc", "Failed to load discovered WASM guard from %s: %v", wasmPath, loadErr)
 		} else {
@@ -107,7 +108,7 @@ func (us *UnifiedServer) registerGuard(serverID string) error {
 			if hasGuardCfg {
 				// Create guard based on type
 				var err error
-				g, err = us.createGuardFromConfig(guardName, guardCfg)
+				g, err = us.createGuardFromConfigForServer(serverID, guardName, guardCfg)
 				if err != nil {
 					logger.LogWarnToServer(serverID, "difc", "Failed to create guard '%s': %v (falling back to noop)", guardName, err)
 					g = guard.NewNoopGuard()
@@ -289,6 +290,18 @@ func (us *UnifiedServer) logWASMGuardsDirConfiguration() {
 
 // createGuardFromConfig creates a guard instance from a guard configuration
 func (us *UnifiedServer) createGuardFromConfig(name string, cfg *config.GuardConfig) (guard.Guard, error) {
+	return us.createGuardFromConfigForServer("", name, cfg)
+}
+
+func (us *UnifiedServer) newServerWasmGuard(ctx context.Context, serverID, name, path string) (*guard.WasmGuard, error) {
+	var opts *guard.WasmGuardOptions
+	if us.guardian != nil && us.guardian.InspectResults() && us.guardian.InScope(serverID) {
+		opts = &guard.WasmGuardOptions{Stdout: io.Discard, Stderr: io.Discard}
+	}
+	return guard.NewWasmGuardFromFileWithOptions(ctx, name, path, nil, opts)
+}
+
+func (us *UnifiedServer) createGuardFromConfigForServer(serverID, name string, cfg *config.GuardConfig) (guard.Guard, error) {
 	switch cfg.Type {
 	case "noop", "":
 		return guard.NewNoopGuard(), nil
@@ -301,7 +314,7 @@ func (us *UnifiedServer) createGuardFromConfig(name string, cfg *config.GuardCon
 		// Create WASM guard directly with the path
 		ctx := context.Background()
 		// Create a backend caller that can be updated later per-request
-		g, err := guard.NewWasmGuard(ctx, name, cfg.Path, nil)
+		g, err := us.newServerWasmGuard(ctx, serverID, name, cfg.Path)
 		if err != nil {
 			return nil, fmt.Errorf("failed to load WASM guard from %s: %w", cfg.Path, err)
 		}

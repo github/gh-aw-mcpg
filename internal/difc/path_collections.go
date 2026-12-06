@@ -41,12 +41,12 @@ func (p *PathLabeledData) resolveCollections() error {
 		if err != nil {
 			return err
 		}
-		logPathCollections.Printf("Extracted %d items at collection path %s", len(items), path)
+		logPathCollections.Printf("Extracted %d items at collection path", len(items))
 		for index, item := range items {
 			itemPath := path + "/" + strconv.Itoa(index)
 			entry := labels[itemPath]
 			if entry == nil {
-				logPathCollections.Printf("No explicit labels for %s, using default labels", itemPath)
+				logPathCollections.Print("No explicit labels for item, using default labels")
 				entry = p.PathLabels.DefaultLabels
 			}
 			if entry == nil {
