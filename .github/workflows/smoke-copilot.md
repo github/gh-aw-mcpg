@@ -52,11 +52,24 @@ runtimes:
   go:
     version: "1.26"
 steps:
+  - name: Keep Docker bridge active for MCP scripts
+    # Node only discovers docker0 while it has an active container.
+    run: |
+      docker run --detach --rm --network bridge \
+        --name smoke-copilot-mcp-bridge --entrypoint /bin/sleep \
+        ghcr.io/github/gh-aw-node@sha256:1ee08ba84b321ff231ca905b73e6e7da8f5fd177bcc6433a56631fce2b5a0f2f infinity
   - name: Set up Go
     uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7.1.0
     with:
       go-version-file: go.mod
       cache: true
+post-steps:
+  - name: Stop MCP scripts bridge container
+    if: always()
+    run: |
+      if docker container inspect smoke-copilot-mcp-bridge >/dev/null 2>&1; then
+        docker stop smoke-copilot-mcp-bridge
+      fi
 sandbox:
   mcp:
     container: "ghcr.io/github/gh-aw-mcpg"
