@@ -169,6 +169,42 @@ func TestPullRequestArtifactPathsPreserveFinalMCPResponses(t *testing.T) {
 	}
 }
 
+func TestPathCollectionsCanonicalPaths(t *testing.T) {
+	tests := []struct {
+		name           string
+		collectionPath string
+		labelPath      string
+		wantErr        string
+	}{
+		{"escaped paths", "/a~1b~0c", "/a~1b~0c/0", ""},
+		{"relative collection", "a~1b~0c", "/a~1b~0c/0", `invalid or duplicate collection path "a~1b~0c"`},
+		{"slash collection", "/", "/a~1b~0c/0", `invalid or duplicate collection path "/"`},
+		{"invalid collection escape", "/a~2b", "/a~1b~0c/0", `invalid or duplicate collection path "/a~2b"`},
+		{"relative label", "/a~1b~0c", "a~1b~0c/0", `invalid or duplicate label path "a~1b~0c/0"`},
+		{"slash label", "/a~1b~0c", "/", `invalid or duplicate label path "/"`},
+		{"invalid label escape", "/a~1b~0c", "/a~2b/0", `invalid or duplicate label path "/a~2b/0"`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			data, err := NewPathLabeledData(map[string]interface{}{
+				"a/b~c": []interface{}{"value"},
+			}, &PathLabels{
+				ItemsPaths: []string{tt.collectionPath},
+				LabeledPaths: []PathLabel{
+					{Path: tt.labelPath, Labels: PathLabelEntry{Integrity: []string{"approved:public"}}},
+				},
+			})
+			if tt.wantErr != "" {
+				require.EqualError(t, err, "failed to resolve path labels: "+tt.wantErr)
+				return
+			}
+			require.NoError(t, err)
+			require.Len(t, data.GetItems(), 1)
+			assert.Equal(t, "value", data.GetItems()[0].Data)
+		})
+	}
+}
+
 func TestPathCollectionsRejectInvalidCoverage(t *testing.T) {
 	for _, tc := range []struct {
 		name  string

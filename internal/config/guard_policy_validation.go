@@ -378,13 +378,19 @@ func ValidateStringArrayField(field string, raw interface{}, requireNonEmpty boo
 		}
 		return fmt.Errorf("invalid %s value: expected array of strings", field)
 	}
-	if requireNonEmpty && len(arr) == 0 {
-		return fmt.Errorf("invalid %s value: must be a non-empty array when present", field)
-	}
-	for _, entry := range arr {
-		if s, ok := entry.(string); !ok || strings.TrimSpace(s) == "" {
+	values := make([]string, len(arr))
+	for i, entry := range arr {
+		s, ok := entry.(string)
+		if !ok {
 			return fmt.Errorf("invalid %s value: each entry must be a non-empty string", field)
 		}
+		values[i] = s
+	}
+	if err := validateStringSlice(values, requireNonEmpty, field, ""); err != nil {
+		if len(values) == 0 {
+			return fmt.Errorf("invalid %s value: must be a non-empty array when present", field)
+		}
+		return fmt.Errorf("invalid %s value: each entry must be a non-empty string", field)
 	}
 	return nil
 }

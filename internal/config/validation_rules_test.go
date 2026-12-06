@@ -17,6 +17,40 @@ func validationErrAsError(err *ValidationError) error {
 	return err
 }
 
+func TestValidateNonEmptyStringSlice(t *testing.T) {
+	tests := []struct {
+		name       string
+		values     []string
+		defined    bool
+		specSuffix string
+		wantErr    string
+	}{
+		{name: "absent"},
+		{name: "undefined empty array", values: []string{}},
+		{name: "undefined invalid entries", values: []string{""}},
+		{name: "defined nil", defined: true, wantErr: "agents must be a non-empty array when present"},
+		{name: "defined empty", values: []string{}, defined: true, wantErr: "agents must be a non-empty array when present"},
+		{name: "empty with spec suffix", defined: true, specSuffix: " (spec §4.1.3.4)", wantErr: "agents must be a non-empty array when present (spec §4.1.3.4)"},
+		{name: "blank entry", values: []string{""}, defined: true, wantErr: "agents[0] must be a non-empty string"},
+		{name: "second entry whitespace", values: []string{"valid", " \t\n"}, defined: true, wantErr: "agents[1] must be a non-empty string"},
+		{name: "Unicode whitespace", values: []string{"\u00a0\u2003"}, defined: true, wantErr: "agents[0] must be a non-empty string"},
+		{name: "entry error omits spec suffix", values: []string{""}, defined: true, specSuffix: " (spec §4.1.3.4)", wantErr: "agents[0] must be a non-empty string"},
+		{name: "padded nonblank entries", values: []string{" valid ", "\tother\n"}, defined: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			original := append([]string{}, tt.values...)
+			err := validateNonEmptyStringSlice(tt.values, tt.defined, "agents", tt.specSuffix)
+			if tt.wantErr != "" {
+				require.EqualError(t, err, tt.wantErr)
+			} else {
+				require.NoError(t, err)
+			}
+			assert.Equal(t, original, append([]string{}, tt.values...), "validation must not modify entries")
+		})
+	}
+}
+
 func TestPortRange(t *testing.T) {
 	tests := []struct {
 		name      string

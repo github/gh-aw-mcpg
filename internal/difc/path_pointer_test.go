@@ -6,6 +6,34 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
+func TestCanonicalJSONPointer(t *testing.T) {
+	tests := []struct {
+		name      string
+		path      string
+		canonical string
+	}{
+		{name: "empty", path: "", canonical: ""},
+		{name: "slash has no segments", path: "/", canonical: ""},
+		{name: "plain", path: "/items/0", canonical: "/items/0"},
+		{name: "relative", path: "items/0", canonical: "/items/0"},
+		{name: "escaped slash and tilde", path: "/a~1b~0c/0", canonical: "/a~1b~0c/0"},
+		{name: "escape-like text", path: "/~01", canonical: "/~01"},
+		{name: "unknown escape", path: "/a~2b", canonical: "/a~02b"},
+		{name: "bare tilde", path: "/a~", canonical: "/a~0"},
+		{name: "empty first token", path: "//a", canonical: "//a"},
+		{name: "empty middle token", path: "/a//b", canonical: "/a//b"},
+		{name: "empty final token", path: "/a/", canonical: "/a/"},
+		{name: "Unicode", path: "/café~1🌍", canonical: "/café~1🌍"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			canonical := canonicalJSONPointer(tt.path)
+			assert.Equal(t, tt.canonical, canonical)
+			assert.Equal(t, canonical, canonicalJSONPointer(canonical), "canonicalization must be idempotent")
+		})
+	}
+}
+
 func TestEscapeJSONPointerToken(t *testing.T) {
 	tests := []struct {
 		name    string

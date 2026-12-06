@@ -49,7 +49,13 @@ func validateNonEmptyStringSlice(values []string, defined bool, fieldName, specS
 	if !defined {
 		return nil
 	}
-	if len(values) == 0 {
+	return validateStringSlice(values, true, fieldName, specSuffix)
+}
+
+// validateStringSlice checks entries without changing their values. Empty slices
+// are permitted unless requireNonEmpty is true.
+func validateStringSlice(values []string, requireNonEmpty bool, fieldName, specSuffix string) error {
+	if requireNonEmpty && len(values) == 0 {
 		return fmt.Errorf("%s must be a non-empty array when present%s", fieldName, specSuffix)
 	}
 	for i, v := range values {

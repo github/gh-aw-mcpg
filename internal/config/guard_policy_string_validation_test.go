@@ -188,6 +188,36 @@ func TestValidateStringArrayField(t *testing.T) {
 	}
 }
 
+func TestValidateStringArrayField_ErrorMessages(t *testing.T) {
+	tests := []struct {
+		name            string
+		raw             interface{}
+		requireNonEmpty bool
+		wantErr         string
+	}{
+		{name: "typed string slice remains invalid", raw: []string{"valid"}, wantErr: "invalid agents value: expected array of strings"},
+		{name: "required type error", raw: "valid", requireNonEmpty: true, wantErr: "invalid agents value: expected non-empty array of strings"},
+		{name: "typed nil optional", raw: []interface{}(nil)},
+		{name: "typed nil required", raw: []interface{}(nil), requireNonEmpty: true, wantErr: "invalid agents value: must be a non-empty array when present"},
+		{name: "empty optional", raw: []interface{}{}},
+		{name: "empty required", raw: []interface{}{}, requireNonEmpty: true, wantErr: "invalid agents value: must be a non-empty array when present"},
+		{name: "optional blank entry", raw: []interface{}{""}, wantErr: "invalid agents value: each entry must be a non-empty string"},
+		{name: "required blank entry", raw: []interface{}{"valid", "\u00a0\u2003"}, requireNonEmpty: true, wantErr: "invalid agents value: each entry must be a non-empty string"},
+		{name: "mixed types", raw: []interface{}{"valid", 42}, wantErr: "invalid agents value: each entry must be a non-empty string"},
+		{name: "padded nonblank entries", raw: []interface{}{" valid ", "\tother\n"}, requireNonEmpty: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := ValidateStringArrayField("agents", tt.raw, tt.requireNonEmpty)
+			if tt.wantErr != "" {
+				require.EqualError(t, err, tt.wantErr)
+			} else {
+				require.NoError(t, err)
+			}
+		})
+	}
+}
+
 // TestIsValidAllowOnlyReposValue covers all branches of IsValidAllowOnlyReposValue.
 func TestIsValidAllowOnlyReposValue(t *testing.T) {
 	tests := []struct {
