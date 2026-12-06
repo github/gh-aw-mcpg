@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"os"
 	"strings"
 
 	"github.com/github/gh-aw-mcpg/internal/envutil"
@@ -151,7 +152,8 @@ func containerRuntimeArgs(args []string) ([]string, bool) {
 			continue
 		}
 		if strings.HasPrefix(arg, "-") {
-			if containerRunOptionTakesValue[arg] {
+			_, _, needsNext := shortContainerOptionValue(arg)
+			if needsNext {
 				i++
 			}
 			continue
@@ -160,6 +162,94 @@ func containerRuntimeArgs(args []string) ([]string, bool) {
 	}
 	logConfig.Printf("containerRuntimeArgs: reached end of args after %q at index %d without finding the image token", "run", runIndex)
 	return nil, false
+}
+
+// ContainerRuntimeOptions extracts runtime options from a container command.
+func ContainerRuntimeOptions(args []string) ([]string, bool) {
+	return containerRuntimeArgs(args)
+}
+
+// shortContainerOptionValue finds the first value-taking flag in a short-option
+// cluster. Everything after that flag is its value, not another option.
+func shortContainerOptionValue(arg string) (option, value string, needsNext bool) {
+	if !strings.HasPrefix(arg, "-") || strings.HasPrefix(arg, "--") {
+		return "", "", false
+	}
+	for i := 1; i < len(arg); i++ {
+		option = "-" + arg[i:i+1]
+		if containerRunOptionTakesValue[option] {
+			value = strings.TrimPrefix(arg[i+1:], "=")
+			return option, value, i+1 == len(arg)
+		}
+	}
+	return "", "", false
+}
+
+// WalkContainerEnvArgs visits Docker/Podman runtime environment assignments.
+// args must contain only runtime options, not image or container arguments.
+// present is false for an unset inherited variable or the original wildcard
+// pattern; matching wildcard variables are also visited with present=true.
+// The return value reports an env-file or enabled env-host option, which cannot
+// be treated as an isolated, fully enumerated environment.
+func WalkContainerEnvArgs(args []string, visit func(name, value string, present bool)) (unbounded bool) {
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		if arg == "--" {
+			break
+		}
+		var assignment string
+		switch {
+		case arg == "--env-file" || strings.HasPrefix(arg, "--env-file="):
+			unbounded = true
+			if arg == "--env-file" && i+1 < len(args) {
+				i++
+			}
+			continue
+		case arg == "--env-host" || (strings.HasPrefix(arg, "--env-host=") && !strings.EqualFold(strings.TrimPrefix(arg, "--env-host="), "false")):
+			unbounded = true
+			for _, entry := range os.Environ() {
+				name, value, _ := strings.Cut(entry, "=")
+				visit(name, value, true)
+			}
+			continue
+		case (arg == "-e" || arg == "--env") && i+1 < len(args):
+			i++
+			assignment = args[i]
+		case strings.HasPrefix(arg, "--env="):
+			assignment = strings.TrimPrefix(arg, "--env=")
+		default:
+			option, value, needsNext := shortContainerOptionValue(arg)
+			if needsNext && i+1 < len(args) {
+				i++
+				value = args[i]
+			}
+			if option == "-e" {
+				assignment = value
+				break
+			}
+			if strings.HasPrefix(arg, "--") && containerRunOptionTakesValue[arg] && i+1 < len(args) {
+				i++
+			}
+			continue
+		}
+		name, value, explicit := strings.Cut(assignment, "=")
+		if explicit {
+			visit(name, value, true)
+		} else if strings.HasSuffix(name, "*") {
+			visit(name, "", false)
+			prefix := strings.TrimSuffix(name, "*")
+			for _, entry := range os.Environ() {
+				envName, envValue, _ := strings.Cut(entry, "=")
+				if strings.HasPrefix(envName, prefix) {
+					visit(envName, envValue, true)
+				}
+			}
+		} else {
+			value, present := os.LookupEnv(name)
+			visit(name, value, present)
+		}
+	}
+	return unbounded
 }
 
 var containerRunOptionTakesValue = map[string]bool{
@@ -225,9 +315,12 @@ var containerRunOptionTakesValue = map[string]bool{
 	"--volumes-from":       true,
 	"--workdir":            true,
 	"-a":                   true,
+	"-c":                   true,
 	"-e":                   true,
 	"-h":                   true,
 	"-l":                   true,
+	"-m":                   true,
+	"-n":                   true,
 	"-p":                   true,
 	"-u":                   true,
 	"-v":                   true,

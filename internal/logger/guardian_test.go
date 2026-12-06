@@ -36,6 +36,7 @@ func TestLogGuardianEvent_MetadataOnly(t *testing.T) {
 	var logged GuardianEvent
 	require.NoError(t, json.Unmarshal(data, &logged))
 	assert.Equal(t, "guardian_enforcement", logged.Event)
+	assert.Equal(t, "guardian-enforcement/v1", logged.Schema)
 	assert.NotEmpty(t, logged.Timestamp)
 	assert.Equal(t, util.HashIdentifierForLog(entry.SessionID), logged.SessionID)
 	assert.Equal(t, []string{util.HashIdentifierForLog(entry.PolicyIDs[0])}, logged.PolicyIDs)

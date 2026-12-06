@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"net/url"
@@ -115,7 +116,7 @@ type Client struct {
 // transport: no environment proxy, redirects, retries, or insecure TLS.
 func NewClient(cfg *config.GuardianConfig) (*Client, error) {
 	if cfg == nil {
-		return nil, ErrConfig
+		return nil, configError("guardian settings are missing")
 	}
 	copyCfg := *cfg
 	copyCfg.Servers = slices.Clone(cfg.Servers)
@@ -124,44 +125,49 @@ func NewClient(cfg *config.GuardianConfig) (*Client, error) {
 		copyCfg.InspectResults = &enabled
 	}
 	if err := copyCfg.Validate(); err != nil {
+		for _, field := range []string{"endpoint", "secretEnv", "tokenEnv", "keyId", "timeoutMs", "protocolVersion", "caCertFile", "servers"} {
+			if strings.HasPrefix(err.Error(), "guardian."+field+" ") {
+				return nil, configError("invalid guardian." + field)
+			}
+		}
 		return nil, ErrConfig
 	}
 	u, err := url.Parse(copyCfg.Endpoint)
 	if err != nil || !safeEndpoint(u) {
-		return nil, ErrConfig
+		return nil, configError("invalid guardian.endpoint")
 	}
 	encoded, present := os.LookupEnv(copyCfg.SecretEnv)
 	if !present {
-		return nil, ErrConfig
+		return nil, configError("guardian.secretEnv is unset")
 	}
 	secret, err := base64.StdEncoding.Strict().DecodeString(strings.TrimSpace(encoded))
 	if err != nil || len(secret) < sha256.Size {
-		return nil, ErrConfig
+		return nil, configError("guardian.secretEnv must contain a base64-encoded key of at least 32 bytes")
 	}
 	token := ""
 	if copyCfg.TokenEnv != "" {
 		token, present = os.LookupEnv(copyCfg.TokenEnv)
 		if !present || !validBearerToken(token) {
-			return nil, ErrConfig
+			return nil, configError("guardian.tokenEnv is unset or contains an invalid bearer token")
 		}
 	}
 	for _, credential := range []string{strings.TrimSpace(encoded), string(secret), token} {
 		if credential != "" && (strings.Contains(copyCfg.KeyID, credential) || strings.Contains(copyCfg.Endpoint, credential)) {
-			return nil, ErrConfig
+			return nil, configError("guardian endpoint or key ID contains a credential")
 		}
 	}
 	tlsConfig := httputil.NewClientTLSConfig()
 	if copyCfg.CACertFile != "" {
 		pemBytes, err := os.ReadFile(copyCfg.CACertFile)
 		if err != nil {
-			return nil, ErrConfig
+			return nil, configError("guardian.caCertFile could not be read")
 		}
 		roots, err := x509.SystemCertPool()
 		if err != nil || roots == nil {
-			return nil, ErrConfig
+			return nil, configError("system certificate pool unavailable")
 		}
 		if !roots.AppendCertsFromPEM(pemBytes) {
-			return nil, ErrConfig
+			return nil, configError("guardian.caCertFile contains no valid certificates")
 		}
 		tlsConfig.RootCAs = roots
 	}
@@ -206,6 +212,10 @@ func NewClient(cfg *config.GuardianConfig) (*Client, error) {
 	return client.WithCredentials(credentials...), nil
 }
 
+func configError(detail string) error {
+	return fmt.Errorf("%w: %s", ErrConfig, detail)
+}
+
 func safeEndpoint(u *url.URL) bool {
 	if u == nil || u.Host == "" || u.User != nil || u.Opaque != "" ||
 		u.RawQuery != "" || u.ForceQuery || u.Fragment != "" {
@@ -225,8 +235,9 @@ func validBearerToken(token string) bool {
 			padding = true
 			continue
 		}
-		if padding || !((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
-			(c >= '0' && c <= '9') || strings.ContainsRune("-._~+/", c)) {
+		valid := (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
+			(c >= '0' && c <= '9') || strings.ContainsRune("-._~+/", c)
+		if padding || !valid {
 			return false
 		}
 	}

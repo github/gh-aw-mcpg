@@ -22,7 +22,7 @@ type LabeledResource struct {
 
 // NewLabeledResource creates a new labeled resource with the given description
 func NewLabeledResource(description string) *LabeledResource {
-	logResource.Printf("Creating labeled resource: %s", description)
+	logResource.Printf("Creating labeled resource: descriptionLength=%d", len(description))
 	return &LabeledResource{
 		Description: description,
 		Secrecy:     *NewSecrecyLabel(),
@@ -166,7 +166,7 @@ func aggregateLabels(items []LabeledItem, emptyDescription, description string) 
 }
 
 func (f *FilteredCollectionLabeledData) ToResult() (interface{}, error) {
-	logResource.Printf("FilteredCollectionLabeledData.ToResult: returning %d accessible items (filter_reason=%s)", len(f.Accessible), f.FilterReason)
+	logResource.Printf("FilteredCollectionLabeledData.ToResult: returning %d accessible items", len(f.Accessible))
 	return resultWithEnvelope(f.Accessible, f.PreserveEnvelope, f.OriginalData, f.ItemsPath)
 }
 

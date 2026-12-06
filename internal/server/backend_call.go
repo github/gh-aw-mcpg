@@ -31,7 +31,7 @@ func executeBackendRequest[T any](ctx context.Context, l *launcher.Launcher, ser
 	var zero T
 	conn, err := launcher.GetOrLaunchForSession(l, serverID, sessionID)
 	if err != nil {
-		logUnified.Printf("executeBackendRequest: failed to connect to backend %s: %s", serverID, err)
+		logUnified.Printf("executeBackendRequest: failed to connect to backend %s: %s", serverID, sanitize.RedactErrorForLogIf(err, mcp.BackendResponseLoggingSuppressed(ctx)))
 		return zero, fmt.Errorf("failed to connect to backend %s: %w", serverID, err)
 	}
 
@@ -219,39 +219,29 @@ func (us *UnifiedServer) callBackendTool(ctx context.Context, serverID, toolName
 	// It starts at 200 and is updated to 500 (error), 403 (access denied), or 429 (budget
 	// exhaustion) before each exit.
 	httpStatusCode := 200
-	defer func() {
+	sessionID := us.getSessionID(ctx)
+	release, managedRelease := ctx.Value(resultReleaseKey{}).(*resultRelease)
+	if !managedRelease {
+		release = &resultRelease{}
+		defer func() {
+			outputResult, outputData, outputErr = release.check(ctx, outputResult, outputData, outputErr)
+			release.finish(ctx, outputResult, outputErr)
+		}()
+	}
+	release.finishSpan = func(withheld bool) {
+		if withheld {
+			httpStatusCode = 403
+			tracing.RecordSpanErrorSafe(toolSpan, nil, "Guardian result withheld")
+		}
 		toolSpan.SetAttributes(tracing.MCPResponseStatus.Int(httpStatusCode))
 		toolSpan.End()
-	}()
-
-	sessionID := us.getSessionID(ctx)
+	}
 	guardianCall, err := us.newGuardianCall(sessionID, serverID, toolName)
 	if err != nil {
 		httpStatusCode = 403
 		return mcp.NewErrorCallToolResult(err)
 	}
-	if guardianCall != nil {
-		defer func() {
-			// Inspect every agent-visible surface, including JSON-RPC errors and
-			// intermediate data used by payload middleware, on every backend return.
-			if outputResult != nil {
-				inspection := map[string]any{
-					"isError":         outputResult.IsError || outputErr != nil,
-					"result":          outputResult,
-					"middleware_data": outputData,
-				}
-				if outputErr != nil {
-					inspection["error"] = outputErr.Error()
-				}
-				if err := guardianCall.inspect(ctx, inspection); err != nil {
-					httpStatusCode = 403
-					tracing.RecordSpanErrorSafe(toolSpan, err, "Guardian result withheld")
-					outputResult, outputData, outputErr = mcp.NewErrorCallToolResult(err)
-				}
-			}
-			guardianCall.finish(ctx, outputResult != nil && outputErr == nil)
-		}()
-	}
+	release.guardian = guardianCall
 	ctx, err = us.authorizeDelegatedToolCall(ctx, serverID, toolName, args)
 	if err != nil {
 		httpStatusCode = 403
@@ -376,11 +366,17 @@ func (us *UnifiedServer) callBackendTool(ctx context.Context, serverID, toolName
 			tracing.RecordSpanErrorSafe(toolSpan, err, "Guardian authorization blocked")
 			return mcp.NewErrorCallToolResult(err)
 		}
+		if guardianCall.client.InspectResults() {
+			ctx = mcp.WithSuppressedBackendResponseLogging(ctx)
+		}
 	}
 
 	// **Phase 3: Execute the backend call**
 	execCtx, execSpan := tracing.StartBackendExecuteSpan(ctx, us.GetTracer(), serverID, toolName)
 	defer execSpan.End()
+	if guardianCall != nil && guardianCall.client.InspectResults() {
+		execCtx, release.credentials = mcp.WithCredentialCollector(execCtx)
+	}
 
 	// Check the circuit breaker before calling the backend.
 	cb := us.getCircuitBreaker(serverID)
@@ -438,7 +434,7 @@ func (us *UnifiedServer) callBackendTool(ctx context.Context, serverID, toolName
 	// **Phase 4: Guard labels the response data (for fine-grained filtering)**
 	labeledData, err := guard.RunPipelinePhase4(ctx, pipelineIn, pre, backendResult)
 	if err != nil {
-		logger.LogWarn("difc", "Response labeling failed: %s", sanitize.RedactErrorForLogIf(err, redactEnclave))
+		logger.LogWarn("difc", "Response labeling failed: %s", sanitize.RedactErrorForLogIf(err, redactEnclave || mcp.BackendResponseLoggingSuppressed(ctx)))
 		if pre.ResponseIsRead {
 			return mcp.NewTextCallToolResult(securityAlertResponseWithheldMessage, false), nil, nil
 		}
@@ -491,7 +487,7 @@ func (us *UnifiedServer) callBackendTool(ctx context.Context, serverID, toolName
 			// rather than an unexpected error.
 			if IsSingularReadTool(toolName) && difcFiltered.GetAccessibleCount() == 0 && difcFiltered.GetFilteredCount() == 1 {
 				filteredErr := buildDIFCSingleItemFilteredError(ctx, difcFiltered.Filtered[0])
-				logger.LogWarn("difc", "Single item filtered — returning MCP error: %s", sanitize.RedactErrorForLogIf(filteredErr, redactEnclave))
+				logger.LogWarn("difc", "Single item filtered — returning MCP error: %s", sanitize.RedactErrorForLogIf(filteredErr, redactEnclave || mcp.BackendResponseLoggingSuppressed(ctx)))
 				httpStatusCode = 403
 				return mcp.NewErrorCallToolResult(filteredErr)
 			}
@@ -523,11 +519,12 @@ func (us *UnifiedServer) callBackendTool(ctx context.Context, serverID, toolName
 	} else {
 		phase6Data = labeledData
 	}
-	guard.RunPipelinePhase6(pre, phase6Data, enforcementMode)
+	release.labels = func() { guard.RunPipelinePhase6(pre, phase6Data, enforcementMode) }
 
 	// Convert finalResult to SDK CallToolResult format
 	callResult, err := mcp.ConvertToCallToolResult(finalResult)
 	if err != nil {
+		release.labels = nil
 		if pre.ResponseIsRead {
 			return mcp.NewTextCallToolResult(securityAlertResponseWithheldMessage, false), nil, nil
 		}

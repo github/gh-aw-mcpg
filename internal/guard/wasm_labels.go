@@ -7,6 +7,8 @@ import (
 
 	"github.com/github/gh-aw-mcpg/internal/difc"
 	"github.com/github/gh-aw-mcpg/internal/logger"
+	"github.com/github/gh-aw-mcpg/internal/mcp"
+	"github.com/github/gh-aw-mcpg/internal/sanitize"
 )
 
 // LabelAgent calls the WASM module's label_agent function.
@@ -126,7 +128,7 @@ func (g *WasmGuard) LabelResponse(ctx context.Context, toolName string, result a
 	const funcName = "label_response"
 	resultJSON, err := g.callWasmGuardFunction(ctx, funcName, backend, input)
 	if err != nil {
-		logWasm.Printf("LabelResponse callWasmGuardFunction failed: toolName=%s, error=%v", toolName, err)
+		logWasm.Printf("LabelResponse callWasmGuardFunction failed: toolName=%s, error=%s", toolName, sanitize.RedactErrorForLogIf(err, mcp.BackendResponseLoggingSuppressed(ctx)))
 		return nil, err
 	}
 
@@ -139,7 +141,7 @@ func (g *WasmGuard) LabelResponse(ctx context.Context, toolName string, result a
 	// Parse result - check for new path-based format first
 	responseMap, err := unmarshalWasmResponse(funcName, resultJSON)
 	if err != nil {
-		logWasm.Printf("LabelResponse response parsing failed: toolName=%s, error=%v", toolName, err)
+		logWasm.Printf("LabelResponse response parsing failed: toolName=%s, error=%s", toolName, sanitize.RedactErrorForLogIf(err, mcp.BackendResponseLoggingSuppressed(ctx)))
 		return nil, err
 	}
 

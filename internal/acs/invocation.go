@@ -44,6 +44,7 @@ type Invocation struct {
 	chainHash      string
 	defaultTimeout time.Duration
 	methodTimeouts map[string]time.Duration
+	methods        map[string]bool
 }
 
 // ID returns the UUID of the tool authorization request.
@@ -69,18 +70,20 @@ func (i *Invocation) Authorize(ctx context.Context) (Decision, error) {
 		i.state = stateFailed
 		return Decision{}, err
 	}
-	startID, err := newUUID()
-	if err != nil {
-		i.state = stateFailed
-		return Decision{}, ErrState
-	}
 	i.started = true
-	decision, err := i.decide(ctx, startMethod, startID, map[string]any{
-		"policy_mode": "strict", "platform_context": map[string]any{"gateway": agentID},
-	})
-	if err != nil {
-		i.state = stateFailed
-		return decision, err
+	if i.methods[startMethod] {
+		startID, err := newUUID()
+		if err != nil {
+			i.state = stateFailed
+			return Decision{}, ErrState
+		}
+		decision, err := i.decide(ctx, startMethod, startID, map[string]any{
+			"policy_mode": "strict", "platform_context": map[string]any{"gateway": agentID},
+		})
+		if err != nil {
+			i.state = stateFailed
+			return decision, err
+		}
 	}
 	arguments := map[string]any{}
 	if i.client.includePayloads {
@@ -93,7 +96,7 @@ func (i *Invocation) Authorize(ctx context.Context) (Decision, error) {
 			arguments[name] = map[string]any{"value": value}
 		}
 	}
-	decision, err = i.decide(ctx, requestMethod, i.id, map[string]any{
+	decision, err := i.decide(ctx, requestMethod, i.id, map[string]any{
 		"tool": i.tool(), "arguments": arguments, "operation": operation,
 		"mcp_gateway": i.commitment(i.args),
 	})
@@ -108,6 +111,12 @@ func (i *Invocation) Authorize(ctx context.Context) (Decision, error) {
 // Inspect gates the final already-DIFC-filtered SDK result before it is exposed
 // to the agent. Disabled inspection does not emit a result hook.
 func (i *Invocation) Inspect(ctx context.Context, result any) (Decision, error) {
+	return i.InspectWithCredentials(ctx, result)
+}
+
+// InspectWithCredentials additionally redacts newly discovered credentials from
+// the inspection copy without changing the client or the result commitment.
+func (i *Invocation) InspectWithCredentials(ctx context.Context, result any, values ...string) (Decision, error) {
 	i.mu.Lock()
 	defer i.mu.Unlock()
 	if i.state != stateAuthorized {
@@ -126,7 +135,7 @@ func (i *Invocation) Inspect(ctx context.Context, result any) (Decision, error) 
 	commitment := i.commitment(raw)
 	var output any = map[string]any{"mcp_gateway": commitment}
 	if i.client.includePayloads {
-		output, err = i.client.inspectionValue(raw)
+		output, err = i.client.WithCredentials(values...).inspectionValue(raw)
 		if err != nil {
 			i.state = stateFailed
 			return Decision{}, err
@@ -159,7 +168,7 @@ func (i *Invocation) Inspect(ctx context.Context, result any) (Decision, error) 
 	return decision, nil
 }
 
-// Close attempts a bounded, audit-only sessionEnd after sessionStart was sent.
+// Close attempts a bounded, audit-only sessionEnd when negotiated.
 // The caller must use an independent cleanup context if execution was cancelled.
 // A closure failure cannot change an authorization or release a denied result.
 func (i *Invocation) Close(ctx context.Context) error {
@@ -170,7 +179,7 @@ func (i *Invocation) Close(ctx context.Context) error {
 	}
 	previousState := i.state
 	i.state = stateClosed
-	if !i.started {
+	if !i.started || !i.methods[endMethod] {
 		return nil
 	}
 	id, err := newUUID()
@@ -246,38 +255,95 @@ func (c *Client) inspectionValue(raw []byte) (any, error) {
 	if err := decoder.Decode(&value); err != nil {
 		return nil, ErrArguments
 	}
-	value = c.scrubValue(value)
-	scrubbed, err := json.Marshal(value)
-	if err != nil {
-		return nil, ErrArguments
-	}
-	scrubbed = sanitize.SanitizeJSON(scrubbed)
-	decoder = json.NewDecoder(bytes.NewReader(scrubbed))
-	decoder.UseNumber()
-	if err := decoder.Decode(&value); err != nil {
-		return nil, ErrArguments
-	}
-	return c.scrubValue(value), nil
+	return c.scrubValue(value, false, 0)
 }
 
-func (c *Client) scrubValue(value any) any {
+func sensitiveField(name string) bool {
+	switch strings.ToLower(name) {
+	case "token", "password", "passwd", "pwd", "apikey", "api_key", "api-key",
+		"secret", "client_secret", "api_secret", "authorization", "auth", "key",
+		"private_key", "public_key", "credentials", "credential", "access_token",
+		"refresh_token", "bearer_token":
+		return true
+	}
+	return false
+}
+
+func (c *Client) scrubValue(value any, sensitive bool, depth int) (any, error) {
+	if depth > 64 {
+		return nil, ErrArguments
+	}
 	switch typed := value.(type) {
 	case string:
-		return c.scrubString(typed)
+		if sensitive {
+			return "[REDACTED]", nil
+		}
+		trimmed := strings.TrimSpace(typed)
+		if strings.HasPrefix(trimmed, "{") || strings.HasPrefix(trimmed, "[") ||
+			(strings.HasPrefix(trimmed, `"`) && json.Valid([]byte(trimmed))) {
+			if _, err := jcs.Transform([]byte(trimmed)); err != nil {
+				return nil, ErrArguments
+			}
+			var nested any
+			decoder := json.NewDecoder(strings.NewReader(trimmed))
+			decoder.UseNumber()
+			if err := decoder.Decode(&nested); err != nil {
+				return nil, ErrArguments
+			}
+			nested, err := c.scrubValue(nested, false, depth+1)
+			if err != nil {
+				return nil, err
+			}
+			raw, err := json.Marshal(nested)
+			if err != nil {
+				return nil, ErrArguments
+			}
+			return string(raw), nil
+		}
+		// Embedded or escaped JSON in prose cannot be reliably sanitized by the
+		// log sanitizer's regexes, particularly when values contain quotes.
+		if strings.ContainsAny(typed, "{[") && strings.Contains(typed, `"`) {
+			return "[REDACTED]", nil
+		}
+		return c.scrubText(typed), nil
 	case json.Number:
-		if scrubbed := c.scrubString(string(typed)); scrubbed != string(typed) {
-			return scrubbed
+		if sensitive || c.scrubString(sanitize.SanitizeString(string(typed))) != string(typed) {
+			return "[REDACTED]", nil
+		}
+	case bool:
+		if sensitive {
+			return "[REDACTED]", nil
 		}
 	case []any:
 		for index, item := range typed {
-			typed[index] = c.scrubValue(item)
+			scrubbed, err := c.scrubValue(item, sensitive, depth+1)
+			if err != nil {
+				return nil, err
+			}
+			typed[index] = scrubbed
 		}
 	case map[string]any:
 		scrubbed := make(map[string]any, len(typed))
 		for name, item := range typed {
-			scrubbed[c.scrubString(name)] = c.scrubValue(item)
+			key := c.scrubText(name)
+			if _, exists := scrubbed[key]; exists {
+				return nil, ErrArguments
+			}
+			child, err := c.scrubValue(item, sensitive || sensitiveField(name), depth+1)
+			if err != nil {
+				return nil, err
+			}
+			scrubbed[key] = child
 		}
-		return scrubbed
+		return scrubbed, nil
+	}
+	return value, nil
+}
+
+func (c *Client) scrubText(value string) string {
+	value = c.scrubString(value)
+	if sanitize.SanitizeString(value) != value {
+		return "[REDACTED]"
 	}
 	return value
 }

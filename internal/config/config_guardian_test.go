@@ -614,3 +614,150 @@ func TestGuardianEnvFileCheckPreservesOtherRuntimeArguments(t *testing.T) {
 		require.NoError(t, cfg.ValidateGuardian())
 	}
 }
+
+func TestGuardianCanonicalSigningKeyIsolation(t *testing.T) {
+	rawKey := strings.Repeat("k", 32)
+	canonical := base64.StdEncoding.EncodeToString([]byte(rawKey))
+	t.Setenv("GUARDIAN_TEST_SECRET", canonical[:12]+"\r\n"+canonical[12:])
+	policy := newGuardianCredentialPolicy(validGuardianConfig())
+	assert.True(t, policy.containsCredential(canonical))
+	assert.True(t, policy.containsCredential(rawKey))
+	cfg := &Config{Guardian: validGuardianConfig(), Servers: map[string]*ServerConfig{
+		"backend": {Env: map[string]string{"KEY_COPY": canonical}},
+	}}
+	require.ErrorContains(t, cfg.ValidateGuardian(), "must not be forwarded")
+}
+
+func TestGuardianDockerGroupedAndInheritedEnvironment(t *testing.T) {
+	t.Setenv("GUARDIAN_TEST_SECRET", "test-isolated-secret")
+	t.Setenv("OTHER_KEY_COPY", "test-isolated-secret")
+	for _, tt := range []struct {
+		name string
+		args []string
+		want bool
+	}{
+		{"grouped separate env", []string{"-ite", "GUARDIAN_TEST_SECRET"}, true},
+		{"grouped attached env", []string{"-iteGUARDIAN_TEST_SECRET"}, true},
+		{"grouped equals env", []string{"-ite=GUARDIAN_TEST_SECRET"}, true},
+		{"host env", []string{"--env-host"}, true},
+		{"host env explicit", []string{"--env-host=true"}, true},
+		{"host env disabled", []string{"--env-host=false"}, false},
+		{"wildcard protected name", []string{"--env=GUARDIAN_TEST_*"}, true},
+		{"wildcard alias", []string{"-e", "OTHER_KEY_*"}, true},
+		{"wildcard all", []string{"--env=*"}, true},
+		{"wildcard unrelated", []string{"--env=NO_SUCH_PREFIX_*"}, false},
+		{"wildcard explicit assignment", []string{"--env=GUARDIAN_TEST_*=safe"}, false},
+		{"value taking flag eats env", []string{"-itv", "--env-host"}, false},
+		{"value taking flag attached", []string{"-ivsome-eGUARDIAN_TEST_SECRET"}, false},
+		{"memory flag consumes value", []string{"-im", "--env-host"}, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			args := append(append([]string{"run"}, tt.args...), "image")
+			cfg := &Config{Guardian: validGuardianConfig(), Servers: map[string]*ServerConfig{
+				"backend": {Args: args},
+			}}
+			err := cfg.ValidateGuardian()
+			if tt.want {
+				require.ErrorContains(t, err, "must not be forwarded")
+			} else {
+				require.NoError(t, err)
+			}
+
+			stdin := &StdinConfig{Guardian: validGuardianConfig(), MCPServers: map[string]*StdinServerConfig{
+				"backend": {Container: "image", Args: tt.args},
+			}}
+			err = validateGuardianStdinForwarding(stdin)
+			if tt.want {
+				require.ErrorContains(t, err, "must not be forwarded")
+			} else {
+				require.NoError(t, err)
+			}
+		})
+	}
+}
+
+func TestGuardianLoadersRejectEncodedHeadersAndExpandedAuth(t *testing.T) {
+	token := "isolated-token"
+	t.Setenv("GUARDIAN_TEST_TOKEN", token)
+	t.Setenv("AUTH_ALIAS", token)
+	header := "Basic " + base64.StdEncoding.EncodeToString([]byte("user:"+token))
+	guardian := validGuardianConfig()
+	guardian.TokenEnv = "GUARDIAN_TEST_TOKEN"
+	guardianTOML := `
+[guardian]
+endpoint = "https://guardian.example.com/inspect"
+secret_env = "GUARDIAN_TEST_SECRET"
+token_env = "GUARDIAN_TEST_TOKEN"
+key_id = "deployment-key"
+`
+	for _, field := range []string{
+		"[servers.myservice.headers]\nProxy-Authorization = \"" + header + "\"",
+		"[servers.myservice.auth]\ntype = \"github-oidc\"\naudience = \"${AUTH_ALIAS}\"",
+	} {
+		_, err := LoadFromFile(writeTempTOML(t, validHTTPServerTOML+field+guardianTOML))
+		require.ErrorContains(t, err, "must not be forwarded")
+		assert.NotContains(t, err.Error(), token)
+	}
+	for _, server := range []map[string]any{
+		{"type": "http", "url": "https://example.com/mcp", "headers": map[string]string{"Proxy-Authorization": header}},
+		{"type": "http", "url": "https://example.com/mcp", "auth": map[string]string{"type": "github-oidc", "audience": "${AUTH_ALIAS}"}},
+	} {
+		raw, err := json.Marshal(map[string]any{
+			"guardian": guardian, "mcpServers": map[string]any{"backend": server},
+			"gateway": map[string]any{"port": 3000, "agentId": "test-agent", "domain": "localhost"},
+		})
+		require.NoError(t, err)
+		stdinFromString(t, string(raw), func() { _, err = LoadFromStdin() })
+		require.ErrorContains(t, err, "must not be forwarded")
+		assert.NotContains(t, err.Error(), token)
+	}
+}
+
+func TestGuardianAuthorizationBasicCredentialIsolation(t *testing.T) {
+	secret := strings.Repeat("key", 12)
+	token := "isolated-token"
+	t.Setenv("GUARDIAN_TEST_SECRET", base64.StdEncoding.EncodeToString([]byte(secret)))
+	t.Setenv("GUARDIAN_TEST_TOKEN", token)
+	encoded := base64.StdEncoding.EncodeToString([]byte("user:" + token))
+	t.Setenv("BASIC_ALIAS", "Basic "+encoded)
+	t.Setenv("AUTH_HEADER_NAME", "Proxy-Authorization")
+	g := validGuardianConfig()
+	g.TokenEnv = "GUARDIAN_TEST_TOKEN"
+	for _, headers := range []map[string]string{
+		{"Authorization": "Basic " + encoded},
+		{"proxy-authorization": "bAsIc " + base64.StdEncoding.EncodeToString([]byte(secret+":password"))},
+		{"Authorization": "${BASIC_ALIAS}"},
+		{"${AUTH_HEADER_NAME}": "${BASIC_ALIAS}"},
+	} {
+		cfg := &Config{Guardian: g, Servers: map[string]*ServerConfig{"backend": {Type: "http", Headers: headers}}}
+		err := cfg.ValidateGuardian()
+		require.ErrorContains(t, err, "must not be forwarded")
+		assert.NotContains(t, err.Error(), token)
+		assert.NotContains(t, err.Error(), secret)
+	}
+	for _, header := range []string{"Basic not-base64!", "Bearer " + encoded, "Basic " + base64.StdEncoding.EncodeToString([]byte("user:other"))} {
+		cfg := &Config{Guardian: g, Servers: map[string]*ServerConfig{"backend": {Type: "http", Headers: map[string]string{"Authorization": header}}}}
+		require.NoError(t, cfg.ValidateGuardian())
+	}
+}
+
+func TestGuardianAuthFieldsIsolation(t *testing.T) {
+	t.Setenv("GUARDIAN_TEST_SECRET", "isolated-secret")
+	t.Setenv("AUTH_ALIAS", "isolated-secret")
+	for _, auth := range []*AuthConfig{
+		{Type: "${AUTH_ALIAS}"}, {Provider: "${AUTH_ALIAS}"}, {Audience: "${AUTH_ALIAS}"},
+		{AzureTenantID: "${AUTH_ALIAS}"}, {AzureClientID: "${AUTH_ALIAS}"},
+		{AzureScope: "${AUTH_ALIAS}"}, {AzureCloud: "${AUTH_ALIAS}"},
+	} {
+		cfg := &Config{Guardian: validGuardianConfig(), Servers: map[string]*ServerConfig{
+			"backend": {Type: "http", Auth: auth},
+		}}
+		err := cfg.ValidateGuardian()
+		require.ErrorContains(t, err, "must not be forwarded")
+		assert.NotContains(t, err.Error(), "isolated-secret")
+		stdin := &StdinConfig{Guardian: validGuardianConfig(), MCPServers: map[string]*StdinServerConfig{
+			"backend": {Type: "http", Auth: auth},
+		}}
+		require.ErrorContains(t, validateGuardianStdinForwarding(stdin), "must not be forwarded")
+	}
+}

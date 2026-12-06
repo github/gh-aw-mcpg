@@ -13,8 +13,6 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-
-	"github.com/github/gh-aw-mcpg/internal/envutil"
 )
 
 const (
@@ -147,14 +145,14 @@ func (cfg *Config) ValidateGuardian() error {
 	policy := newGuardianCredentialPolicy(cfg.Guardian)
 	for _, server := range cfg.Servers {
 		if server != nil && policy.serverForwardsCredentials(server) {
-			return errors.New("Guardian deployment credentials must not be forwarded to MCP servers")
+			return errors.New("guardian deployment credentials must not be forwarded to MCP servers")
 		}
 	}
 	if cfg.Gateway != nil && policy.gatewayForwardsCredentials(cfg.Gateway.AgentID, cfg.Gateway.APIKey, cfg.Gateway.AgentIDs) {
-		return errors.New("Guardian deployment credentials must not be used as agent credentials")
+		return errors.New("guardian deployment credentials must not be used as agent credentials")
 	}
 	if cfg.Gateway != nil && policy.runtimeForwardsCredentials(cfg.Gateway.ContainerRuntimeCommand, cfg.Gateway.ContainerRuntimeArgs) {
-		return errors.New("Guardian deployment credentials must not be forwarded to MCP servers")
+		return errors.New("guardian deployment credentials must not be forwarded to MCP servers")
 	}
 	return nil
 }
@@ -178,8 +176,8 @@ func newGuardianCredentialPolicy(g *GuardianConfig) guardianCredentialPolicy {
 	encoded := strings.TrimSpace(os.Getenv(g.SecretEnv))
 	if encoded != "" {
 		policy.values = append(policy.values, encoded)
-		if decoded, err := base64.StdEncoding.DecodeString(encoded); err == nil && len(decoded) >= 32 {
-			policy.values = append(policy.values, string(decoded))
+		if decoded, err := base64.StdEncoding.Strict().DecodeString(encoded); err == nil && len(decoded) >= 32 {
+			policy.values = append(policy.values, string(decoded), base64.StdEncoding.EncodeToString(decoded))
 		}
 	}
 	return policy
@@ -223,51 +221,60 @@ func (p guardianCredentialPolicy) argsForwardCredentials(args []string) bool {
 }
 
 func (p guardianCredentialPolicy) dockerEnvForwardsCredentials(args []string) bool {
-	var normalized []string
-	for i := 0; i < len(args); i++ {
-		arg := args[i]
-		var assignment string
-		switch {
-		case arg == "--env-file" || strings.HasPrefix(arg, "--env-file="):
-			return true
-		case (arg == "-e" || arg == "--env") && i+1 < len(args):
-			i++
-			assignment = args[i]
-		case strings.HasPrefix(arg, "--env="):
-			assignment = strings.TrimPrefix(arg, "--env=")
-		case strings.HasPrefix(arg, "-e") && len(arg) > 2:
-			assignment = strings.TrimPrefix(arg, "-e")
-		default:
-			if containerRunOptionTakesValue[arg] && i+1 < len(args) {
-				i++
-			}
-			continue
-		}
-		name, value, explicit := strings.Cut(assignment, "=")
-		if p.names[name] || (explicit && p.containsCredential(value)) {
-			return true
-		}
-		if !explicit {
-			normalized = append(normalized, "-e", name)
-		}
-	}
 	forwards := false
-	envutil.WalkDockerEnvArgs(normalized, func(_ int, name, value string, found bool) {
-		if p.names[name] || (found && p.containsCredential(value)) {
+	unbounded := WalkContainerEnvArgs(args, func(name, value string, present bool) {
+		if p.names[name] || p.containsCredential(name) || (present && p.containsCredential(value)) {
 			forwards = true
 		}
+		if !present && strings.HasSuffix(name, "*") {
+			prefix := strings.TrimSuffix(name, "*")
+			for protected := range p.names {
+				if strings.HasPrefix(protected, prefix) {
+					forwards = true
+				}
+			}
+		}
 	})
-	return forwards
+	return unbounded || forwards
+}
+
+func (p guardianCredentialPolicy) headerForwardsCredentials(name, header string) bool {
+	if p.containsCredential(name) || p.containsCredential(header) {
+		return true
+	}
+	name = varExprPattern.ReplaceAllStringFunc(name, func(ref string) string {
+		return os.Getenv(ref[2 : len(ref)-1])
+	})
+	if !strings.EqualFold(name, "Authorization") && !strings.EqualFold(name, "Proxy-Authorization") {
+		return false
+	}
+	expanded := varExprPattern.ReplaceAllStringFunc(header, func(ref string) string {
+		return os.Getenv(ref[2 : len(ref)-1])
+	})
+	fields := strings.Fields(expanded)
+	if len(fields) != 2 || !strings.EqualFold(fields[0], "Basic") {
+		return false
+	}
+	decoded, err := base64.StdEncoding.DecodeString(fields[1])
+	return err == nil && p.containsCredential(string(decoded))
+}
+
+func (p guardianCredentialPolicy) authForwardsCredentials(auth *AuthConfig) bool {
+	return auth != nil && p.argsForwardCredentials([]string{
+		auth.Type, auth.Provider, auth.Audience, auth.AzureTenantID,
+		auth.AzureClientID, auth.AzureScope, auth.AzureCloud,
+	})
 }
 
 func (p guardianCredentialPolicy) serverForwardsCredentials(server *ServerConfig) bool {
 	if p.envForwardsCredentials(server.Env) || p.argsForwardCredentials(server.Args) ||
 		p.argsForwardCredentials(server.ContainerRuntimeArgs) || p.containsCredential(server.Command) ||
-		p.containsCredential(server.URL) {
+		p.containsCredential(server.URL) || p.containsCredential(server.WorkingDirectory) ||
+		p.containsCredential(server.CACertFile) || p.authForwardsCredentials(server.Auth) {
 		return true
 	}
 	for name, header := range server.Headers {
-		if p.containsCredential(name) || p.containsCredential(header) {
+		if p.headerForwardsCredentials(name, header) {
 			return true
 		}
 	}
@@ -308,18 +315,19 @@ func validateGuardianStdinForwarding(cfg *StdinConfig) error {
 		}
 		view := &ServerConfig{
 			Type: server.Type, Env: server.Env, Headers: server.Headers, URL: server.URL,
-			Args: server.Args, ContainerRuntimeArgs: server.Args,
+			Args: server.Args, ContainerRuntimeArgs: server.Args, Auth: server.Auth, CACertFile: server.CACertFile,
 		}
 		if policy.serverForwardsCredentials(view) || policy.containsCredential(server.Entrypoint) ||
+			policy.containsCredential(server.Container) || policy.argsForwardCredentials(server.Mounts) ||
 			policy.argsForwardCredentials(server.EntrypointArgs) {
-			return errors.New("Guardian deployment credentials must not be forwarded to MCP servers")
+			return errors.New("guardian deployment credentials must not be forwarded to MCP servers")
 		}
 	}
 	if cfg.Gateway != nil && policy.gatewayForwardsCredentials(cfg.Gateway.AgentID, cfg.Gateway.APIKey, cfg.Gateway.AgentIDs) {
-		return errors.New("Guardian deployment credentials must not be used as agent credentials")
+		return errors.New("guardian deployment credentials must not be used as agent credentials")
 	}
 	if cfg.Gateway != nil && policy.runtimeForwardsCredentials(cfg.Gateway.ContainerRuntimeCommand, cfg.Gateway.ContainerRuntimeArgs) {
-		return errors.New("Guardian deployment credentials must not be forwarded to MCP servers")
+		return errors.New("guardian deployment credentials must not be forwarded to MCP servers")
 	}
 	return nil
 }
@@ -361,7 +369,7 @@ func validateGuardianEndpoint(endpoint string) error {
 			return errors.New("guardian.endpoint has an invalid port")
 		}
 	}
-	if u.Scheme != "https" && !(u.Scheme == "http" && ip != nil && ip.IsLoopback()) {
+	if u.Scheme != "https" && (u.Scheme != "http" || ip == nil || !ip.IsLoopback()) {
 		return errors.New("guardian.endpoint requires HTTPS except for literal loopback IP HTTP development endpoints")
 	}
 	return nil
@@ -398,7 +406,7 @@ func expandStdinVariables(data []byte) ([]byte, error) {
 		return nil, err
 	}
 	if parsed != nil && newGuardianCredentialPolicy(parsed).containsCredential(string(rest)) {
-		return nil, errors.New("Guardian deployment credentials must not be expanded into configuration")
+		return nil, errors.New("guardian deployment credentials must not be expanded into configuration")
 	}
 	expanded, err := ExpandRawJSONVariables(rest)
 	if err != nil {

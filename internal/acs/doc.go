@@ -26,5 +26,10 @@
 // Client.WithCredentials before inspecting payloads. Only sanitized inspection
 // copies go to the Guardian; Invocation.Arguments returns the unchanged frozen
 // original for backend execution. Inspect must receive the final, already
-// DIFC-filtered gateway result.
+// DIFC-filtered gateway result. JSON object or array text embedded in strings
+// is recursively sanitized; malformed JSON-like text and ambiguous redacted
+// property names fail closed. In particular, ordinary text beginning with "{"
+// or "[" must itself be valid JSON or inspection fails. Session start/end hooks
+// are sent only when negotiated; request and enabled result inspection remain
+// mandatory.
 package acs

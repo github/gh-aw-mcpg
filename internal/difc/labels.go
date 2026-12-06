@@ -29,7 +29,7 @@ func NewLabel() *Label {
 
 // newLabelWithTags is a helper function that creates a label with the given tags.
 func newLabelWithTags(tags []Tag) *Label {
-	logLabels.Printf("Creating label with %d initial tags: %v", len(tags), tags)
+	logLabels.Printf("Creating label with %d initial tags", len(tags))
 	label := NewLabel()
 	label.AddAll(tags)
 	return label

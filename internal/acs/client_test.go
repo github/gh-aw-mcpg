@@ -289,17 +289,17 @@ func TestDecisionsFailClosed(t *testing.T) {
 				assert.Equal(t, disposition, decision.Disposition)
 				switch disposition {
 				case "allow":
-					assert.NoError(t, err)
+					require.NoError(t, err)
 				case "deny":
-					assert.ErrorIs(t, err, ErrDenied)
+					require.ErrorIs(t, err, ErrDenied)
 				default:
-					assert.ErrorIs(t, err, ErrUnsupported)
+					require.ErrorIs(t, err, ErrUnsupported)
 				}
 				if disposition != "allow" {
 					_, err = invocation.Authorize(context.Background())
-					assert.ErrorIs(t, err, ErrState)
+					require.ErrorIs(t, err, ErrState)
 					_, err = invocation.Inspect(context.Background(), map[string]any{})
-					assert.ErrorIs(t, err, ErrState)
+					require.ErrorIs(t, err, ErrState)
 				}
 				assert.NoError(t, invocation.Close(context.Background()))
 			})
@@ -348,7 +348,7 @@ func TestHelloValidation(t *testing.T) {
 			invocation, err := testClient(t, mock.server.URL).NewInvocation("backend", "tool", map[string]any{})
 			require.NoError(t, err)
 			_, err = invocation.Authorize(context.Background())
-			assert.ErrorIs(t, err, tt.err)
+			require.ErrorIs(t, err, tt.err)
 			require.NoError(t, invocation.Close(context.Background()))
 			assert.Len(t, mock.snapshot(), 1)
 		})
@@ -423,7 +423,7 @@ func TestMalformedAndTamperedResponses(t *testing.T) {
 			invocation, err := testClient(t, mock.server.URL).NewInvocation("backend", "tool", map[string]any{})
 			require.NoError(t, err)
 			_, err = invocation.Authorize(context.Background())
-			assert.ErrorIs(t, err, tt.err)
+			require.ErrorIs(t, err, tt.err)
 			assert.NoError(t, invocation.Close(context.Background()))
 		})
 	}
@@ -493,9 +493,9 @@ func TestJSONRPCErrorsNeverExposeDetails(t *testing.T) {
 			require.NoError(t, err)
 			_, err = invocation.Authorize(context.Background())
 			if signed {
-				assert.ErrorIs(t, err, ErrRemote)
+				require.ErrorIs(t, err, ErrRemote)
 			} else {
-				assert.ErrorIs(t, err, ErrSignature)
+				require.ErrorIs(t, err, ErrSignature)
 			}
 			assert.NotContains(t, err.Error(), "secret")
 			assert.NotContains(t, err.Error(), "URL")
@@ -542,13 +542,13 @@ func TestSuccessfulDecisionsAreSingleUseAndEndIsAuditOnly(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "allow", decision.Disposition)
 	_, err = invocation.Authorize(context.Background())
-	assert.ErrorIs(t, err, ErrState)
+	require.ErrorIs(t, err, ErrState)
 	decision, err = invocation.Inspect(context.Background(), nil)
 	require.NoError(t, err)
 	assert.Equal(t, "allow", decision.Disposition)
 	_, err = invocation.Inspect(context.Background(), nil)
-	assert.ErrorIs(t, err, ErrState)
-	assert.ErrorIs(t, invocation.Close(context.Background()), ErrDenied)
+	require.ErrorIs(t, err, ErrState)
+	require.ErrorIs(t, invocation.Close(context.Background()), ErrDenied)
 	require.NoError(t, invocation.Close(context.Background()))
 	assert.Len(t, mock.snapshot(), 5)
 	require.NoError(t, client.Close())
@@ -569,7 +569,7 @@ func TestScopeDisabledInspectionAndImmutableConfig(t *testing.T) {
 	assert.False(t, client.InScope("other"))
 	assert.False(t, client.InspectResults())
 	_, err = client.NewInvocation("other", "tool", nil)
-	assert.ErrorIs(t, err, ErrOutOfScope)
+	require.ErrorIs(t, err, ErrOutOfScope)
 	invocation, err := client.NewInvocation("backend", "tool", nil)
 	require.NoError(t, err)
 	_, err = invocation.Authorize(context.Background())
@@ -648,10 +648,10 @@ func TestRequestSizeLimitAndMetadataOnlyLargeArguments(t *testing.T) {
 			require.NoError(t, err)
 			_, err = invocation.Authorize(context.Background())
 			if include {
-				assert.ErrorIs(t, err, ErrSize)
+				require.ErrorIs(t, err, ErrSize)
 				assert.Len(t, mock.snapshot(), 2, "oversize tool payload never leaves the process")
 			} else {
-				assert.NoError(t, err)
+				require.NoError(t, err)
 				assert.Len(t, mock.snapshot(), 3)
 			}
 			assert.NoError(t, invocation.Close(context.Background()))
@@ -686,15 +686,15 @@ func TestInvalidOriginalArgumentsAndState(t *testing.T) {
 		json.RawMessage(``), make(chan int), map[string]any{"n": json.Number("NaN")},
 	} {
 		_, err := client.NewInvocation("backend", "tool", args)
-		assert.ErrorIs(t, err, ErrArguments)
+		require.ErrorIs(t, err, ErrArguments)
 	}
 	invocation, err := client.NewInvocation("backend", "tool", nil)
 	require.NoError(t, err)
 	_, err = invocation.Inspect(context.Background(), nil)
-	assert.ErrorIs(t, err, ErrState)
+	require.ErrorIs(t, err, ErrState)
 	require.NoError(t, invocation.Close(context.Background()))
 	_, err = invocation.Authorize(context.Background())
-	assert.ErrorIs(t, err, ErrState)
+	require.ErrorIs(t, err, ErrState)
 	_, err = client.NewInvocation("", "tool", nil)
 	assert.ErrorIs(t, err, ErrArguments)
 }
@@ -707,37 +707,37 @@ func TestConfigurationCredentialsAndEndpointValidation(t *testing.T) {
 	} {
 		t.Run(endpoint, func(t *testing.T) {
 			_, err := NewClient(testConfig(t, endpoint))
-			assert.ErrorIs(t, err, ErrConfig)
+			require.ErrorIs(t, err, ErrConfig)
 			assert.NotContains(t, err.Error(), endpoint)
 		})
 	}
 	_, err := NewClient(nil)
-	assert.ErrorIs(t, err, ErrConfig)
+	require.ErrorIs(t, err, ErrConfig)
 	for _, value := range []string{"", "not-base64", base64.StdEncoding.EncodeToString([]byte("short"))} {
 		t.Run("secret/"+value, func(t *testing.T) {
 			cfg := testConfig(t, "http://127.0.0.1:1")
 			t.Setenv(cfg.SecretEnv, value)
 			_, err := NewClient(cfg)
-			assert.ErrorIs(t, err, ErrConfig)
+			require.ErrorIs(t, err, ErrConfig)
 		})
 	}
 	cfg := testConfig(t, "http://127.0.0.1:1")
 	cfg.SecretEnv = "UNSET_ACS_DEPLOYMENT_SECRET"
 	t.Setenv(cfg.SecretEnv, "")
 	_, err = NewClient(cfg)
-	assert.ErrorIs(t, err, ErrConfig)
+	require.ErrorIs(t, err, ErrConfig)
 	cfg = testConfig(t, "http://127.0.0.1:1")
 	cfg.TokenEnv = "ACS_DEPLOYMENT_BEARER"
 	for _, token := range []string{"", "\nheader-injection", " space ", "x=y"} {
 		t.Setenv(cfg.TokenEnv, token)
 		_, err := NewClient(cfg)
-		assert.ErrorIs(t, err, ErrConfig)
+		require.ErrorIs(t, err, ErrConfig)
 	}
 	assert.False(t, validBearerToken("x\x00"))
 	t.Setenv(cfg.TokenEnv, "opaque-auth-token")
 	cfg.KeyID = "opaque-auth-token"
 	_, err = NewClient(cfg)
-	assert.ErrorIs(t, err, ErrConfig)
+	require.ErrorIs(t, err, ErrConfig)
 	assert.Equal(t, "other", ErrorCode(errorsForTest{}))
 	assert.Empty(t, ErrorCode(nil))
 	assert.Equal(t, "signature_invalid", ErrorCode(ErrSignature))
@@ -771,7 +771,7 @@ func TestNetworkAuthenticationRedirectsAndNoProxy(t *testing.T) {
 	invocation, err := client.NewInvocation("backend", "tool", nil)
 	require.NoError(t, err)
 	_, err = invocation.Authorize(context.Background())
-	assert.ErrorIs(t, err, ErrTransport)
+	require.ErrorIs(t, err, ErrTransport)
 	assert.NotContains(t, err.Error(), source.URL)
 	assert.Zero(t, redirected.Load())
 }
@@ -801,7 +801,7 @@ func TestTimeoutBudgetAndCancellation(t *testing.T) {
 				require.NoError(t, err)
 				err = invocation.Close(context.Background())
 			}
-			assert.ErrorIs(t, err, ErrTimeout)
+			require.ErrorIs(t, err, ErrTimeout)
 			assert.Less(t, time.Since(started), 500*time.Millisecond)
 		})
 	}
@@ -811,7 +811,7 @@ func TestTimeoutBudgetAndCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	_, err = invocation.Authorize(ctx)
-	assert.ErrorIs(t, err, ErrTimeout)
+	require.ErrorIs(t, err, ErrTimeout)
 	assert.Empty(t, mock.snapshot())
 }
 
@@ -846,10 +846,12 @@ func TestConcurrentInvocationsAndNoDecisionReuse(t *testing.T) {
 	for range 12 {
 		group.Go(func() {
 			invocation, err := client.NewInvocation("backend", "tool", map[string]any{"x": 1})
+			//nolint:testifylint // require must not call FailNow from a worker goroutine.
 			if !assert.NoError(t, err) {
 				return
 			}
 			_, err = invocation.Authorize(context.Background())
+			//nolint:testifylint // require must not call FailNow from a worker goroutine.
 			assert.NoError(t, err)
 			_, err = invocation.Inspect(context.Background(), map[string]any{"value": "result"})
 			assert.NoError(t, err)
@@ -890,11 +892,11 @@ func TestReplayAndSessionSubstitution(t *testing.T) {
 	_, err = first.Authorize(context.Background())
 	require.NoError(t, err)
 	_, err = first.Authorize(context.Background())
-	assert.ErrorIs(t, err, ErrState)
+	require.ErrorIs(t, err, ErrState)
 	second, err := client.NewInvocation("backend", "tool", nil)
 	require.NoError(t, err)
 	_, err = second.Authorize(context.Background())
-	assert.ErrorIs(t, err, ErrProtocol)
+	require.ErrorIs(t, err, ErrProtocol)
 	// Even replacing the captured ids cannot reuse a MAC in another session.
 	rebound := bytes.ReplaceAll(captured, []byte(first.ID()), []byte(second.ID()))
 	assert.ErrorIs(t, verifyEnvelope(rebound, "result", client.keyID, second.key), ErrSignature)
@@ -913,7 +915,7 @@ func TestHTTPSSystemTrustAndAdditionalCA(t *testing.T) {
 	invocation, err := client.NewInvocation("backend", "tool", nil)
 	require.NoError(t, err)
 	_, err = invocation.Authorize(context.Background())
-	assert.ErrorIs(t, err, ErrTransport)
+	require.ErrorIs(t, err, ErrTransport)
 	assert.Zero(t, contacted.Load())
 	id, err := newUUID()
 	require.NoError(t, err)
@@ -931,7 +933,7 @@ func TestHTTPSSystemTrustAndAdditionalCA(t *testing.T) {
 	invocation, err = client.NewInvocation("backend", "tool", nil)
 	require.NoError(t, err)
 	_, err = invocation.Authorize(context.Background())
-	assert.ErrorIs(t, err, ErrTransport) // Trusted TLS succeeds; HTTP 503 still fails closed.
+	require.ErrorIs(t, err, ErrTransport) // Trusted TLS succeeds; HTTP 503 still fails closed.
 	assert.EqualValues(t, 1, contacted.Load())
 	require.NoError(t, os.WriteFile(filename, []byte("invalid PEM"), 0600))
 	_, err = NewClient(cfg)

@@ -141,7 +141,7 @@ func (p *PathLabeledData) resolve() error {
 	// Get the items array from the original data
 	items, err := p.extractRawItems()
 	if err != nil {
-		logPathLabels.Printf("resolve: extractRawItems failed: %v", err)
+		logPathLabels.Print("resolve: extractRawItems failed")
 		return err
 	}
 
@@ -161,7 +161,7 @@ func (p *PathLabeledData) resolve() error {
 	for _, pl := range p.PathLabels.LabeledPaths {
 		idx, err := p.extractIndexFromPath(pl.Path, p.PathLabels.ItemsPath)
 		if err != nil {
-			logPathLabels.Printf("resolve: skipping labeled path %q: %v", pl.Path, err)
+			logPathLabels.Print("resolve: skipping invalid labeled path")
 			continue
 		}
 		entry := pl.Labels // Create a copy
@@ -210,14 +210,14 @@ func (p *PathLabeledData) extractItemsAtPath(itemsPath string) ([]interface{}, e
 		return nil, err
 	}
 	if arr, ok := current.([]interface{}); ok {
-		logPathLabels.Printf("extractRawItems: found %d items at path=%s", len(arr), itemsPath)
+		logPathLabels.Printf("extractRawItems: found %d items", len(arr))
 		return arr, nil
 	}
 	return nil, fmt.Errorf("items_path %q does not point to an array", itemsPath)
 }
 
 func (p *PathLabeledData) extractValueAtPath(itemsPath string) (interface{}, error) {
-	logPathLabels.Printf("extractRawItems: navigating to items at path=%s", itemsPath)
+	logPathLabels.Print("extractRawItems: navigating to items")
 	current := p.UnwrappedData
 	parts := splitJSONPointer(itemsPath)
 
@@ -271,7 +271,7 @@ func (p *PathLabeledData) extractIndexFromPath(path, itemsPath string) (int, err
 	} else if strings.HasPrefix(path, itemsPath+"/") {
 		remainder = strings.TrimPrefix(path, itemsPath)
 	} else {
-		logPathLabels.Printf("extractIndexFromPath: path %q does not match items path %q", path, itemsPath)
+		logPathLabels.Print("extractIndexFromPath: path does not match items path")
 		return -1, fmt.Errorf("path %q does not match items path %q", path, itemsPath)
 	}
 
@@ -319,8 +319,7 @@ func (p *PathLabeledData) Overall() *LabeledResource {
 
 	overall := aggregateLabels(p.resolvedItems, "empty path-labeled data", "path-labeled collection")
 
-	logPathLabels.Printf("Overall: computed aggregate labels for %d items: secrecy=%v, integrity=%v",
-		len(p.resolvedItems), overall.Secrecy.Label.GetTags(), overall.Integrity.Label.GetTags())
+	logPathLabels.Printf("Overall: computed aggregate labels for %d items", len(p.resolvedItems))
 	return overall
 }
 
@@ -358,7 +357,7 @@ func (p *PathLabeledData) ToCollectionLabeledData() *CollectionLabeledData {
 
 func replaceCollectionAtPath(data interface{}, path string, replacement []interface{}) (interface{}, error) {
 	parts := splitJSONPointer(path)
-	logPathLabels.Printf("replaceCollectionAtPath: path=%q, segments=%d, replacementItems=%d", path, len(parts), len(replacement))
+	logPathLabels.Printf("replaceCollectionAtPath: segments=%d, replacementItems=%d", len(parts), len(replacement))
 	if len(parts) == 0 {
 		return replacement, nil
 	}
@@ -407,7 +406,7 @@ func ParsePathLabels(data []byte) (*PathLabels, error) {
 	logPathLabels.Printf("ParsePathLabels: parsing %d bytes", len(data))
 	var pl PathLabels
 	if err := json.Unmarshal(data, &pl); err != nil {
-		logPathLabels.Printf("ParsePathLabels: unmarshal failed: %v", err)
+		logPathLabels.Print("ParsePathLabels: unmarshal failed")
 		return nil, fmt.Errorf("failed to parse path labels: %w", err)
 	}
 	logPathLabels.Printf("ParsePathLabels: parsed %d labeled paths, hasDefaultLabels=%v", len(pl.LabeledPaths), pl.DefaultLabels != nil)

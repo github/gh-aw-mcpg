@@ -13,6 +13,8 @@ import (
 	"sync"
 
 	"github.com/github/gh-aw-mcpg/internal/logger"
+	"github.com/github/gh-aw-mcpg/internal/mcp"
+	"github.com/github/gh-aw-mcpg/internal/sanitize"
 	"github.com/tetratelabs/wazero"
 	"github.com/tetratelabs/wazero/api"
 	"github.com/tetratelabs/wazero/imports/wasi_snapshot_preview1"
@@ -138,6 +140,11 @@ type WasmGuard struct {
 
 // NewWasmGuard creates a new WASM guard from a WASM binary file
 func NewWasmGuard(ctx context.Context, name string, wasmPath string, backend BackendCaller) (*WasmGuard, error) {
+	return NewWasmGuardFromFileWithOptions(ctx, name, wasmPath, backend, nil)
+}
+
+// NewWasmGuardFromFileWithOptions loads a WASM guard with explicit stream options.
+func NewWasmGuardFromFileWithOptions(ctx context.Context, name string, wasmPath string, backend BackendCaller, opts *WasmGuardOptions) (*WasmGuard, error) {
 	logWasm.Printf("Creating WASM guard: name=%s, path=%s", name, wasmPath)
 
 	// Read WASM binary
@@ -146,7 +153,7 @@ func NewWasmGuard(ctx context.Context, name string, wasmPath string, backend Bac
 		return nil, fmt.Errorf("failed to read WASM file: %w", err)
 	}
 
-	return NewWasmGuardFromBytes(ctx, name, wasmBytes, backend)
+	return NewWasmGuardWithOptions(ctx, name, wasmBytes, backend, opts)
 }
 
 // NewWasmGuardFromBytes creates a new WASM guard from WASM binary bytes
@@ -377,7 +384,7 @@ func (g *WasmGuard) hostCallBackend(ctx context.Context, m api.Module, stack []u
 	// Call backend
 	result, err := g.backend.CallTool(ctx, toolName, args)
 	if err != nil {
-		logWasm.Printf("Backend call failed: %v", err)
+		logWasm.Printf("Backend call failed: %s", sanitize.RedactErrorForLogIf(err, mcp.BackendResponseLoggingSuppressed(ctx)))
 		setError()
 		return
 	}
@@ -443,6 +450,9 @@ func (g *WasmGuard) hostLog(ctx context.Context, m api.Module, stack []uint64) {
 		return
 	}
 	msg := string(msgBytes)
+	if mcp.BackendResponseLoggingSuppressed(ctx) {
+		msg = sanitize.RedactedPayloadText(msgBytes)
+	}
 
 	// Log at the appropriate level
 	prefix := fmt.Sprintf("[guard:%s] ", g.name)

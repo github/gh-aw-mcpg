@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/github/gh-aw-mcpg/internal/logger"
+	"github.com/github/gh-aw-mcpg/internal/sanitize"
 	"github.com/github/gh-aw-mcpg/internal/util"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -92,8 +93,8 @@ func (c *Connection) callSDKMethodWithReconnect(ctx context.Context, method stri
 	if err != nil && isSessionNotFoundError(err) {
 		logConn.Printf("Session not found error from SDK (serverID=%s), attempting reconnect", c.serverID)
 		if reconnErr := c.reconnectSDKTransport(); reconnErr != nil {
-			logConn.Printf("SDK session reconnect failed for serverID=%s: %v; returning original error", c.serverID, reconnErr)
-			logger.LogError("backend", "SDK session reconnect failed for %s: %v", c.serverID, reconnErr)
+			logConn.Printf("SDK session reconnect failed for serverID=%s: %s; returning original error", c.serverID, sanitize.RedactErrorForLogIf(reconnErr, BackendResponseLoggingSuppressed(ctx)))
+			logger.LogError("backend", "SDK session reconnect failed for %s: %s", c.serverID, sanitize.RedactErrorForLogIf(reconnErr, BackendResponseLoggingSuppressed(ctx)))
 			// Return the original session-not-found error so the caller sees a meaningful message.
 			return result, err
 		}

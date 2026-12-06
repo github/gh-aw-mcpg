@@ -5,6 +5,8 @@ import (
 	"fmt"
 
 	"github.com/github/gh-aw-mcpg/internal/logger"
+	"github.com/github/gh-aw-mcpg/internal/mcp"
+	"github.com/github/gh-aw-mcpg/internal/sanitize"
 	"github.com/tetratelabs/wazero/api"
 )
 
@@ -66,7 +68,7 @@ func (g *WasmGuard) callWasmFunction(ctx context.Context, funcName string, input
 				// A WASM trap (e.g. unreachable from a Rust panic) leaves the
 				// module in an undefined state. Log it prominently and mark the
 				// guard as permanently failed so callers get a clear error.
-				logger.LogError("backend", "WASM guard trap: guard=%s, func=%s, error=%v", g.name, funcName, err)
+				logger.LogError("backend", "WASM guard trap: guard=%s, func=%s, error=%s", g.name, funcName, sanitize.RedactErrorForLogIf(err, mcp.BackendResponseLoggingSuppressed(ctx)))
 				g.failed = true
 				g.failedErr = err
 			}

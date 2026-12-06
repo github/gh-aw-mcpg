@@ -98,6 +98,7 @@ func (rt *oidcRoundTripper) RoundTrip(req *http.Request) (*http.Response, error)
 	if err != nil {
 		return nil, fmt.Errorf("OIDC token acquisition failed: %w", err)
 	}
+	collectCredential(req.Context(), token)
 	reqCopy := req.Clone(req.Context())
 	reqCopy.Header.Set("Authorization", "Bearer "+token)
 	return rt.base.RoundTrip(reqCopy)

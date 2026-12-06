@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw-mcpg/internal/difc"
+	"github.com/github/gh-aw-mcpg/internal/sanitize"
 )
 
 // parseLabelAgentResponse validates and decodes the raw JSON returned by the
@@ -54,14 +55,14 @@ func parsePathLabeledResponse(responseJSON []byte, originalData any) (difc.Label
 
 	pathLabels, err := difc.ParsePathLabels(responseJSON)
 	if err != nil {
-		logWasm.Printf("parsePathLabeledResponse: failed to parse path labels: %v", err)
+		logWasm.Printf("parsePathLabeledResponse: failed to parse path labels: %s", sanitize.RedactErrorForLog(err))
 		return nil, fmt.Errorf("failed to parse path labels: %w", err)
 	}
 	logWasm.Printf("parsePathLabeledResponse: parsed %d path labels", len(pathLabels.LabeledPaths))
 
 	pld, err := difc.NewPathLabeledData(originalData, pathLabels)
 	if err != nil {
-		logWasm.Printf("parsePathLabeledResponse: failed to apply path labels: %v", err)
+		logWasm.Printf("parsePathLabeledResponse: failed to apply path labels: %s", sanitize.RedactErrorForLog(err))
 		return nil, fmt.Errorf("failed to apply path labels: %w", err)
 	}
 

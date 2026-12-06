@@ -10,7 +10,6 @@ import (
 
 	"github.com/github/gh-aw-mcpg/internal/acs"
 	"github.com/github/gh-aw-mcpg/internal/config"
-	"github.com/github/gh-aw-mcpg/internal/envutil"
 	"github.com/github/gh-aw-mcpg/internal/logger"
 	"github.com/github/gh-aw-mcpg/internal/util"
 )
@@ -22,7 +21,9 @@ func guardianCredentials(cfg *config.Config) []string {
 			continue
 		}
 		for name, header := range backend.Headers {
-			values = append(values, header)
+			if !guardianNonSecretSetting(name, header) {
+				values = append(values, header)
+			}
 			if !strings.EqualFold(name, "Authorization") && !strings.EqualFold(name, "Proxy-Authorization") {
 				continue
 			}
@@ -43,39 +44,37 @@ func guardianCredentials(cfg *config.Config) []string {
 			if value == "" {
 				value = os.Getenv(name)
 			}
-			values = append(values, value)
-		}
-		for _, args := range [][]string{backend.Args, backend.ContainerRuntimeArgs} {
-			var inherited []string
-			for i := 0; i < len(args); i++ {
-				arg := args[i]
-				var assignment string
-				switch {
-				case (arg == "-e" || arg == "--env") && i+1 < len(args):
-					i++
-					assignment = args[i]
-				case strings.HasPrefix(arg, "--env="):
-					assignment = strings.TrimPrefix(arg, "--env=")
-				case strings.HasPrefix(arg, "-e") && len(arg) > 2:
-					assignment = strings.TrimPrefix(arg, "-e")
-				default:
-					continue
-				}
-				name, value, explicit := strings.Cut(assignment, "=")
-				if explicit {
-					values = append(values, value)
-				} else {
-					inherited = append(inherited, "-e", name)
-				}
+			if !guardianNonSecretSetting(name, value) {
+				values = append(values, value)
 			}
-			envutil.WalkDockerEnvArgs(inherited, func(_ int, _ string, value string, found bool) {
-				if found {
-					values = append(values, value)
-				}
-			})
 		}
+		args := backend.ContainerRuntimeArgs
+		if args == nil {
+			var ok bool
+			args, ok = config.ContainerRuntimeOptions(backend.Args)
+			if !ok {
+				args = backend.Args
+			}
+		}
+		config.WalkContainerEnvArgs(args, func(name, value string, found bool) {
+			if found && !guardianNonSecretSetting(name, value) {
+				values = append(values, value)
+			}
+		})
 	}
 	return values
+}
+
+func guardianNonSecretSetting(name, value string) bool {
+	switch strings.ToUpper(name) {
+	case "NO_COLOR":
+		return value == "1"
+	case "TERM":
+		return value == "dumb"
+	case "CONTENT-TYPE", "ACCEPT":
+		return strings.EqualFold(value, "application/json")
+	}
+	return false
 }
 
 type guardianCall struct {
@@ -93,10 +92,14 @@ func (us *UnifiedServer) newGuardianCall(sessionID, serverID, toolName string) (
 	}
 	id, err := util.RandomHex(16)
 	if err != nil {
-		return nil, fmt.Errorf("Guardian invocation identifier unavailable")
+		return nil, fmt.Errorf("guardian invocation identifier unavailable")
+	}
+	client := us.guardian
+	if sessionID != "default" {
+		client = client.WithCredentials(sessionID)
 	}
 	return &guardianCall{
-		client: us.guardian.WithCredentials(sessionID),
+		client: client,
 		event: logger.GuardianEvent{
 			SessionID:    sessionID,
 			InvocationID: id,
@@ -118,7 +121,7 @@ func (g *guardianCall) authorize(ctx context.Context, args any) (any, error) {
 	g.event.RequestID = invocation.ID()
 	decision, err := invocation.Authorize(ctx)
 	if err == nil && decision.Disposition != "allow" {
-		err = fmt.Errorf("Guardian did not authorize the operation")
+		err = fmt.Errorf("guardian did not authorize the operation")
 	}
 	outcome := "authorized"
 	if err != nil {
@@ -132,14 +135,14 @@ func (g *guardianCall) authorize(ctx context.Context, args any) (any, error) {
 	return invocation.Arguments(), nil
 }
 
-func (g *guardianCall) inspect(ctx context.Context, result any) error {
+func (g *guardianCall) inspect(ctx context.Context, result any, credentials ...string) error {
 	if g == nil || !g.attempted || g.invocation == nil || !g.client.InspectResults() {
 		return nil
 	}
 	start := time.Now()
-	decision, err := g.invocation.Inspect(ctx, result)
+	decision, err := g.invocation.InspectWithCredentials(ctx, result, credentials...)
 	if err == nil && decision.Disposition != "allow" {
-		err = fmt.Errorf("Guardian did not authorize result release")
+		err = fmt.Errorf("guardian did not authorize result release")
 	}
 	outcome := "release_authorized"
 	if err != nil {

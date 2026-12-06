@@ -1,12 +1,29 @@
 package mcp
 
 import (
+	"context"
 	"encoding/json"
 
 	"github.com/github/gh-aw-mcpg/internal/logger"
+	"github.com/github/gh-aw-mcpg/internal/sanitize"
 )
 
 var logConnLogging = logger.ForFile()
+
+type suppressBackendResponseLoggingKey struct{}
+
+// WithSuppressedBackendResponseLogging prevents unapproved backend response data
+// and errors from being written to RPC logs.
+func WithSuppressedBackendResponseLogging(ctx context.Context) context.Context {
+	return context.WithValue(ctx, suppressBackendResponseLoggingKey{}, true)
+}
+
+// BackendResponseLoggingSuppressed reports whether unapproved response data must
+// be omitted from diagnostic logs.
+func BackendResponseLoggingSuppressed(ctx context.Context) bool {
+	suppressed, _ := ctx.Value(suppressBackendResponseLoggingKey{}).(bool)
+	return suppressed
+}
 
 // logReconnectStart emits the structured log warning that is common to all reconnect paths.
 func (c *Connection) logReconnectStart() {
@@ -18,8 +35,8 @@ func (c *Connection) logReconnectStart() {
 // succeeded or failed. It is the common success/failure telemetry shared by all reconnect paths.
 func (c *Connection) logReconnectResult(err error) {
 	if err != nil {
-		logConnLogging.Printf("Reconnect failed: serverID=%s, error=%v", c.serverID, err)
-		logger.LogError("backend", "Session reconnect failed for %s: %v", c.serverID, err)
+		logConnLogging.Printf("Reconnect failed: serverID=%s, error=%s", c.serverID, sanitize.RedactErrorForLog(err))
+		logger.LogError("backend", "Session reconnect failed for %s: %s", c.serverID, sanitize.RedactErrorForLog(err))
 	} else {
 		logConnLogging.Printf("Reconnect succeeded: serverID=%s", c.serverID)
 		logger.LogInfo("backend", "Session successfully reconnected for %s", c.serverID)

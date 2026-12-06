@@ -13,6 +13,7 @@ import (
 type GuardianEvent struct {
 	Timestamp         string   `json:"timestamp"`
 	Event             string   `json:"event"`
+	Schema            string   `json:"_schema"`
 	SessionID         string   `json:"session_id"`
 	InvocationID      string   `json:"invocation_id"`
 	GuardianSessionID string   `json:"guardian_session_id,omitempty"`
@@ -31,6 +32,7 @@ type GuardianEvent struct {
 func LogGuardianEvent(entry GuardianEvent) {
 	entry.Timestamp = time.Now().UTC().Format(jsonTimestampLayout)
 	entry.Event = "guardian_enforcement"
+	entry.Schema = "guardian-enforcement/v1"
 	entry.SessionID = util.HashIdentifierForLog(entry.SessionID)
 	entry.ServerID = sanitize.SanitizeString(entry.ServerID)
 	entry.ToolName = sanitize.SanitizeString(entry.ToolName)

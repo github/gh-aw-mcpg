@@ -318,7 +318,11 @@ func (i *Invocation) hello(ctx context.Context) error {
 		!slices.Contains(algorithms, "HMAC-SHA256") {
 		return ErrUnsupported
 	}
-	for _, method := range methods {
+	required := []string{requestMethod}
+	if i.client.inspectResults {
+		required = append(required, resultMethod)
+	}
+	for _, method := range required {
 		if !slices.Contains(evaluated, method) {
 			return ErrUnsupported
 		}
@@ -380,6 +384,10 @@ func (i *Invocation) hello(ctx context.Context) error {
 		}
 	}
 	i.defaultTimeout, i.methodTimeouts = timeout, perMethod
+	i.methods = make(map[string]bool, len(evaluated))
+	for _, method := range evaluated {
+		i.methods[method] = true
+	}
 	return nil
 }
 

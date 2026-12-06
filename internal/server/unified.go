@@ -164,7 +164,7 @@ func NewUnified(ctx context.Context, cfg *config.Config) (*UnifiedServer, error)
 		var err error
 		guardian, err = acs.NewClient(cfg.Guardian)
 		if err != nil {
-			return nil, fmt.Errorf("Guardian configuration failed: %w", err)
+			return nil, fmt.Errorf("guardian configuration failed: %w", err)
 		}
 		guardian = guardian.WithCredentials(guardianCredentials(cfg)...)
 	}

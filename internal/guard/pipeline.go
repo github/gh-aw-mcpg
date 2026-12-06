@@ -7,6 +7,7 @@ import (
 
 	"github.com/github/gh-aw-mcpg/internal/difc"
 	"github.com/github/gh-aw-mcpg/internal/logger"
+	"github.com/github/gh-aw-mcpg/internal/sanitize"
 	"github.com/github/gh-aw-mcpg/internal/util"
 )
 
@@ -208,7 +209,7 @@ func RunPipelinePhase4(ctx context.Context, in PipelineInput, pre *PipelinePreRe
 	}
 	labeledData, err := in.Guard.LabelResponse(ctx, in.ToolName, responseData, in.BackendCaller, in.Capabilities)
 	if err != nil {
-		logPipeline.Printf("[DIFC] Phase 4 failed: %v", err)
+		logPipeline.Printf("[DIFC] Phase 4 failed: %s", sanitize.RedactErrorForLog(err))
 		return nil, fmt.Errorf("response labeling failed: %w", err)
 	}
 	if pre.ResponseIsRead && labeledData == nil {

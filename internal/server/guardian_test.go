@@ -332,7 +332,7 @@ func TestGuardianConcurrentToolInvocations(t *testing.T) {
 	wg.Wait()
 	close(errors)
 	for err := range errors {
-		assert.NoError(t, err)
+		require.NoError(t, err)
 	}
 	assert.EqualValues(t, calls, count.Load())
 	_, requests := peer.snapshot()
@@ -477,6 +477,42 @@ func TestGuardianInspectsRetainedMiddlewareData(t *testing.T) {
 	require.FailNow(t, "missing Guardian result inspection")
 }
 
+func TestGuardianPreservesNonSecretSettings(t *testing.T) {
+	peer := newGuardianTestPeer(t)
+	backend := newBackendWithToolResponse(t, "tool1", defaultToolResponse)
+	t.Cleanup(backend.Close)
+	guardianCfg := peer.config(t)
+	guardianCfg.IncludePayloads = true
+	cfg := &config.Config{
+		Servers: map[string]*config.ServerConfig{"test-server": {
+			Type: "http", URL: backend.URL,
+			Headers: map[string]string{"Accept": "application/json", "X-Custom": "private-value"},
+			Env:     map[string]string{"NO_COLOR": "1", "TERM": "dumb", "UNKNOWN": "another-private-value"},
+		}},
+		Guardian: guardianCfg,
+	}
+	credentials := guardianCredentials(cfg)
+	assert.NotContains(t, credentials, "1")
+	assert.NotContains(t, credentials, "dumb")
+	assert.NotContains(t, credentials, "application/json")
+	assert.Contains(t, credentials, "private-value")
+	assert.Contains(t, credentials, "another-private-value")
+	us, err := NewUnified(context.Background(), cfg)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = us.Close() })
+	_, _, err = us.callBackendTool(callCtx("default"), "test-server", "tool1", map[string]any{
+		"count": 1, "message": "default", "opaque": "another-private-value",
+	})
+	require.NoError(t, err)
+	_, requests := peer.snapshot()
+	raw, err := json.Marshal(requests)
+	require.NoError(t, err)
+	assert.Contains(t, string(raw), "tool1")
+	assert.Contains(t, string(raw), `"count":{"value":1}`)
+	assert.Contains(t, string(raw), `"message":{"value":"default"}`)
+	assert.NotContains(t, string(raw), "another-private-value")
+}
+
 func TestGuardianRedactsBareBackendBearerCredential(t *testing.T) {
 	const opaqueCredential = "opaque-service-access-value"
 	for _, rpcError := range []bool{false, true} {
@@ -579,6 +615,9 @@ func TestGuardianDeploymentCredentialSources(t *testing.T) {
 		{"--env", "SERVICE_ACCESS=" + credential},
 		{"--env=SERVICE_ACCESS=" + credential},
 		{"-eSERVICE_ACCESS=" + credential},
+		{"-ie", "SERVICE_ACCESS"},
+		{"-ieSERVICE_ACCESS"},
+		{"--env=SERVICE_*"},
 	} {
 		cfg := &config.Config{Servers: map[string]*config.ServerConfig{"backend": {Args: args}}}
 		assert.Contains(t, guardianCredentials(cfg), credential)
@@ -586,6 +625,11 @@ func TestGuardianDeploymentCredentialSources(t *testing.T) {
 		cfg.Servers["backend"].ContainerRuntimeArgs = args
 		assert.Contains(t, guardianCredentials(cfg), credential)
 	}
+	cfgWithImage := &config.Config{Servers: map[string]*config.ServerConfig{"backend": {
+		Args: []string{"run", "-ie", "SERVICE_ACCESS", "image", "-e", "NOT_A_RUNTIME_ENV=ordinary"},
+	}}}
+	assert.Contains(t, guardianCredentials(cfgWithImage), credential)
+	assert.NotContains(t, guardianCredentials(cfgWithImage), "ordinary")
 	cfg := &config.Config{Servers: map[string]*config.ServerConfig{"backend": {
 		Headers: map[string]string{"Authorization": "Basic " + base64.StdEncoding.EncodeToString([]byte("user:"+credential))},
 	}}}

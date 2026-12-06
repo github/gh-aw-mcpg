@@ -639,7 +639,7 @@ func (c *Connection) sendHTTPRequest(ctx context.Context, method string, params 
 			}
 			logConn.Printf("Retry HTTP response: status=%d, body_len=%d", result.StatusCode, len(result.ResponseBody))
 		} else {
-			logConn.Printf("Session reconnect failed (%v), returning original session-not-found error", reconnErr)
+			logConn.Printf("Session reconnect failed (%s), returning original session-not-found error", sanitize.RedactErrorForLogIf(reconnErr, BackendResponseLoggingSuppressed(ctx)))
 		}
 	}
 

@@ -250,7 +250,7 @@ func (e *Evaluator) Evaluate(
 	resource *LabeledResource,
 	operation OperationType,
 ) *EvaluationResult {
-	logEvaluator.Printf("Evaluating access: operation=%s, resource=%s", operation, resource.Description)
+	logEvaluator.Printf("Evaluating access: operation=%s", operation)
 
 	switch operation {
 	case OperationRead:
@@ -281,8 +281,7 @@ func (e *Evaluator) evaluateRead(
 	agentIntegrity *IntegrityLabel,
 	resource *LabeledResource,
 ) *EvaluationResult {
-	logEvaluator.Printf("Evaluating read access (mode=%s): resource=%s, agentSecrecy=%v, agentIntegrity=%v",
-		e.mode, resource.Description, agentSecrecy.Label.GetTags(), agentIntegrity.Label.GetTags())
+	logEvaluator.Printf("Evaluating read access (mode=%s)", e.mode)
 
 	result := newEmptyEvaluationResult()
 
@@ -337,18 +336,18 @@ func (e *Evaluator) evaluateRead(
 				reasons = append(reasons, fmt.Sprintf("dropping integrity tags %v", integrityMissingTags))
 			}
 			result.Reason = fmt.Sprintf("Read allowed with label propagation: %s", strings.Join(reasons, " and "))
-			logEvaluator.Printf("Read access allowed with propagation: resource=%s, secrecyToAdd=%v, integrityToDrop=%v",
-				resource.Description, secrecyExtraTags, integrityMissingTags)
+			logEvaluator.Printf("Read access allowed with propagation: secrecyToAdd=%d, integrityToDrop=%d",
+				len(secrecyExtraTags), len(integrityMissingTags))
 			return result
 		}
 
-		logEvaluator.Printf("Read access allowed (no propagation needed): resource=%s", resource.Description)
+		logEvaluator.Print("Read access allowed (no propagation needed)")
 		return result
 	}
 
 	// Strict/Filter mode: deny if checks fail
 	if !integrityOk {
-		logEvaluator.Printf("Read denied: integrity check failed, missingTags=%v", integrityMissingTags)
+		logEvaluator.Printf("Read denied: integrity check failed, missingTags=%d", len(integrityMissingTags))
 		result.Decision = AccessDeny
 		result.IntegrityToDrop = integrityMissingTags
 		result.Reason = fmt.Sprintf("Resource '%s' has lower integrity than agent requires. "+
@@ -358,7 +357,7 @@ func (e *Evaluator) evaluateRead(
 	}
 
 	if !secrecyOk {
-		logEvaluator.Printf("Read denied: secrecy check failed, extraTags=%v", secrecyExtraTags)
+		logEvaluator.Printf("Read denied: secrecy check failed, extraTags=%d", len(secrecyExtraTags))
 		result.Decision = AccessDeny
 		result.SecrecyToAdd = secrecyExtraTags
 		result.Reason = fmt.Sprintf("Resource '%s' has secrecy requirements that agent doesn't meet. "+
@@ -367,7 +366,7 @@ func (e *Evaluator) evaluateRead(
 		return result
 	}
 
-	logEvaluator.Printf("Read access allowed: resource=%s", resource.Description)
+	logEvaluator.Print("Read access allowed")
 	return result
 }
 
@@ -377,8 +376,7 @@ func (e *Evaluator) evaluateWrite(
 	agentIntegrity *IntegrityLabel,
 	resource *LabeledResource,
 ) *EvaluationResult {
-	logEvaluator.Printf("Evaluating write access: resource=%s, agentSecrecy=%v, agentIntegrity=%v",
-		resource.Description, agentSecrecy.Label.GetTags(), agentIntegrity.Label.GetTags())
+	logEvaluator.Print("Evaluating write access")
 
 	result := newEmptyEvaluationResult()
 
@@ -386,7 +384,7 @@ func (e *Evaluator) evaluateWrite(
 	// Agent must be trustworthy enough (agent has all integrity tags resource requires)
 	ok, missingTags := agentIntegrity.CheckFlow(&resource.Integrity)
 	if !ok {
-		logEvaluator.Printf("Write denied: integrity check failed, missingTags=%v", missingTags)
+		logEvaluator.Printf("Write denied: integrity check failed, missingTags=%d", len(missingTags))
 		result.Decision = AccessDeny
 		result.IntegrityToDrop = missingTags
 		result.Reason = fmt.Sprintf("Agent lacks required integrity to write to '%s'. "+
@@ -400,7 +398,7 @@ func (e *Evaluator) evaluateWrite(
 	// Check: agentSecrecy ⊆ resource.Secrecy (all agent secrecy tags are in resource)
 	ok, extraTags := agentSecrecy.CheckFlow(&resource.Secrecy)
 	if !ok {
-		logEvaluator.Printf("Write denied: secrecy check failed, extraTags=%v", extraTags)
+		logEvaluator.Printf("Write denied: secrecy check failed, extraTags=%d", len(extraTags))
 		result.Decision = AccessDeny
 		result.SecrecyToAdd = extraTags
 		result.Reason = fmt.Sprintf("Agent carries %s-scoped data that cannot be written to '%s' due to secrecy constraints. "+
@@ -409,7 +407,7 @@ func (e *Evaluator) evaluateWrite(
 		return result
 	}
 
-	logEvaluator.Printf("Write access allowed: resource=%s", resource.Description)
+	logEvaluator.Print("Write access allowed")
 	return result
 }
 

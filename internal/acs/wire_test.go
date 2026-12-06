@@ -46,9 +46,10 @@ func TestPinnedReferenceRequestAndResponseVectors(t *testing.T) {
 		"metadata":{"agent_id":"agent","session_id":"5c3f1b8e-9a0d-4c2e-8f4b-2d6a7e9c1b30"},
 		"payload":{"tool":{"name":"Bash"},"arguments":{"command":{"value":"echo rm -rf /"}},"raw_command":"echo rm -rf /"},
 		"signature":{"algorithm":"HMAC-SHA256","value":"yJ3BXf/Hfc3jSnSMgOoNVGQ+5LKBKakvctDwE52lrM0=","key_id":"k1"}}}`)
-	assert.NoError(t, verifyEnvelope(request, "params", "k1", key))
+	require.NoError(t, verifyEnvelope(request, "params", "k1", key))
 	input, err := signingInput(request, "params")
 	require.NoError(t, err)
+	//nolint:testifylint // Canonical signing input must match byte-for-byte, not merely as JSON.
 	assert.Equal(t, `{"id":"8d0b6b0e-4d6b-4f7a-9d1c-1f1c7f0e2a10","jsonrpc":"2.0","method":"steps/toolCallRequest","params":{"acs_version":"0.1.0","metadata":{"agent_id":"agent","session_id":"5c3f1b8e-9a0d-4c2e-8f4b-2d6a7e9c1b30"},"payload":{"arguments":{"command":{"value":"echo rm -rf /"}},"raw_command":"echo rm -rf /","tool":{"name":"Bash"}},"request_id":"8d0b6b0e-4d6b-4f7a-9d1c-1f1c7f0e2a10","timestamp":"2026-09-19T10:00:00Z"}}`, string(input))
 	response := []byte(`{
 		"jsonrpc":"2.0","id":"8d0b6b0e-4d6b-4f7a-9d1c-1f1c7f0e2a10",
@@ -57,9 +58,10 @@ func TestPinnedReferenceRequestAndResponseVectors(t *testing.T) {
 		"reason_codes":["destructive_shell_command_blocked"],
 		"chain_hash":"14e6d50a913e8295606bc0d86ee9cde870040e0e0a319b13ae15836128d0d111",
 		"signature":{"algorithm":"HMAC-SHA256","value":"Shh4i+RWlfCNfAoFlE7gp5QUoyCI8jz3HMKHzH/2gG0=","key_id":"k1"}}}`)
-	assert.NoError(t, verifyEnvelope(response, "result", "k1", key))
+	require.NoError(t, verifyEnvelope(response, "result", "k1", key))
 	input, err = signingInput(response, "result")
 	require.NoError(t, err)
+	//nolint:testifylint // Canonical signing input must match byte-for-byte, not merely as JSON.
 	assert.Equal(t, `{"id":"8d0b6b0e-4d6b-4f7a-9d1c-1f1c7f0e2a10","jsonrpc":"2.0","result":{"acs_version":"0.1.0","chain_hash":"14e6d50a913e8295606bc0d86ee9cde870040e0e0a319b13ae15836128d0d111","decision":"deny","reason_codes":["destructive_shell_command_blocked"],"reasoning":"blocked","request_id":"8d0b6b0e-4d6b-4f7a-9d1c-1f1c7f0e2a10","type":"final"}}`, string(input))
 	for _, altered := range []struct{ original, replacement string }{
 		{"steps/toolCallRequest", "steps/toolCallResult"},
@@ -106,11 +108,11 @@ func TestSignatureMustCoverUnknownFields(t *testing.T) {
 	var envelope map[string]any
 	require.NoError(t, json.Unmarshal(raw, &envelope))
 	envelope["future_top"] = "modified"
-	assert.ErrorIs(t, verifyEnvelope(mustJSON(t, envelope), "result", "test-key", key), ErrSignature)
+	require.ErrorIs(t, verifyEnvelope(mustJSON(t, envelope), "result", "test-key", key), ErrSignature)
 	envelope["future_top"] = "signed"
 	envelope["result"].(map[string]any)["unknown"].(map[string]any)["n"] = 2
-	assert.ErrorIs(t, verifyEnvelope(mustJSON(t, envelope), "result", "test-key", key), ErrSignature)
-	assert.ErrorIs(t, verifyEnvelope(raw, "result", "another-key", key), ErrSignature)
+	require.ErrorIs(t, verifyEnvelope(mustJSON(t, envelope), "result", "test-key", key), ErrSignature)
+	require.ErrorIs(t, verifyEnvelope(raw, "result", "another-key", key), ErrSignature)
 	assert.ErrorIs(t, verifyEnvelope(raw, "result", "test-key", []byte("another-session-key")), ErrSignature)
 }
 
