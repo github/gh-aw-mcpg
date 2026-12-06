@@ -29,8 +29,14 @@ func TestErrorType(t *testing.T) {
 			wantValue: "*errors.errorString",
 		},
 		{
-			name:      "errors.Join wrapping",
+			name:      "errors.Join single error",
 			err:       errors.Join(errors.New("wrapped")),
+			wantKey:   "error.type",
+			wantValue: "*errors.errorString",
+		},
+		{
+			name:      "errors.Join multiple errors",
+			err:       errors.Join(errors.New("first"), errors.New("second")),
 			wantKey:   "error.type",
 			wantValue: "*errors.joinError",
 		},
@@ -173,7 +179,7 @@ func TestServiceName_UsedInSpanAttribute(t *testing.T) {
 
 // expectedSchemaURL is the semconv schema URL matching the semconv version imported by
 // semconv.go. Update it together with the semconv import path when bumping the otel modules.
-const expectedSchemaURL = "https://opentelemetry.io/schemas/1.43.0"
+const expectedSchemaURL = "https://opentelemetry.io/schemas/1.45.0"
 
 // TestSchemaURL_MatchesPinnedSemconvVersion guards against semconv version drift: the
 // re-exported SchemaURL must stay in lockstep with the semconv version used by the pinned

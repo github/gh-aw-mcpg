@@ -144,8 +144,10 @@ func TestUnifiedServer_ToolCallArguments(t *testing.T) {
 	}
 
 	// Call the tool through the unified server
-	var callErr error
-	_, _, callErr = us.callBackendTool(ctx, "testserver", "test_tool", testArgs)
+	result, _, callErr := us.callBackendTool(ctx, "testserver", "test_tool", testArgs)
+	require.NoError(t, callErr, "tool call should succeed against the mock backend")
+	require.NotNil(t, result, "tool call should return the backend result")
+	assert.False(t, result.IsError, "backend result should not be flagged as an error")
 
 	// Verify the backend received the tool call first (this is the critical test)
 	mu.Lock()
@@ -173,9 +175,4 @@ func TestUnifiedServer_ToolCallArguments(t *testing.T) {
 	require.True(t, ok, "param3 should be a nested map")
 	assert.Equal(t, "value", nestedMap["nested"], "Nested value should match")
 
-	// Now check the result
-	if callErr != nil {
-		t.Logf("Error calling tool: %v", callErr)
-	}
-	// Note: We don't require no error since we've already verified arguments were passed correctly
 }
