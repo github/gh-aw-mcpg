@@ -199,7 +199,7 @@ func (us *UnifiedServer) withToolTimeout(ctx context.Context, serverID, operatio
 const securityAlertResponseWithheldMessage = "The security alert update was sent, but its response was withheld by data access policy. Verify the alert state before retrying."
 
 // callBackendTool calls a tool on a backend server with DIFC enforcement
-func (us *UnifiedServer) callBackendTool(ctx context.Context, serverID, toolName string, args interface{}) (*sdk.CallToolResult, interface{}, error) {
+func (us *UnifiedServer) callBackendTool(ctx context.Context, serverID, toolName string, args interface{}) (outputResult *sdk.CallToolResult, outputData interface{}, outputErr error) {
 	// Note: Session validation happens at the tool registration level via closures
 	// The closure captures the request and validates before calling this method
 	logUnified.Printf("callBackendTool: serverID=%s, toolName=%s", serverID, toolName)
@@ -225,7 +225,34 @@ func (us *UnifiedServer) callBackendTool(ctx context.Context, serverID, toolName
 	}()
 
 	sessionID := us.getSessionID(ctx)
-	ctx, err := us.authorizeDelegatedToolCall(ctx, serverID, toolName, args)
+	guardianCall, err := us.newGuardianCall(sessionID, serverID, toolName)
+	if err != nil {
+		httpStatusCode = 403
+		return mcp.NewErrorCallToolResult(err)
+	}
+	if guardianCall != nil {
+		defer func() {
+			// Inspect every agent-visible surface, including JSON-RPC errors and
+			// intermediate data used by payload middleware, on every backend return.
+			if outputResult != nil {
+				inspection := map[string]any{
+					"isError":         outputResult.IsError || outputErr != nil,
+					"result":          outputResult,
+					"middleware_data": outputData,
+				}
+				if outputErr != nil {
+					inspection["error"] = outputErr.Error()
+				}
+				if err := guardianCall.inspect(ctx, inspection); err != nil {
+					httpStatusCode = 403
+					tracing.RecordSpanErrorSafe(toolSpan, err, "Guardian result withheld")
+					outputResult, outputData, outputErr = mcp.NewErrorCallToolResult(err)
+				}
+			}
+			guardianCall.finish(ctx, outputResult != nil && outputErr == nil)
+		}()
+	}
+	ctx, err = us.authorizeDelegatedToolCall(ctx, serverID, toolName, args)
 	if err != nil {
 		httpStatusCode = 403
 		tracing.RecordSpanError(toolSpan, err, "delegation denied")
@@ -342,6 +369,15 @@ func (us *UnifiedServer) callBackendTool(ctx context.Context, serverID, toolName
 		Integrity: difc.TagsToStrings(pre.AgentLabels.GetIntegrityTags()),
 	})
 
+	if guardianCall != nil {
+		args, err = guardianCall.authorize(ctx, args)
+		if err != nil {
+			httpStatusCode = 403
+			tracing.RecordSpanErrorSafe(toolSpan, err, "Guardian authorization blocked")
+			return mcp.NewErrorCallToolResult(err)
+		}
+	}
+
 	// **Phase 3: Execute the backend call**
 	execCtx, execSpan := tracing.StartBackendExecuteSpan(ctx, us.GetTracer(), serverID, toolName)
 	defer execSpan.End()
@@ -354,6 +390,9 @@ func (us *UnifiedServer) callBackendTool(ctx context.Context, serverID, toolName
 		return mcp.NewErrorCallToolResult(err)
 	}
 
+	if guardianCall != nil {
+		guardianCall.attempted = true
+	}
 	backendResult, err := executeBackendToolCall(execCtx, us.launcher, serverID, sessionID, toolName, args)
 	if err != nil {
 		// Transport errors (connection failure, JSON parse error, etc.) are not rate-limit
@@ -369,6 +408,9 @@ func (us *UnifiedServer) callBackendTool(ctx context.Context, serverID, toolName
 		cb.RecordProbeReleased()
 		httpStatusCode = 500
 		return mcp.NewErrorCallToolResult(err)
+	}
+	if guardianCall != nil {
+		guardianCall.executed = true
 	}
 
 	// Inspect the tool result for rate-limit indicators from the GitHub MCP server.

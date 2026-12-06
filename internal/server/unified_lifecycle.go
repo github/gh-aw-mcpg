@@ -122,6 +122,9 @@ func (us *UnifiedServer) InitiateShutdown() int {
 		if us.healthMonitor != nil {
 			us.healthMonitor.Stop()
 		}
+		if us.guardian != nil {
+			us.guardian.CloseIdleConnections()
+		}
 
 		// Count servers before closing
 		serversTerminated = len(us.launcher.ServerIDs())
