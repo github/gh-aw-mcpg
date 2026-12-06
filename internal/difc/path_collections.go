@@ -17,11 +17,7 @@ func (p *PathLabeledData) resolveCollections() error {
 	logPathCollections.Printf("Resolving collections: itemsPaths=%d, labeledPaths=%d", len(p.PathLabels.ItemsPaths), len(p.PathLabels.LabeledPaths))
 	labels := make(map[string]*PathLabelEntry, len(p.PathLabels.LabeledPaths))
 	for _, label := range p.PathLabels.LabeledPaths {
-		canonical := ""
-		for _, part := range splitJSONPointer(label.Path) {
-			canonical += "/" + escapeJSONPointerToken(part)
-		}
-		if canonical != label.Path || labels[label.Path] != nil {
+		if canonicalJSONPointer(label.Path) != label.Path || labels[label.Path] != nil {
 			return fmt.Errorf("invalid or duplicate label path %q", label.Path)
 		}
 		entry := label.Labels
@@ -29,11 +25,7 @@ func (p *PathLabeledData) resolveCollections() error {
 	}
 	seen := make(map[string]bool)
 	for _, path := range p.PathLabels.ItemsPaths {
-		canonical := ""
-		for _, part := range splitJSONPointer(path) {
-			canonical += "/" + escapeJSONPointerToken(part)
-		}
-		if !strings.HasPrefix(path, "/") || canonical != path || seen[path] {
+		if !strings.HasPrefix(path, "/") || canonicalJSONPointer(path) != path || seen[path] {
 			return fmt.Errorf("invalid or duplicate collection path %q", path)
 		}
 		seen[path] = true

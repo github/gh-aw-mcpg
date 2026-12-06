@@ -12,6 +12,14 @@ func escapeJSONPointerToken(token string) string {
 	return strings.ReplaceAll(strings.ReplaceAll(token, "~", "~0"), "/", "~1")
 }
 
+func canonicalJSONPointer(path string) string {
+	canonical := ""
+	for _, part := range splitJSONPointer(path) {
+		canonical += "/" + escapeJSONPointerToken(part)
+	}
+	return canonical
+}
+
 // splitJSONPointer splits a JSON Pointer path into segments
 // Handles RFC 6901 escaping (~0 = ~, ~1 = /)
 func splitJSONPointer(path string) []string {

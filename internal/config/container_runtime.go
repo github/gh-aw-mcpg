@@ -13,7 +13,7 @@ const (
 	containerRuntimePodman = "podman"
 )
 
-func isNonEmptyWhitespace(s string) bool {
+func isWhitespaceOnly(s string) bool {
 	return strings.TrimSpace(s) == "" && s != ""
 }
 
@@ -29,7 +29,7 @@ func runtimeCommandForName(runtime string) string {
 }
 
 func validateContainerRuntimeValue(value, fieldName string) error {
-	if isNonEmptyWhitespace(value) {
+	if isWhitespaceOnly(value) {
 		return fmt.Errorf("%s must not be empty or whitespace-only when set", fieldName)
 	}
 	normalized := normalizeContainerRuntime(value)
@@ -42,7 +42,7 @@ func validateContainerRuntimeValue(value, fieldName string) error {
 }
 
 func validateContainerRuntimeCommandNotBlank(command, fieldName, jsonPath string) error {
-	if isNonEmptyWhitespace(command) {
+	if isWhitespaceOnly(command) {
 		return InvalidValue(fieldName, fmt.Sprintf("%s cannot be empty or whitespace only", fieldName),
 			jsonPath, "Provide a non-empty runtime command path/name or remove the field")
 	}
@@ -62,7 +62,7 @@ func effectiveContainerRuntimeName(configRuntime string) string {
 
 	// Env override takes precedence over config.
 	if envRuntimeRaw := envutil.GetEnvString("MCP_GATEWAY_CONTAINER_RUNTIME", ""); envRuntimeRaw != "" {
-		if isNonEmptyWhitespace(envRuntimeRaw) {
+		if isWhitespaceOnly(envRuntimeRaw) {
 			logConfig.Printf("Ignoring whitespace-only MCP_GATEWAY_CONTAINER_RUNTIME value")
 		} else if err := validateContainerRuntimeValue(envRuntimeRaw, "MCP_GATEWAY_CONTAINER_RUNTIME"); err != nil {
 			logConfig.Printf("Ignoring invalid MCP_GATEWAY_CONTAINER_RUNTIME=%q: %v", envRuntimeRaw, err)

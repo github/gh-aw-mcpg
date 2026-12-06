@@ -155,8 +155,8 @@ func TestEffectiveContainerRuntimeCommand(t *testing.T) {
 	}
 }
 
-// TestIsNonEmptyWhitespace covers all branches of the isNonEmptyWhitespace helper.
-func TestIsNonEmptyWhitespace(t *testing.T) {
+// TestIsWhitespaceOnly covers all branches of the isWhitespaceOnly helper.
+func TestIsWhitespaceOnly(t *testing.T) {
 	tests := []struct {
 		name  string
 		input string
@@ -167,6 +167,7 @@ func TestIsNonEmptyWhitespace(t *testing.T) {
 		{"tab is whitespace-only", "\t", true},
 		{"newline is whitespace-only", "\n", true},
 		{"mixed whitespace is whitespace-only", " \t\n ", true},
+		{"Unicode whitespace is whitespace-only", "\u00a0\u2003", true},
 		{"non-whitespace string is false", "docker", false},
 		{"string with leading space but content is false", " docker", false},
 		{"string with trailing space but content is false", "docker ", false},
@@ -174,7 +175,7 @@ func TestIsNonEmptyWhitespace(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := isNonEmptyWhitespace(tt.input)
+			got := isWhitespaceOnly(tt.input)
 			assert.Equal(t, tt.want, got)
 		})
 	}
