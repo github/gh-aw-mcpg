@@ -5,7 +5,6 @@ import (
 	_ "embed"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -159,13 +158,12 @@ func fetchSchema(url string) ([]byte, error) {
 	logSchema.Printf("HTTP request completed in %v", time.Since(startTime))
 
 	readStart := time.Now()
-	limitedBody := io.LimitReader(resp.Body, maxSchemaFetchBytes+1)
-	schemaBytes, err := io.ReadAll(limitedBody)
+	schemaBytes, err := httputil.ReadLimitedBody(resp.Body, maxSchemaFetchBytes)
+	if errors.Is(err, httputil.ErrBodyTooLarge) {
+		return nil, fmt.Errorf("schema response too large: exceeds %d bytes", maxSchemaFetchBytes)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("failed to read schema response: %w", err)
-	}
-	if len(schemaBytes) > maxSchemaFetchBytes {
-		return nil, fmt.Errorf("schema response too large: exceeds %d bytes", maxSchemaFetchBytes)
 	}
 	logSchema.Printf("Schema read completed in %v (size: %d bytes)", time.Since(readStart), len(schemaBytes))
 
