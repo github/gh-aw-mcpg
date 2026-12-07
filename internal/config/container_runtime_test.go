@@ -7,6 +7,59 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestEffectiveContainerRuntimeArgs(t *testing.T) {
+	tests := []struct {
+		name   string
+		server ServerConfig
+		want   []string
+	}{
+		{
+			name: "explicit args take precedence",
+			server: ServerConfig{
+				ContainerRuntimeArgs: []string{"--env=EXPLICIT"},
+				Args:                 []string{"run", "--env=PARSED", "image"},
+			},
+			want: []string{"--env=EXPLICIT"},
+		},
+		{
+			name: "explicit empty args take precedence",
+			server: ServerConfig{
+				ContainerRuntimeArgs: []string{},
+				Args:                 []string{"run", "--env=PARSED", "image"},
+			},
+			want: []string{},
+		},
+		{
+			name:   "parsed args exclude image and command",
+			server: ServerConfig{Args: []string{"run", "-e", "NAME=value", "image", "--env=CONTAINER"}},
+			want:   []string{"run", "-e", "NAME=value"},
+		},
+		{
+			name:   "missing run falls back to raw args",
+			server: ServerConfig{Args: []string{"--env=NAME", "image"}},
+			want:   []string{"--env=NAME", "image"},
+		},
+		{
+			name:   "missing image after separator falls back to raw args",
+			server: ServerConfig{Args: []string{"run", "--"}},
+			want:   []string{"run", "--"},
+		},
+		{
+			name: "nil args remain nil",
+		},
+		{
+			name:   "empty args remain non-nil",
+			server: ServerConfig{Args: []string{}},
+			want:   []string{},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, tt.server.EffectiveContainerRuntimeArgs())
+		})
+	}
+}
+
 func TestEffectiveContainerRuntimeCommand_Dockerless(t *testing.T) {
 	t.Run("uses podman regardless of environment override", func(t *testing.T) {
 		t.Setenv("MCP_GATEWAY_CONTAINER_RUNTIME", "docker")
