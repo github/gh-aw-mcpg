@@ -71,7 +71,7 @@ When running `awmg` directly (outside `docker run`), commonly used CLI flags inc
 - Run `./awmg --help` for the full authoritative flag list.
 - A complete reference for all environment variables — including guard policy, TLS, tracing, authentication tokens, and containerized deployment — is in [docs/ENVIRONMENT_VARIABLES.md](docs/ENVIRONMENT_VARIABLES.md).
 
-Key operator-facing environment variables (see [AGENTS.md](AGENTS.md) for the full list):
+Key operator-facing environment variables (see [docs/ENVIRONMENT_VARIABLES.md](docs/ENVIRONMENT_VARIABLES.md) for the full list):
 - `MCP_GATEWAY_PORT` — used by `--validate-env` container checks (must be 1-65535)
 - `MCP_GATEWAY_DOMAIN` — gateway domain used by containerized startup checks and commonly referenced from config
 - `GITHUB_API_URL`, `GITHUB_SERVER_URL` — explicit/derived GitHub API endpoint selection for proxy mode
@@ -243,6 +243,7 @@ Key configuration fields (gateway-level under `[gateway]` in TOML / `"gateway"` 
 |-------|-------------|
 | `agent_id` / `agentId` | Agent/session identifier used for routing and optional auth matching |
 | `agent_ids` / `agentIds` | Agent/session identifiers for concurrent session isolation; configure exactly one of this field or `agent_id` / `agentId`. Each configured identifier authenticates independently, so concurrent primary/enclave sessions can each connect with their own credential. |
+| `agent_policies` / `agentPolicies` | Per-agent access policies restricting servers and tools; when multiple agent IDs are configured, each must have a policy. See [Per-Agent Access Policies](docs/CONFIGURATION.md#per-agent-access-policies). |
 | `port` | Metadata only; validated (1–65535) but does not control the listen address. Use the `--listen` flag to set the listen address. `MCP_GATEWAY_PORT` is read by `--validate-env` for presence and Docker port-mapping checks; wrapper scripts (`run.sh`, `run_containerized.sh`) build the listen address. |
 | `domain` | Gateway domain for external access (for example `"localhost"` in TOML/JSON, or `"${MCP_GATEWAY_DOMAIN}"` in JSON stdin where `${...}` expansion is supported) |
 | `startup_timeout` / `startupTimeout` | Seconds to wait for backend server startup (default `30`) |

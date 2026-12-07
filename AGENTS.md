@@ -20,6 +20,7 @@ Quick reference for AI agents working with MCP Gateway (Go-based MCP proxy serve
 
 ## Project Structure
 
+- `internal/acs/` - Experimental fail-closed ACS (Agent Control Standard) Guardian allow/deny client
 - `internal/auth/` - Authentication header parsing and middleware
 - `internal/cmd/` - CLI (Cobra)
 - `internal/config/` - Config parsing (TOML/JSON) with validation; the package is split across multiple files
