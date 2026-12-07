@@ -18,6 +18,7 @@ import (
 	"github.com/github/gh-aw-mcpg/internal/acs"
 	"github.com/github/gh-aw-mcpg/internal/config"
 	"github.com/github/gh-aw-mcpg/internal/difc"
+	"github.com/github/gh-aw-mcpg/internal/logger"
 	"github.com/gowebpki/jcs"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/assert"
@@ -667,4 +668,63 @@ func TestGuardianDeploymentCredentialSources(t *testing.T) {
 		Headers: map[string]string{"Authorization": "Basic " + base64.StdEncoding.EncodeToString([]byte("user:"+credential))},
 	}}}
 	assert.Contains(t, guardianCredentials(cfg), credential)
+}
+
+func TestGuardianCallNilAndOutOfScope(t *testing.T) {
+	var nilCall *guardianCall
+	require.NoError(t, nilCall.inspect(context.Background(), map[string]any{"content": "result"}))
+	assert.NotPanics(t, func() { nilCall.finish(context.Background(), true) })
+
+	us := &UnifiedServer{}
+	call, err := us.newGuardianCall("session", "test-server", "test_tool")
+	require.NoError(t, err)
+	assert.Nil(t, call, "no Guardian client means no guardian call")
+
+	peer := newGuardianTestPeer(t)
+	scoped := peer.config(t)
+	scoped.Servers = []string{"other-server"}
+	client, err := acs.NewClient(scoped)
+	require.NoError(t, err)
+	us.guardian = client
+	call, err = us.newGuardianCall("session", "test-server", "test_tool")
+	require.NoError(t, err)
+	assert.Nil(t, call, "servers outside the Guardian scope are not enforced")
+}
+
+func TestGuardianAuthorizeRejectsInvalidInvocation(t *testing.T) {
+	peer := newGuardianTestPeer(t)
+	client, err := acs.NewClient(peer.config(t))
+	require.NoError(t, err)
+	call := &guardianCall{
+		client: client,
+		event: logger.GuardianEvent{
+			SessionID: "session", InvocationID: "invocation", ServerID: "test-server",
+		},
+	}
+	args, err := call.authorize(context.Background(), map[string]any{"message": "hello"})
+	require.ErrorIs(t, err, acs.ErrArguments, "an empty tool name must be rejected before any Guardian exchange")
+	assert.Nil(t, args)
+	assert.Nil(t, call.invocation)
+	methods, _ := peer.snapshot()
+	assert.Empty(t, methods, "a rejected invocation must not contact the Guardian")
+}
+
+func TestGuardianFinishFinalizesWithoutReleasingResult(t *testing.T) {
+	peer := newGuardianTestPeer(t)
+	client, err := acs.NewClient(peer.config(t))
+	require.NoError(t, err)
+	call := &guardianCall{
+		client: client,
+		event: logger.GuardianEvent{
+			SessionID: "session", InvocationID: "invocation", ServerID: "test-server", ToolName: "test_tool",
+		},
+	}
+	call.invocation, err = client.NewInvocation("test-server", "test_tool", map[string]any{"message": "hello"})
+	require.NoError(t, err)
+	_, err = call.invocation.Authorize(context.Background())
+	require.NoError(t, err)
+	call.attempted, call.executed = true, true
+	call.finish(context.Background(), false)
+	methods, _ := peer.snapshot()
+	assert.Contains(t, methods, "steps/sessionEnd", "finish must finalize the audit session even when the result is not released")
 }
