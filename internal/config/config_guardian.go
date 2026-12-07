@@ -276,15 +276,7 @@ func (p guardianCredentialPolicy) serverForwardsCredentials(server *ServerConfig
 		}
 	}
 	if IsStdioServerType(server.Type) {
-		runtimeArgs := server.ContainerRuntimeArgs
-		if runtimeArgs == nil {
-			var ok bool
-			runtimeArgs, ok = containerRuntimeArgs(server.Args)
-			if !ok {
-				runtimeArgs = server.Args
-			}
-		}
-		return p.dockerEnvForwardsCredentials(runtimeArgs)
+		return p.dockerEnvForwardsCredentials(server.EffectiveContainerRuntimeArgs())
 	}
 	return false
 }
