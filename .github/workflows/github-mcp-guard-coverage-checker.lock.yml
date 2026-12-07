@@ -1,5 +1,5 @@
-# gh-aw-metadata: {"schema_version":"v4","frontmatter_hash":"b396354a71b8d4b89d7b20f352a19b98a3bec9343136e473cae12d802aaaedac","body_hash":"65888416fe2a62e69c75d2b761b4b2b77dcb592334d3b8273af2b9e4c7399e73","compiler_version":"v1.4.8","strict":true,"agent_id":"copilot","agent_model":"gpt-5.6","engine_versions":{"copilot":"1.0.115"}}
-# gh-aw-manifest: {"version":1,"secrets":["GH_AW_DEFAULT_OTLP_ENDPOINT","GH_AW_DEFAULT_OTLP_HEADERS","GH_AW_GITHUB_MCP_SERVER_TOKEN","GH_AW_GITHUB_TOKEN","GITHUB_TOKEN"],"actions":[{"repo":"actions/cache/restore","sha":"55cc8345863c7cc4c66a329aec7e433d2d1c52a9","version":"v6.1.0"},{"repo":"actions/cache/save","sha":"55cc8345863c7cc4c66a329aec7e433d2d1c52a9","version":"v6.1.0"},{"repo":"actions/checkout","sha":"3d3c42e5aac5ba805825da76410c181273ba90b1","version":"v7.0.1"},{"repo":"actions/download-artifact","sha":"9000827ccba6bdab643e8b6fd33ac0654aef8333","version":"v8.0.2"},{"repo":"actions/github-script","sha":"3a2844b7e9c422d3c10d287c895573f7108da1b3","version":"v9.0.0"},{"repo":"actions/setup-node","sha":"8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce","version":"v7.2.0"},{"repo":"actions/upload-artifact","sha":"cf430e030ddbb5b0abf93d22962f4752f3646cd9","version":"v7.0.2"},{"repo":"github/gh-aw-actions/setup","sha":"77d9990c6365a3aec005be071518ac236abafce5","version":"v1.4.8"}],"containers":[{"image":"ghcr.io/github/gh-aw-firewall/agent:0.29.23","digest":"sha256:eadd6294db82f613ec5be5a5c281c7ca9860aed389b4ce9cd61a7e635d156709","pinned_image":"ghcr.io/github/gh-aw-firewall/agent:0.29.23@sha256:eadd6294db82f613ec5be5a5c281c7ca9860aed389b4ce9cd61a7e635d156709"},{"image":"ghcr.io/github/gh-aw-firewall/api-proxy:0.29.23","digest":"sha256:d108c634a496c11cc62f579b0e05ef47295e91ae97cfeec9ae6b9798dfdc0347","pinned_image":"ghcr.io/github/gh-aw-firewall/api-proxy:0.29.23@sha256:d108c634a496c11cc62f579b0e05ef47295e91ae97cfeec9ae6b9798dfdc0347"},{"image":"ghcr.io/github/gh-aw-firewall/squid:0.29.23","digest":"sha256:b19f240211cbdeee913165252b91078a5dd1118c25292365ef5dea343adcc6f2","pinned_image":"ghcr.io/github/gh-aw-firewall/squid:0.29.23@sha256:b19f240211cbdeee913165252b91078a5dd1118c25292365ef5dea343adcc6f2"},{"image":"ghcr.io/github/gh-aw-mcpg:v0.5.17","digest":"sha256:729e3f7660f5111f89141e4f1797b3a96020cbcd581978482fb072e78e69a343","pinned_image":"ghcr.io/github/gh-aw-mcpg:v0.5.17@sha256:729e3f7660f5111f89141e4f1797b3a96020cbcd581978482fb072e78e69a343"},{"image":"ghcr.io/github/gh-aw-node","digest":"sha256:1ee08ba84b321ff231ca905b73e6e7da8f5fd177bcc6433a56631fce2b5a0f2f","pinned_image":"ghcr.io/github/gh-aw-node@sha256:1ee08ba84b321ff231ca905b73e6e7da8f5fd177bcc6433a56631fce2b5a0f2f"},{"image":"ghcr.io/github/github-mcp-server:v2.3.0","digest":"sha256:f8ee4dedc7d5c8cb32854ab91cc92a31c55a8a5510708cf8742e9f9427588ca6","pinned_image":"ghcr.io/github/github-mcp-server:v2.3.0@sha256:f8ee4dedc7d5c8cb32854ab91cc92a31c55a8a5510708cf8742e9f9427588ca6"}],"mcp_servers":[{"name":"github","tools":["get_commit","get_file_contents","get_latest_release","get_me","get_pull_request","get_pull_request_comments","get_pull_request_diff","get_pull_request_files","get_pull_request_review_comments","get_pull_request_reviews","get_pull_request_status","get_release_by_tag","get_tag","issue_read","list_branches","list_commits","list_issue_types","list_issues","list_pull_requests","list_releases","list_starred_repositories","list_tags","pull_request_read","search_code","search_issues","search_pull_requests","search_repositories"]},{"name":"safeoutputs","tools":["create_issue","noop","report_incomplete","report_missing_data","report_missing_tool"]}],"threat_detection":{"mode":"enabled"},"admission":false,"agent_metadata":{}}
+# gh-aw-metadata: {"schema_version":"v4","frontmatter_hash":"b5d89beb7e95a4b321f172754121c5e85cc561c4fa90a12efc01aa3d7a8f5b0a","body_hash":"a1be6d812d63e2e6209c319fb751cf1990ecd23d842c7cad4241633af39b7235","compiler_version":"v1.4.8","strict":true,"agent_id":"copilot","agent_model":"gpt-5.6","engine_versions":{"copilot":"1.0.115"}}
+# gh-aw-manifest: {"version":1,"secrets":["GH_AW_DEFAULT_OTLP_ENDPOINT","GH_AW_DEFAULT_OTLP_HEADERS","GH_AW_GITHUB_MCP_SERVER_TOKEN","GH_AW_GITHUB_TOKEN","GITHUB_TOKEN"],"actions":[{"repo":"actions/cache/restore","sha":"55cc8345863c7cc4c66a329aec7e433d2d1c52a9","version":"v6.1.0"},{"repo":"actions/cache/save","sha":"55cc8345863c7cc4c66a329aec7e433d2d1c52a9","version":"v6.1.0"},{"repo":"actions/checkout","sha":"3d3c42e5aac5ba805825da76410c181273ba90b1","version":"v7.0.1"},{"repo":"actions/download-artifact","sha":"9000827ccba6bdab643e8b6fd33ac0654aef8333","version":"v8.0.2"},{"repo":"actions/github-script","sha":"3a2844b7e9c422d3c10d287c895573f7108da1b3","version":"v9.0.0"},{"repo":"actions/setup-node","sha":"8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce","version":"v7.2.0"},{"repo":"actions/upload-artifact","sha":"cf430e030ddbb5b0abf93d22962f4752f3646cd9","version":"v7.0.2"},{"repo":"github/gh-aw-actions/setup","sha":"77d9990c6365a3aec005be071518ac236abafce5","version":"v1.4.8"}],"containers":[{"image":"ghcr.io/github/gh-aw-firewall/agent:0.29.23","digest":"sha256:eadd6294db82f613ec5be5a5c281c7ca9860aed389b4ce9cd61a7e635d156709","pinned_image":"ghcr.io/github/gh-aw-firewall/agent:0.29.23@sha256:eadd6294db82f613ec5be5a5c281c7ca9860aed389b4ce9cd61a7e635d156709"},{"image":"ghcr.io/github/gh-aw-firewall/api-proxy:0.29.23","digest":"sha256:d108c634a496c11cc62f579b0e05ef47295e91ae97cfeec9ae6b9798dfdc0347","pinned_image":"ghcr.io/github/gh-aw-firewall/api-proxy:0.29.23@sha256:d108c634a496c11cc62f579b0e05ef47295e91ae97cfeec9ae6b9798dfdc0347"},{"image":"ghcr.io/github/gh-aw-firewall/squid:0.29.23","digest":"sha256:b19f240211cbdeee913165252b91078a5dd1118c25292365ef5dea343adcc6f2","pinned_image":"ghcr.io/github/gh-aw-firewall/squid:0.29.23@sha256:b19f240211cbdeee913165252b91078a5dd1118c25292365ef5dea343adcc6f2"},{"image":"ghcr.io/github/gh-aw-mcpg:v0.5.17","digest":"sha256:729e3f7660f5111f89141e4f1797b3a96020cbcd581978482fb072e78e69a343","pinned_image":"ghcr.io/github/gh-aw-mcpg:v0.5.17@sha256:729e3f7660f5111f89141e4f1797b3a96020cbcd581978482fb072e78e69a343"},{"image":"ghcr.io/github/gh-aw-node","digest":"sha256:1ee08ba84b321ff231ca905b73e6e7da8f5fd177bcc6433a56631fce2b5a0f2f","pinned_image":"ghcr.io/github/gh-aw-node@sha256:1ee08ba84b321ff231ca905b73e6e7da8f5fd177bcc6433a56631fce2b5a0f2f"},{"image":"ghcr.io/github/github-mcp-server:v2.3.0","digest":"sha256:f8ee4dedc7d5c8cb32854ab91cc92a31c55a8a5510708cf8742e9f9427588ca6","pinned_image":"ghcr.io/github/github-mcp-server:v2.3.0@sha256:f8ee4dedc7d5c8cb32854ab91cc92a31c55a8a5510708cf8742e9f9427588ca6"}],"memory_validation_scripts":[{"memory":"cache-memory:default","sha256":"2a821e5d5b87be981345c52ba63651dbd5cba35e271d765711fed759961322cd","json_schemas_sha256":"a125bd01fe7db09f8ae995abfe303e423acf12465eff9220583f92cf96aaf179"}],"mcp_servers":[{"name":"github","tools":["get_commit","get_file_contents","get_latest_release","get_me","get_pull_request","get_pull_request_comments","get_pull_request_diff","get_pull_request_review_comments","get_pull_request_status","get_release_by_tag","get_tag","issue_read","list_branches","list_commits","list_issue_types","list_issues","list_pull_requests","list_releases","list_starred_repositories","list_tags","pull_request_read","search_code","search_issues","search_pull_requests","search_repositories"]},{"name":"safeoutputs","tools":["create_issue","noop","report_incomplete","report_missing_data","report_missing_tool"]}],"threat_detection":{"mode":"enabled"},"admission":false,"agent_metadata":{}}
 # This file was automatically generated by gh-aw (v1.4.8). DO NOT EDIT. To debug this workflow, load the skill at https://github.com/github/gh-aw/blob/main/debug.md
 #
 #    ___                   _   _
@@ -1213,7 +1213,7 @@ jobs:
             const { setupGlobals } = require(path.join(actionsDir, 'setup_globals.cjs'));
             setupGlobals(core, github, context, exec, io, getOctokit);
             const { main } = require(path.join(actionsDir, 'redact_secrets.cjs'));
-            await main();
+            await main({ additionalDirectories: ['/tmp/gh-aw/cache-memory'] });
         env:
           GH_AW_SECRET_NAMES: 'GH_AW_GITHUB_MCP_SERVER_TOKEN,GH_AW_GITHUB_TOKEN,GITHUB_TOKEN'
           SECRET_GH_AW_GITHUB_MCP_SERVER_TOKEN: ${{ secrets.GH_AW_GITHUB_MCP_SERVER_TOKEN }}
@@ -1340,8 +1340,30 @@ jobs:
           if [ ! -f /tmp/gh-aw/agent_output.json ]; then
             echo '{"items":[]}' > /tmp/gh-aw/agent_output.json
           fi
-      - name: Commit cache-memory changes
+      - name: Validate cache-memory file types and domain content
+        id: validate_cache_memory_64656661756c74
         if: always()
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          MEMORY_DIR: /tmp/gh-aw/cache-memory
+          MEMORY_ID: default
+          ALLOWED_EXTENSIONS: '[".json"]'
+          VALIDATION_SCRIPT_B64: Y29uc3QgYWxsb3dlZEZpbGVzID0gbmV3IFNldChbInN0YXRlLmpzb24iLCAiY2FjaGUtaGl0LWhpc3RvcnkuanNvbiJdKTsKZm9yIChjb25zdCBlbnRyeSBvZiBmcy5yZWFkZGlyU3luYyhtZW1vcnlSb290LCB7IHdpdGhGaWxlVHlwZXM6IHRydWUgfSkpIHsKICBpZiAoZW50cnkubmFtZSA9PT0gIi5naXQiKSBjb250aW51ZTsKICBpZiAoIWVudHJ5LmlzRmlsZSgpIHx8ICFhbGxvd2VkRmlsZXMuaGFzKGVudHJ5Lm5hbWUpKSB7CiAgICB0aHJvdyBuZXcgRXJyb3IoIkNhY2hlIGNvbnRhaW5zIGFuIHVuZXhwZWN0ZWQgZmlsZSIpOwogIH0KfQoKY29uc3Qgc3RhdGUgPSBKU09OLnBhcnNlKGZzLnJlYWRGaWxlU3luYyhwYXRoLmpvaW4obWVtb3J5Um9vdCwgInN0YXRlLmpzb24iKSwgInV0ZjgiKSk7CmNvbnN0IHNhZmVHYXBOYW1lID0gL15bQS1aYS16MC05XVtBLVphLXowLTkuXzovLV17MCwxMjd9JC87CmNvbnN0IGNyZWRlbnRpYWxMaWtlID0gLyg/OmdoW3BvdXNyXV9bQS1aYS16MC05XXszNix9fGdoc19bQS1aYS16MC05Ll8tXXszNix9fGdpdGh1Yl9wYXRfW0EtWmEtejAtOV9dezgyfXxzay0oPzpwcm9qLXxhbnQtYXBpMDMtKT9bQS1aYS16MC05Xy1dezIwLH18QUtJQVswLTlBLVpdezE2fXxBSXphU3lbMC05QS1aYS16Xy1dezMzfSkvaTsKY29uc3Qgc2FmZUhhc2ggPSAvXlthLWYwLTldezEyfSQvOwpjb25zdCBkYXRlID0gbmV3IERhdGUoYCR7c3RhdGUubGFzdF9ydW5fZGF0ZX1UMDA6MDA6MDBaYCk7CmlmIChOdW1iZXIuaXNOYU4oZGF0ZS5nZXRUaW1lKCkpIHx8IGRhdGUudG9JU09TdHJpbmcoKS5zbGljZSgwLCAxMCkgIT09IHN0YXRlLmxhc3RfcnVuX2RhdGUpIHsKICB0aHJvdyBuZXcgRXJyb3IoIkNhY2hlIHN0YXRlIGhhcyBhbiBpbnZhbGlkIGxhc3RfcnVuX2RhdGUiKTsKfQpmb3IgKGNvbnN0IGdhcHMgb2YgW3N0YXRlLmtub3duX2dhcHMsIHN0YXRlLmxhc3RfYWxsX2dhcHNdKSB7CiAgaWYgKGdhcHMuc29tZShnYXAgPT4gdHlwZW9mIGdhcCAhPT0gInN0cmluZyIgfHwgIXNhZmVHYXBOYW1lLnRlc3QoZ2FwKSB8fCBjcmVkZW50aWFsTGlrZS50ZXN0KGdhcCkpKSB7CiAgICB0aHJvdyBuZXcgRXJyb3IoIkNhY2hlIHN0YXRlIGhhcyBhbiBpbnZhbGlkIGdhcCBpZGVudGlmaWVyIik7CiAgfQp9CmlmICghc2FmZUhhc2gudGVzdChzdGF0ZS5sYXN0X3Vwc3RyZWFtX3Rvb2xzX2hhc2gpIHx8ICFzYWZlSGFzaC50ZXN0KHN0YXRlLmxhc3RfY2xpX2NvbW1hbmRzX2hhc2gpKSB7CiAgdGhyb3cgbmV3IEVycm9yKCJDYWNoZSBzdGF0ZSBoYXMgYW4gaW52YWxpZCBoYXNoIik7Cn0KCmNvbnN0IGhpc3RvcnlQYXRoID0gcGF0aC5qb2luKG1lbW9yeVJvb3QsICJjYWNoZS1oaXQtaGlzdG9yeS5qc29uIik7CmlmIChmcy5leGlzdHNTeW5jKGhpc3RvcnlQYXRoKSkgewogIGNvbnN0IGhpc3RvcnkgPSBKU09OLnBhcnNlKGZzLnJlYWRGaWxlU3luYyhoaXN0b3J5UGF0aCwgInV0ZjgiKSk7CiAgY29uc3QgaGl0ID0gaGlzdG9yeS5sYXN0X2hpdDsKICBpZiAoIWhpdCB8fCAhL15bMC05XSskLy50ZXN0KFN0cmluZyhoaXQucnVuX2lkKSkgfHwKICAgICAgdHlwZW9mIGhpdC50aW1lc3RhbXAgIT09ICJzdHJpbmciIHx8ICEvXlxkezR9LVxkezJ9LVxkezJ9VFxkezJ9OlxkezJ9OlxkezJ9WiQvLnRlc3QoaGl0LnRpbWVzdGFtcCkgfHwKICAgICAgIU51bWJlci5pc1NhZmVJbnRlZ2VyKGhpdC5jYWNoZV9maWxlcykgfHwgaGl0LmNhY2hlX2ZpbGVzIDwgMCkgewogICAgdGhyb3cgbmV3IEVycm9yKCJDYWNoZSBoaXQgaGlzdG9yeSBoYXMgYW4gaW52YWxpZCBmb3JtYXQiKTsKICB9Cn0K
+          VALIDATION_SCRIPT_REQUIRED: 'true'
+          MEMORY_JSON_SCHEMAS_B64: W3siZmlsZSI6InN0YXRlLmpzb24iLCJzY2hlbWEiOnsiYWRkaXRpb25hbFByb3BlcnRpZXMiOmZhbHNlLCJwcm9wZXJ0aWVzIjp7Imtub3duX2dhcHMiOnsiaXRlbXMiOnsidHlwZSI6InN0cmluZyJ9LCJ0eXBlIjoiYXJyYXkifSwibGFzdF9hbGxfZ2FwcyI6eyJpdGVtcyI6eyJ0eXBlIjoic3RyaW5nIn0sInR5cGUiOiJhcnJheSJ9LCJsYXN0X2NsaV9jb21tYW5kc19oYXNoIjp7InR5cGUiOiJzdHJpbmcifSwibGFzdF9ydW5fZGF0ZSI6eyJ0eXBlIjoic3RyaW5nIn0sImxhc3RfdXBzdHJlYW1fdG9vbHNfaGFzaCI6eyJ0eXBlIjoic3RyaW5nIn19LCJyZXF1aXJlZCI6WyJsYXN0X3J1bl9kYXRlIiwia25vd25fZ2FwcyIsImxhc3RfYWxsX2dhcHMiLCJsYXN0X3Vwc3RyZWFtX3Rvb2xzX2hhc2giLCJsYXN0X2NsaV9jb21tYW5kc19oYXNoIl0sInR5cGUiOiJvYmplY3QifX1d
+          MEMORY_JSON_SCHEMAS_REQUIRED: 'true'
+          VALIDATION_TIMEOUT_SECONDS: 60
+        with:
+          script: |
+            const path = require('path');
+            const actionsDir = path.join(process.env.RUNNER_TEMP, 'gh-aw', 'actions');
+            const { setupGlobals } = require(path.join(actionsDir, 'setup_globals.cjs'));
+            setupGlobals(core, github, context, exec, io, getOctokit);
+            const { validateMemoryStep } = require(path.join(actionsDir, 'validate_memory_step.cjs'));
+            validateMemoryStep(core, { kind: 'cache', writeMarker: true });
+      - name: Commit cache-memory changes
+        if: always() && steps.validate_cache_memory_64656661756c74.outcome == 'success'
+        continue-on-error: true
         env:
           GH_AW_CACHE_DIR: /tmp/gh-aw/cache-memory
         run: bash "${RUNNER_TEMP}/gh-aw/actions/commit_cache_memory_git.sh"
@@ -1351,6 +1373,26 @@ jobs:
         env:
           GH_AW_CACHE_DIR: /tmp/gh-aw/cache-memory
         run: bash "${RUNNER_TEMP}/gh-aw/actions/check_cache_memory_git_integrity.sh"
+      - name: Rebuild validated cache-memory Git history
+        if: always() && steps.redact_secrets.outcome == 'success' && steps.validate_cache_memory_64656661756c74.outcome == 'success'
+        env:
+          GH_AW_CACHE_DIR: /tmp/gh-aw/cache-memory
+          GITHUB_RUN_ID: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          rm -rf "$GH_AW_CACHE_DIR/.git"
+          git -C "$GH_AW_CACHE_DIR" init --quiet -b merged
+          git -C "$GH_AW_CACHE_DIR" config user.email "gh-aw@github.com"
+          git -C "$GH_AW_CACHE_DIR" config user.name "gh-aw"
+          git -C "$GH_AW_CACHE_DIR" config core.hooksPath /dev/null
+          git -C "$GH_AW_CACHE_DIR" config core.fsmonitor false
+          git -C "$GH_AW_CACHE_DIR" commit --allow-empty -q -m initial
+          for level in approved unapproved none; do
+            git -C "$GH_AW_CACHE_DIR" branch "$level"
+          done
+          git -C "$GH_AW_CACHE_DIR" checkout --quiet unapproved
+          git -C "$GH_AW_CACHE_DIR" add -A
+          git -C "$GH_AW_CACHE_DIR" commit --allow-empty -q -m "run-${GITHUB_RUN_ID}"
       - name: Validate recovery envelopes before upload
         id: validate_recovery_cache_default
         if: always() && steps.redact_secrets.outcome == 'success'
@@ -1369,7 +1411,7 @@ jobs:
             main({ core, additionalRoots: JSON.parse(process.env.GH_AW_RECOVERY_ADDITIONAL_ROOTS) });
       - name: Upload cache-memory data as artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always() && steps.redact_secrets.outcome == 'success' && steps.validate_recovery_envelopes.outcome == 'success' && steps.validate_recovery_cache_default.outcome == 'success'
+        if: always() && steps.redact_secrets.outcome == 'success' && steps.validate_recovery_envelopes.outcome == 'success' && steps.validate_recovery_cache_default.outcome == 'success' && steps.validate_cache_memory_64656661756c74.outcome == 'success'
         with:
           name: cache-memory
           include-hidden-files: true
@@ -1880,7 +1922,7 @@ jobs:
     permissions:
       contents: read
       copilot-requests: write # Authenticate requests to the Copilot engine.
-    timeout-minutes: 10
+    timeout-minutes: 20
     env:
       GH_AW_RUNTIME_FEATURES: ${{ vars.GH_AW_RUNTIME_FEATURES }}
     outputs:
@@ -2044,7 +2086,7 @@ jobs:
           WORKFLOW_NAME: "GitHub Guard Coverage Checker (MCP + CLI)"
           WORKFLOW_DESCRIPTION: "Daily check that audits the GitHub guard implementation against both the official GitHub MCP server tool list and the GitHub CLI write-command surface, creating issues for any unclassified or unguarded operations."
           HAS_PATCH: ${{ needs.agent.outputs.has_patch }}
-          GH_AW_DETECTION_CONTINUE_ON_ERROR: "true"
+          GH_AW_DETECTION_CONTINUE_ON_ERROR: "false"
           GH_AW_DETECTION_INPUT_DIR: "/tmp/gh-aw/threat-detection-inputs"
         run: |
           mkdir -p "/tmp/gh-aw/threat-detection"
@@ -2196,7 +2238,7 @@ jobs:
           DETECTION_VALIDATION_OUTCOME: ${{ steps.validate_detection_results.outcome }}
           DETECTION_RESET_OUTCOME: ${{ steps.detection_staging_reset.outcome }}
           AWF_INSTALL_OUTCOME: ${{ steps.detection_awf_install.outcome }}
-          GH_AW_DETECTION_CONTINUE_ON_ERROR: "true"
+          GH_AW_DETECTION_CONTINUE_ON_ERROR: "false"
         run: |
           bash "${RUNNER_TEMP}/gh-aw/actions/conclude_threat_detection.sh" /tmp/gh-aw/threat-detection/detection_result.json
       - name: Upload skipped detection execution evidence
@@ -2375,7 +2417,6 @@ jobs:
       - name: Download cache-memory artifact (default)
         id: download_cache_default
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        continue-on-error: true
         with:
           name: cache-memory
           path: /tmp/gh-aw/cache-memory
@@ -2388,8 +2429,29 @@ jobs:
           else
             echo "has_content=false" >> "$GITHUB_OUTPUT"
           fi
-      - name: Save cache-memory to cache (default)
+      - name: Validate cache-memory before save (default)
+        id: validate_cache_memory_64656661756c74
         if: steps.check_cache_default.outputs.has_content == 'true'
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          MEMORY_DIR: /tmp/gh-aw/cache-memory
+          MEMORY_ID: default
+          ALLOWED_EXTENSIONS: '[".json"]'
+          VALIDATION_SCRIPT_B64: Y29uc3QgYWxsb3dlZEZpbGVzID0gbmV3IFNldChbInN0YXRlLmpzb24iLCAiY2FjaGUtaGl0LWhpc3RvcnkuanNvbiJdKTsKZm9yIChjb25zdCBlbnRyeSBvZiBmcy5yZWFkZGlyU3luYyhtZW1vcnlSb290LCB7IHdpdGhGaWxlVHlwZXM6IHRydWUgfSkpIHsKICBpZiAoZW50cnkubmFtZSA9PT0gIi5naXQiKSBjb250aW51ZTsKICBpZiAoIWVudHJ5LmlzRmlsZSgpIHx8ICFhbGxvd2VkRmlsZXMuaGFzKGVudHJ5Lm5hbWUpKSB7CiAgICB0aHJvdyBuZXcgRXJyb3IoIkNhY2hlIGNvbnRhaW5zIGFuIHVuZXhwZWN0ZWQgZmlsZSIpOwogIH0KfQoKY29uc3Qgc3RhdGUgPSBKU09OLnBhcnNlKGZzLnJlYWRGaWxlU3luYyhwYXRoLmpvaW4obWVtb3J5Um9vdCwgInN0YXRlLmpzb24iKSwgInV0ZjgiKSk7CmNvbnN0IHNhZmVHYXBOYW1lID0gL15bQS1aYS16MC05XVtBLVphLXowLTkuXzovLV17MCwxMjd9JC87CmNvbnN0IGNyZWRlbnRpYWxMaWtlID0gLyg/OmdoW3BvdXNyXV9bQS1aYS16MC05XXszNix9fGdoc19bQS1aYS16MC05Ll8tXXszNix9fGdpdGh1Yl9wYXRfW0EtWmEtejAtOV9dezgyfXxzay0oPzpwcm9qLXxhbnQtYXBpMDMtKT9bQS1aYS16MC05Xy1dezIwLH18QUtJQVswLTlBLVpdezE2fXxBSXphU3lbMC05QS1aYS16Xy1dezMzfSkvaTsKY29uc3Qgc2FmZUhhc2ggPSAvXlthLWYwLTldezEyfSQvOwpjb25zdCBkYXRlID0gbmV3IERhdGUoYCR7c3RhdGUubGFzdF9ydW5fZGF0ZX1UMDA6MDA6MDBaYCk7CmlmIChOdW1iZXIuaXNOYU4oZGF0ZS5nZXRUaW1lKCkpIHx8IGRhdGUudG9JU09TdHJpbmcoKS5zbGljZSgwLCAxMCkgIT09IHN0YXRlLmxhc3RfcnVuX2RhdGUpIHsKICB0aHJvdyBuZXcgRXJyb3IoIkNhY2hlIHN0YXRlIGhhcyBhbiBpbnZhbGlkIGxhc3RfcnVuX2RhdGUiKTsKfQpmb3IgKGNvbnN0IGdhcHMgb2YgW3N0YXRlLmtub3duX2dhcHMsIHN0YXRlLmxhc3RfYWxsX2dhcHNdKSB7CiAgaWYgKGdhcHMuc29tZShnYXAgPT4gdHlwZW9mIGdhcCAhPT0gInN0cmluZyIgfHwgIXNhZmVHYXBOYW1lLnRlc3QoZ2FwKSB8fCBjcmVkZW50aWFsTGlrZS50ZXN0KGdhcCkpKSB7CiAgICB0aHJvdyBuZXcgRXJyb3IoIkNhY2hlIHN0YXRlIGhhcyBhbiBpbnZhbGlkIGdhcCBpZGVudGlmaWVyIik7CiAgfQp9CmlmICghc2FmZUhhc2gudGVzdChzdGF0ZS5sYXN0X3Vwc3RyZWFtX3Rvb2xzX2hhc2gpIHx8ICFzYWZlSGFzaC50ZXN0KHN0YXRlLmxhc3RfY2xpX2NvbW1hbmRzX2hhc2gpKSB7CiAgdGhyb3cgbmV3IEVycm9yKCJDYWNoZSBzdGF0ZSBoYXMgYW4gaW52YWxpZCBoYXNoIik7Cn0KCmNvbnN0IGhpc3RvcnlQYXRoID0gcGF0aC5qb2luKG1lbW9yeVJvb3QsICJjYWNoZS1oaXQtaGlzdG9yeS5qc29uIik7CmlmIChmcy5leGlzdHNTeW5jKGhpc3RvcnlQYXRoKSkgewogIGNvbnN0IGhpc3RvcnkgPSBKU09OLnBhcnNlKGZzLnJlYWRGaWxlU3luYyhoaXN0b3J5UGF0aCwgInV0ZjgiKSk7CiAgY29uc3QgaGl0ID0gaGlzdG9yeS5sYXN0X2hpdDsKICBpZiAoIWhpdCB8fCAhL15bMC05XSskLy50ZXN0KFN0cmluZyhoaXQucnVuX2lkKSkgfHwKICAgICAgdHlwZW9mIGhpdC50aW1lc3RhbXAgIT09ICJzdHJpbmciIHx8ICEvXlxkezR9LVxkezJ9LVxkezJ9VFxkezJ9OlxkezJ9OlxkezJ9WiQvLnRlc3QoaGl0LnRpbWVzdGFtcCkgfHwKICAgICAgIU51bWJlci5pc1NhZmVJbnRlZ2VyKGhpdC5jYWNoZV9maWxlcykgfHwgaGl0LmNhY2hlX2ZpbGVzIDwgMCkgewogICAgdGhyb3cgbmV3IEVycm9yKCJDYWNoZSBoaXQgaGlzdG9yeSBoYXMgYW4gaW52YWxpZCBmb3JtYXQiKTsKICB9Cn0K
+          VALIDATION_SCRIPT_REQUIRED: 'true'
+          MEMORY_JSON_SCHEMAS_B64: W3siZmlsZSI6InN0YXRlLmpzb24iLCJzY2hlbWEiOnsiYWRkaXRpb25hbFByb3BlcnRpZXMiOmZhbHNlLCJwcm9wZXJ0aWVzIjp7Imtub3duX2dhcHMiOnsiaXRlbXMiOnsidHlwZSI6InN0cmluZyJ9LCJ0eXBlIjoiYXJyYXkifSwibGFzdF9hbGxfZ2FwcyI6eyJpdGVtcyI6eyJ0eXBlIjoic3RyaW5nIn0sInR5cGUiOiJhcnJheSJ9LCJsYXN0X2NsaV9jb21tYW5kc19oYXNoIjp7InR5cGUiOiJzdHJpbmcifSwibGFzdF9ydW5fZGF0ZSI6eyJ0eXBlIjoic3RyaW5nIn0sImxhc3RfdXBzdHJlYW1fdG9vbHNfaGFzaCI6eyJ0eXBlIjoic3RyaW5nIn19LCJyZXF1aXJlZCI6WyJsYXN0X3J1bl9kYXRlIiwia25vd25fZ2FwcyIsImxhc3RfYWxsX2dhcHMiLCJsYXN0X3Vwc3RyZWFtX3Rvb2xzX2hhc2giLCJsYXN0X2NsaV9jb21tYW5kc19oYXNoIl0sInR5cGUiOiJvYmplY3QifX1d
+          MEMORY_JSON_SCHEMAS_REQUIRED: 'true'
+          VALIDATION_TIMEOUT_SECONDS: 60
+        with:
+          script: |
+            const path = require('path');
+            const actionsDir = path.join(process.env.RUNNER_TEMP, 'gh-aw', 'actions');
+            const { setupGlobals } = require(path.join(actionsDir, 'setup_globals.cjs'));
+            setupGlobals(core, github, context, exec, io, getOctokit);
+            const { validateMemoryStep } = require(path.join(actionsDir, 'validate_memory_step.cjs'));
+            validateMemoryStep(core, { kind: 'cache' });
+      - name: Save cache-memory to cache (default)
+        if: steps.check_cache_default.outputs.has_content == 'true' && steps.validate_cache_memory_64656661756c74.outcome == 'success'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           key: memory-unapproved-04912310-${{ env.GH_AW_WORKFLOW_ID_SANITIZED }}-${{ github.run_id }}
