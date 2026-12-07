@@ -4,12 +4,62 @@ import (
 	"bytes"
 	"errors"
 	"io"
+	"math"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestReadLimitedBodyBoundaries(t *testing.T) {
+	tests := []struct {
+		name    string
+		body    string
+		max     int64
+		wantErr error
+	}{
+		{name: "under limit", body: "ab", max: 3},
+		{name: "at limit", body: "abc", max: 3},
+		{name: "over limit", body: "abcd", max: 3, wantErr: ErrBodyTooLarge},
+		{name: "empty at zero limit", max: 0},
+		{name: "nonempty at zero limit", body: "a", max: 0, wantErr: ErrBodyTooLarge},
+		{name: "maximum limit", body: "abc", max: math.MaxInt64},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			reader := &trackingReadCloser{Reader: strings.NewReader(tt.body)}
+			body, err := ReadLimitedBody(reader, tt.max)
+			if tt.wantErr != nil {
+				require.ErrorIs(t, err, tt.wantErr)
+				assert.Nil(t, body)
+			} else {
+				require.NoError(t, err)
+				assert.Equal(t, tt.body, string(body))
+			}
+			assert.False(t, reader.closed)
+		})
+	}
+}
+
+func TestReadLimitedBodyErrors(t *testing.T) {
+	body, err := ReadLimitedBody(&failReader{}, 10)
+	require.ErrorIs(t, err, io.ErrUnexpectedEOF)
+	assert.Nil(t, body)
+
+	body, err = ReadLimitedBody(strings.NewReader("abc"), -1)
+	require.ErrorContains(t, err, "invalid body size limit")
+	assert.Nil(t, body)
+}
+
+func TestReadLimitedBodyStopsAfterSentinel(t *testing.T) {
+	reader := strings.NewReader("abcdef")
+	body, err := ReadLimitedBody(reader, 3)
+	require.ErrorIs(t, err, ErrBodyTooLarge)
+	assert.Nil(t, body)
+	assert.Equal(t, 2, reader.Len())
+}
 
 func newResponse(statusCode int, body string) *http.Response {
 	return &http.Response{

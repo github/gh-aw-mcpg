@@ -8,17 +8,22 @@ import (
 	"net/http"
 )
 
-// ErrBodyTooLarge indicates that a bounded response body exceeded its limit.
+// ErrBodyTooLarge indicates that a body exceeds its configured size limit.
 var ErrBodyTooLarge = errors.New("response body too large")
 
-// ReadLimitedBody reads up to max+1 bytes from r without closing it.
-// If no read error occurs and the body exceeds max bytes, it returns nil and
-// ErrBodyTooLarge. max must be nonnegative and less than math.MaxInt64.
+// ReadLimitedBody reads at most max+1 bytes without closing r, or max bytes
+// when max is math.MaxInt64. If no read error occurs and the body exceeds max
+// bytes, it returns nil and ErrBodyTooLarge. A negative limit is invalid.
 func ReadLimitedBody(r io.Reader, max int64) ([]byte, error) {
-	if max < 0 || max == math.MaxInt64 {
-		return nil, errors.New("invalid response body limit")
+	if max < 0 {
+		return nil, fmt.Errorf("invalid body size limit: %d", max)
 	}
-	body, err := io.ReadAll(io.LimitReader(r, max+1))
+	maxRead := max
+	if maxRead < math.MaxInt64 {
+		maxRead++
+	}
+	r = io.LimitReader(r, maxRead)
+	body, err := io.ReadAll(r)
 	if err != nil {
 		return nil, err
 	}
