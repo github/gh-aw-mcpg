@@ -3801,6 +3801,18 @@ mod tests {
                 "github",
                 vec!["private:github".to_string()],
             ),
+            (
+                json!({ "level": "organization", "org": "github", "owner": "other", "repo": "repo" }),
+                "other/repo",
+                "github",
+                vec!["private:github".to_string()],
+            ),
+            (
+                json!({ "level": "organization", "org": "", "organization_name": "github", "owner": "other", "repo": "repo" }),
+                "other/repo",
+                "github",
+                vec!["private:github".to_string()],
+            ),
             (json!({}), "", "", vec!["private".to_string()]),
             (json!({ "org": "" }), "", "", vec!["private".to_string()]),
             (json!({ "org": 123 }), "", "", vec!["private".to_string()]),
