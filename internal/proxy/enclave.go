@@ -3,7 +3,6 @@ package proxy
 import (
 	"bytes"
 	"context"
-	"io"
 	"net/http"
 	"strings"
 	"sync"
@@ -90,9 +89,8 @@ func (s *Server) enclaveRepositoryIsPublic(ctx context.Context, repo string) boo
 		return false
 	}
 
-	limited := io.LimitReader(resp.Body, maxEnclaveVisibilityResponseBytes+1)
-	body, err := io.ReadAll(limited)
-	if err != nil || len(body) > maxEnclaveVisibilityResponseBytes {
+	body, err := httputil.ReadLimitedBody(resp.Body, maxEnclaveVisibilityResponseBytes)
+	if err != nil {
 		s.cacheEnclaveVisibilityDenial(repo)
 		return false
 	}

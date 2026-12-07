@@ -22,6 +22,29 @@ type testAssertionSource struct {
 	calls int32
 }
 
+type azureTestTransport struct {
+	body io.ReadCloser
+}
+
+func (t azureTestTransport) RoundTrip(*http.Request) (*http.Response, error) {
+	return &http.Response{StatusCode: http.StatusOK, Body: t.body, Header: make(http.Header)}, nil
+}
+
+type azureFailCloseBody struct {
+	io.Reader
+}
+
+func (azureFailCloseBody) Close() error { return errors.New("close failed") }
+
+func TestAzureExchangeCloseErrorPrecedesOversize(t *testing.T) {
+	provider := NewAzureProvider(&testAssertionSource{}, "tenant", "client", "scope", "")
+	provider.httpClient = &http.Client{Transport: azureTestTransport{
+		body: azureFailCloseBody{Reader: strings.NewReader(strings.Repeat("x", maxAzureTokenResponseBytes+1))},
+	}}
+	_, _, err := provider.exchange(context.Background(), "assertion")
+	require.ErrorContains(t, err, "failed to close Entra token response: close failed")
+}
+
 type failingAssertionSource struct {
 	err   error
 	calls int32

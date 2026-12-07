@@ -18,6 +18,46 @@ func newResponse(statusCode int, body string) *http.Response {
 	}
 }
 
+func TestReadLimitedBody(t *testing.T) {
+	tests := []struct {
+		name  string
+		body  string
+		max   int64
+		want  string
+		large bool
+	}{
+		{"under limit", "abc", 4, "abc", false},
+		{"at limit", "abcd", 4, "abcd", false},
+		{"over limit", "abcdef", 4, "", true},
+		{"empty at zero", "", 0, "", false},
+		{"nonempty at zero", "a", 0, "", true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			source := bytes.NewBufferString(tt.body)
+			body := &trackingReadCloser{Reader: source}
+			got, err := ReadLimitedBody(body, tt.max)
+			if tt.large {
+				require.ErrorIs(t, err, ErrBodyTooLarge)
+				assert.Nil(t, got)
+				assert.Equal(t, len(tt.body)-int(tt.max)-1, source.Len())
+			} else {
+				require.NoError(t, err)
+				assert.Equal(t, tt.want, string(got))
+			}
+			assert.False(t, body.closed)
+		})
+	}
+	t.Run("reader error", func(t *testing.T) {
+		_, err := ReadLimitedBody(&failReader{}, 4)
+		require.ErrorIs(t, err, io.ErrUnexpectedEOF)
+	})
+	t.Run("invalid limit", func(t *testing.T) {
+		_, err := ReadLimitedBody(bytes.NewReader(nil), -1)
+		require.Error(t, err)
+	})
+}
+
 func TestReadResponseBody(t *testing.T) {
 	tests := []struct {
 		name      string

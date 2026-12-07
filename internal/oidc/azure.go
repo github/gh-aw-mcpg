@@ -3,8 +3,8 @@ package oidc
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -187,15 +187,15 @@ func (p *AzureProvider) exchange(ctx context.Context, assertion string) (string,
 	if err != nil {
 		return "", time.Time{}, fmt.Errorf("entra token request failed: %w", err)
 	}
-	body, err := io.ReadAll(io.LimitReader(resp.Body, maxAzureTokenResponseBytes+1))
+	body, err := httputil.ReadLimitedBody(resp.Body, maxAzureTokenResponseBytes)
 	closeErr := resp.Body.Close()
-	if err != nil {
+	if err != nil && !errors.Is(err, httputil.ErrBodyTooLarge) {
 		return "", time.Time{}, fmt.Errorf("failed to read Entra token response: %w", err)
 	}
 	if closeErr != nil {
 		return "", time.Time{}, fmt.Errorf("failed to close Entra token response: %w", closeErr)
 	}
-	if len(body) > maxAzureTokenResponseBytes {
+	if errors.Is(err, httputil.ErrBodyTooLarge) {
 		return "", time.Time{}, fmt.Errorf("entra token response exceeds the %d-byte limit", maxAzureTokenResponseBytes)
 	}
 	if resp.StatusCode != http.StatusOK {

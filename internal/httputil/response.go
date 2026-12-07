@@ -1,10 +1,31 @@
 package httputil
 
 import (
+	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 )
+
+// ErrBodyTooLarge indicates that a bounded response body exceeded its limit.
+var ErrBodyTooLarge = errors.New("response body too large")
+
+// ReadLimitedBody reads at most max bytes without closing r. max must be
+// nonnegative and less than math.MaxInt64.
+func ReadLimitedBody(r io.Reader, max int64) ([]byte, error) {
+	if max < 0 || max == math.MaxInt64 {
+		return nil, errors.New("invalid response body limit")
+	}
+	body, err := io.ReadAll(io.LimitReader(r, max+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(body)) > max {
+		return nil, ErrBodyTooLarge
+	}
+	return body, nil
+}
 
 // ReadResponseBody reads the full body from an HTTP response, closes it, and
 // checks the status code. If the status code is >= 400, it returns an error
