@@ -469,6 +469,32 @@ func TestDetailForKeyword(t *testing.T) {
 	}
 }
 
+func TestFormatValidationErrorRecursiveConcurrent(t *testing.T) {
+	for i := range 32 {
+		field := fmt.Sprintf("field-%d", i)
+		ve := &jsonschema.ValidationError{
+			ErrorKind: &kind.Group{},
+			Causes: []*jsonschema.ValidationError{{
+				InstanceLocation: []string{"servers", field},
+				ErrorKind:        &kind.Required{Missing: []string{field}},
+			}},
+		}
+		var baseline strings.Builder
+		formatValidationErrorRecursive(ve, &baseline, 0)
+		want := baseline.String()
+		require.Contains(t, want, field)
+
+		t.Run(field, func(t *testing.T) {
+			t.Parallel()
+			for range 50 {
+				var sb strings.Builder
+				formatValidationErrorRecursive(ve, &sb, 0)
+				assert.Equal(t, want, sb.String())
+			}
+		})
+	}
+}
+
 // TestFormatValidationErrorRecursive tests the formatValidationErrorRecursive function
 // which formats JSON Schema validation errors with proper indentation for nested errors.
 func TestFormatValidationErrorRecursive(t *testing.T) {

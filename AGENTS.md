@@ -607,6 +607,23 @@ If a canary fails after an upgrade, **stop and investigate** before merging:
 - `TestTracerProviderPanicRecordingCanary` failure → review SDK panic recording and the provider options in `internal/tracing/provider.go` before accepting the change.
 - `TestSchemaURL` failure → follow the semconv upgrade steps documented at the top of `internal/tracing/semconv.go`.
 
+### JSON Schema Upgrade Process
+
+Before upgrading `github.com/santhosh-tekuri/jsonschema/v6`, run:
+
+| Test | File | Guards |
+|---|---|---|
+| `TestJSONSchemaErrorKindsCanary` | `internal/config/jsonschema_upgrade_canary_test.go` | Error kinds and instance locations used by the validation error formatter |
+
+```bash
+go test ./internal/config/ -run 'JSONSchemaErrorKindsCanary|SchemaErrorFormat|ValidateServerAgainstSchema|ValidationSchema' -count=1
+go test -race ./internal/config/ -run '^TestFormatValidationErrorRecursiveConcurrent$' -count=1
+```
+
+If the canary fails, investigate upstream error kind or location changes before upgrading.
+The concurrency test checks the shared English error printer; re-run it when upgrading
+`golang.org/x/text` as well.
+
 ## Resources
 
 - [README.md](./README.md) - Full documentation
