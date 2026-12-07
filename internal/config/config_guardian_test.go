@@ -768,6 +768,7 @@ func TestGuardianAuthorizationBasicCredentialIsolation(t *testing.T) {
 		assert.NotContains(t, err.Error(), token)
 		assert.NotContains(t, err.Error(), secret)
 	}
+
 	for _, header := range []string{"Basic not-base64!", "Bearer " + encoded, "Basic " + base64.StdEncoding.EncodeToString([]byte("user:other"))} {
 		cfg := &Config{Guardian: g, Servers: map[string]*ServerConfig{"backend": {Type: "http", Headers: map[string]string{"Authorization": header}}}}
 		require.NoError(t, cfg.ValidateGuardian())
@@ -792,5 +793,53 @@ func TestGuardianAuthFieldsIsolation(t *testing.T) {
 			"backend": {Type: "http", Auth: auth},
 		}}
 		require.ErrorContains(t, validateGuardianStdinForwarding(stdin), "must not be forwarded")
+	}
+}
+
+func TestGuardianHeaderForwardingCharacterization(t *testing.T) {
+	const secret = "protected-value"
+	encoded := base64.StdEncoding.EncodeToString([]byte("user:" + secret))
+	noPassword := base64.StdEncoding.EncodeToString([]byte(secret))
+	t.Setenv("HEADER_ALIAS", "proxy-authorization")
+	t.Setenv("BASIC_HEADER_ALIAS", "Basic "+encoded)
+	p := guardianCredentialPolicy{values: []string{secret}}
+	tests := []struct {
+		name, header string
+		want         bool
+	}{
+		{"Authorization", "Basic " + encoded, true},
+		{"${HEADER_ALIAS}", "${BASIC_HEADER_ALIAS}", true},
+		{"authorization", "bAsIc " + noPassword, true},
+		{"Authorization", "Bearer " + encoded, false},
+		{"Other", "Basic " + encoded, false},
+		{"Authorization", "Basic invalid!", false},
+		{"Authorization", encoded, false},
+		{"Authorization", "Basic " + encoded + " extra", false},
+		{"Other", "Bearer " + secret, true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name+"/"+tt.header, func(t *testing.T) {
+			assert.Equal(t, tt.want, p.headerForwardsCredentials(tt.name, tt.header))
+		})
+	}
+}
+
+func TestGuardianEffectiveContainerRuntimeArgs(t *testing.T) {
+	tests := []struct {
+		name   string
+		server ServerConfig
+		want   []string
+	}{
+		{"explicit", ServerConfig{ContainerRuntimeArgs: []string{"-e", "VAR"}, Args: []string{"run", "image"}}, []string{"-e", "VAR"}},
+		{"explicit empty", ServerConfig{ContainerRuntimeArgs: []string{}, Args: []string{"run", "image"}}, []string{}},
+		{"inferred", ServerConfig{Args: []string{"run", "-e", "VAR", "image", "command"}}, []string{"run", "-e", "VAR"}},
+		{"fallback", ServerConfig{Args: []string{"-e", "VAR"}}, []string{"-e", "VAR"}},
+		{"nil", ServerConfig{}, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, tt.server.EffectiveContainerRuntimeArgs())
+		})
 	}
 }

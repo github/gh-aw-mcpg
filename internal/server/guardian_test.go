@@ -659,6 +659,7 @@ func TestGuardianDeploymentCredentialSources(t *testing.T) {
 		cfg.Servers["backend"].ContainerRuntimeArgs = args
 		assert.Contains(t, guardianCredentials(cfg), credential)
 	}
+
 	cfgWithImage := &config.Config{Servers: map[string]*config.ServerConfig{"backend": {
 		Args: []string{"run", "-ie", "SERVICE_ACCESS", "image", "-e", "NOT_A_RUNTIME_ENV=ordinary"},
 	}}}
@@ -668,6 +669,29 @@ func TestGuardianDeploymentCredentialSources(t *testing.T) {
 		Headers: map[string]string{"Authorization": "Basic " + base64.StdEncoding.EncodeToString([]byte("user:"+credential))},
 	}}}
 	assert.Contains(t, guardianCredentials(cfg), credential)
+}
+
+func TestGuardianAuthorizationHeaderCredentials(t *testing.T) {
+	tests := []struct {
+		name, header string
+		want         []string
+	}{
+		{"Authorization", "Custom opaque", []string{"Custom opaque", "opaque"}},
+		{"proxy-authorization", "bAsIc dXNlcjpwYXNz", []string{"bAsIc dXNlcjpwYXNz", "dXNlcjpwYXNz", "user:pass", "pass"}},
+		{"Authorization", "Basic dXNlcg==", []string{"Basic dXNlcg==", "dXNlcg==", "user"}},
+		{"Authorization", "Basic invalid!", []string{"Basic invalid!", "invalid!"}},
+		{"Authorization", "bare", []string{"bare"}},
+		{"Authorization", "Basic a b", []string{"Basic a b"}},
+		{"Other", "Custom opaque", []string{"Custom opaque"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name+"/"+tt.header, func(t *testing.T) {
+			cfg := &config.Config{Servers: map[string]*config.ServerConfig{"backend": {
+				Headers: map[string]string{tt.name: tt.header},
+			}}}
+			assert.Equal(t, tt.want, guardianCredentials(cfg))
+		})
+	}
 }
 
 func TestGuardianCallNilAndOutOfScope(t *testing.T) {
