@@ -639,7 +639,7 @@ func TestGuardianDeploymentCredentialSources(t *testing.T) {
 
 func TestGuardianCallNilAndOutOfScope(t *testing.T) {
 	var nilCall *guardianCall
-	assert.NoError(t, nilCall.inspect(context.Background(), map[string]any{"content": "result"}))
+	require.NoError(t, nilCall.inspect(context.Background(), map[string]any{"content": "result"}))
 	assert.NotPanics(t, func() { nilCall.finish(context.Background(), true) })
 
 	us := &UnifiedServer{}
