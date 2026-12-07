@@ -516,6 +516,7 @@ func TestGuardianPreservesNonSecretSettings(t *testing.T) {
 func TestGuardianCredentialsAuthorizationHeaders(t *testing.T) {
 	basic := base64.StdEncoding.EncodeToString([]byte("user:password"))
 	noPassword := base64.StdEncoding.EncodeToString([]byte("user"))
+	t.Setenv("HEADER_VALUE", basic)
 	tests := []struct {
 		name   string
 		header string
