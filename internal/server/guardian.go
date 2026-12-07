@@ -14,6 +14,8 @@ import (
 	"github.com/github/gh-aw-mcpg/internal/util"
 )
 
+var logGuardian = logger.ForFile()
+
 func guardianCredentials(cfg *config.Config) []string {
 	values := cfg.GetAgentIDs()
 	for _, backend := range cfg.Servers {
@@ -62,6 +64,7 @@ func guardianCredentials(cfg *config.Config) []string {
 			}
 		})
 	}
+	logGuardian.Printf("Collected %d guardian credential values from %d backend servers", len(values), len(cfg.Servers))
 	return values
 }
 
@@ -88,8 +91,10 @@ type guardianCall struct {
 
 func (us *UnifiedServer) newGuardianCall(sessionID, serverID, toolName string) (*guardianCall, error) {
 	if us.guardian == nil || !us.guardian.InScope(serverID) {
+		logGuardian.Printf("Guardian not in scope: serverID=%s, tool=%s", serverID, toolName)
 		return nil, nil
 	}
+	logGuardian.Printf("Creating guardian call: serverID=%s, tool=%s, session=%s", serverID, toolName, sessionID)
 	id, err := util.RandomHex(16)
 	if err != nil {
 		return nil, fmt.Errorf("guardian invocation identifier unavailable")
@@ -127,6 +132,7 @@ func (g *guardianCall) authorize(ctx context.Context, args any) (any, error) {
 	if err != nil {
 		outcome = "blocked"
 	}
+	logGuardian.Printf("Guardian authorization finished: serverID=%s, tool=%s, outcome=%s", g.event.ServerID, g.event.ToolName, outcome)
 	g.record("steps/toolCallRequest", decision, start, err, outcome)
 	if err != nil {
 		return nil, err
@@ -139,6 +145,7 @@ func (g *guardianCall) inspect(ctx context.Context, result any, credentials ...s
 	if g == nil || !g.attempted || g.invocation == nil || !g.client.InspectResults() {
 		return nil
 	}
+	logGuardian.Printf("Inspecting result: serverID=%s, tool=%s", g.event.ServerID, g.event.ToolName)
 	start := time.Now()
 	decision, err := g.invocation.InspectWithCredentials(ctx, result, credentials...)
 	if err == nil && decision.Disposition != "allow" {
@@ -183,6 +190,7 @@ func (g *guardianCall) finish(ctx context.Context, released bool) {
 		entry.Outcome = "executed_result_released"
 	}
 	logger.LogGuardianEvent(entry)
+	logGuardian.Printf("Guardian call finished: serverID=%s, tool=%s, outcome=%s", g.event.ServerID, g.event.ToolName, entry.Outcome)
 	if g.invocation != nil {
 		// Audit finalization has no authorization semantics and cannot undo a tool.
 		// Bound cleanup separately so a cancelled invocation can still be finalized.
