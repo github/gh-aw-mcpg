@@ -66,7 +66,7 @@ func TestAzureExchangeReadAndCloseErrors(t *testing.T) {
 
 			_, _, err := provider.exchange(context.Background(), "assertion")
 			require.ErrorIs(t, err, tt.wantErr)
-			assert.ErrorContains(t, err, tt.message)
+			require.ErrorContains(t, err, tt.message)
 			assert.True(t, body.closed)
 		})
 	}
