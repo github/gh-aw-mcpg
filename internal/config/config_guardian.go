@@ -238,6 +238,27 @@ func (p guardianCredentialPolicy) dockerEnvForwardsCredentials(args []string) bo
 	return unbounded || forwards
 }
 
+// SplitAuthorizationHeader extracts the scheme and value from an authorization header.
+func SplitAuthorizationHeader(name, header string) (scheme, value string, ok bool) {
+	if !strings.EqualFold(name, "Authorization") && !strings.EqualFold(name, "Proxy-Authorization") {
+		return "", "", false
+	}
+	fields := strings.Fields(header)
+	if len(fields) != 2 {
+		return "", "", false
+	}
+	return fields[0], fields[1], true
+}
+
+// DecodeBasicCredential decodes a Basic scheme value, without requiring a password.
+func DecodeBasicCredential(scheme, value string) (string, bool) {
+	if !strings.EqualFold(scheme, "Basic") {
+		return "", false
+	}
+	decoded, err := base64.StdEncoding.DecodeString(value)
+	return string(decoded), err == nil
+}
+
 func (p guardianCredentialPolicy) headerForwardsCredentials(name, header string) bool {
 	if p.containsCredential(name) || p.containsCredential(header) {
 		return true
@@ -245,18 +266,15 @@ func (p guardianCredentialPolicy) headerForwardsCredentials(name, header string)
 	name = varExprPattern.ReplaceAllStringFunc(name, func(ref string) string {
 		return os.Getenv(ref[2 : len(ref)-1])
 	})
-	if !strings.EqualFold(name, "Authorization") && !strings.EqualFold(name, "Proxy-Authorization") {
-		return false
-	}
 	expanded := varExprPattern.ReplaceAllStringFunc(header, func(ref string) string {
 		return os.Getenv(ref[2 : len(ref)-1])
 	})
-	fields := strings.Fields(expanded)
-	if len(fields) != 2 || !strings.EqualFold(fields[0], "Basic") {
+	scheme, value, ok := SplitAuthorizationHeader(name, expanded)
+	if !ok {
 		return false
 	}
-	decoded, err := base64.StdEncoding.DecodeString(fields[1])
-	return err == nil && p.containsCredential(string(decoded))
+	decoded, ok := DecodeBasicCredential(scheme, value)
+	return ok && p.containsCredential(decoded)
 }
 
 func (p guardianCredentialPolicy) authForwardsCredentials(auth *AuthConfig) bool {
@@ -279,15 +297,7 @@ func (p guardianCredentialPolicy) serverForwardsCredentials(server *ServerConfig
 		}
 	}
 	if IsStdioServerType(server.Type) {
-		runtimeArgs := server.ContainerRuntimeArgs
-		if runtimeArgs == nil {
-			var ok bool
-			runtimeArgs, ok = containerRuntimeArgs(server.Args)
-			if !ok {
-				runtimeArgs = server.Args
-			}
-		}
-		return p.dockerEnvForwardsCredentials(runtimeArgs)
+		return p.dockerEnvForwardsCredentials(server.EffectiveContainerRuntimeArgs())
 	}
 	return false
 }

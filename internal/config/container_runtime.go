@@ -164,9 +164,15 @@ func containerRuntimeArgs(args []string) ([]string, bool) {
 	return nil, false
 }
 
-// ContainerRuntimeOptions extracts runtime options from a container command.
-func ContainerRuntimeOptions(args []string) ([]string, bool) {
-	return containerRuntimeArgs(args)
+// EffectiveContainerRuntimeArgs returns explicit or inferred container runtime arguments.
+func (s *ServerConfig) EffectiveContainerRuntimeArgs() []string {
+	if s.ContainerRuntimeArgs != nil {
+		return s.ContainerRuntimeArgs
+	}
+	if args, ok := containerRuntimeArgs(s.Args); ok {
+		return args
+	}
+	return s.Args
 }
 
 // shortContainerOptionValue finds the first value-taking flag in a short-option

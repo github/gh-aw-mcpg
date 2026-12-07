@@ -2,7 +2,6 @@ package server
 
 import (
 	"context"
-	"encoding/base64"
 	"fmt"
 	"os"
 	"strings"
@@ -24,19 +23,15 @@ func guardianCredentials(cfg *config.Config) []string {
 			if !guardianNonSecretSetting(name, header) {
 				values = append(values, header)
 			}
-			if !strings.EqualFold(name, "Authorization") && !strings.EqualFold(name, "Proxy-Authorization") {
+			scheme, value, ok := config.SplitAuthorizationHeader(name, header)
+			if !ok {
 				continue
 			}
-			fields := strings.Fields(header)
-			if len(fields) == 2 {
-				values = append(values, fields[1])
-				if strings.EqualFold(fields[0], "Basic") {
-					if decoded, err := base64.StdEncoding.DecodeString(fields[1]); err == nil {
-						values = append(values, string(decoded))
-						if _, password, found := strings.Cut(string(decoded), ":"); found {
-							values = append(values, password)
-						}
-					}
+			values = append(values, value)
+			if decoded, ok := config.DecodeBasicCredential(scheme, value); ok {
+				values = append(values, decoded)
+				if _, password, found := strings.Cut(decoded, ":"); found {
+					values = append(values, password)
 				}
 			}
 		}
@@ -48,15 +43,7 @@ func guardianCredentials(cfg *config.Config) []string {
 				values = append(values, value)
 			}
 		}
-		args := backend.ContainerRuntimeArgs
-		if args == nil {
-			var ok bool
-			args, ok = config.ContainerRuntimeOptions(backend.Args)
-			if !ok {
-				args = backend.Args
-			}
-		}
-		config.WalkContainerEnvArgs(args, func(name, value string, found bool) {
+		config.WalkContainerEnvArgs(backend.EffectiveContainerRuntimeArgs(), func(name, value string, found bool) {
 			if found && !guardianNonSecretSetting(name, value) {
 				values = append(values, value)
 			}
