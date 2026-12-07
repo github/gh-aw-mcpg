@@ -245,18 +245,15 @@ func (p guardianCredentialPolicy) headerForwardsCredentials(name, header string)
 	name = varExprPattern.ReplaceAllStringFunc(name, func(ref string) string {
 		return os.Getenv(ref[2 : len(ref)-1])
 	})
-	if !strings.EqualFold(name, "Authorization") && !strings.EqualFold(name, "Proxy-Authorization") {
-		return false
-	}
 	expanded := varExprPattern.ReplaceAllStringFunc(header, func(ref string) string {
 		return os.Getenv(ref[2 : len(ref)-1])
 	})
-	fields := strings.Fields(expanded)
-	if len(fields) != 2 || !strings.EqualFold(fields[0], "Basic") {
+	scheme, value, ok := SplitAuthorizationHeader(name, expanded)
+	if !ok {
 		return false
 	}
-	decoded, err := base64.StdEncoding.DecodeString(fields[1])
-	return err == nil && p.containsCredential(string(decoded))
+	decoded, ok := DecodeBasicCredential(scheme, value)
+	return ok && p.containsCredential(decoded)
 }
 
 func (p guardianCredentialPolicy) authForwardsCredentials(auth *AuthConfig) bool {
