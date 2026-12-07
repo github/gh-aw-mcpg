@@ -326,6 +326,7 @@ gh-aw-mcpg/
 ├── Dockerfile                 # Container image
 ├── Makefile                   # Build automation
 └── internal/
+    ├── acs/                   # Experimental fail-closed ACS Guardian allow/deny client
     ├── auth/                  # Authentication header parsing and middleware
     ├── cmd/                   # CLI commands (cobra)
     ├── config/                # Configuration loading (TOML/JSON)
@@ -362,6 +363,7 @@ gh-aw-mcpg/
 
 ### Key Directories
 
+- **`internal/acs/`** - Experimental fail-closed ACS (Agent Control Standard) Guardian allow/deny client
 - **`internal/auth/`** - Authentication header parsing and middleware
 - **`internal/cmd/`** - CLI implementation using Cobra framework
 - **`internal/config/`** - Configuration parsing for TOML and JSON formats

@@ -540,10 +540,10 @@ fn infer_scope_for_baseline<'a>(
     repo_id: &'a str,
 ) -> Cow<'a, str> {
     match tool_name {
-        "dismiss_notification"
-        | "mark_all_notifications_read"
-        | "manage_notification_subscription"
-        | "manage_repository_notification_subscription"
+        tool_names::DISMISS_NOTIFICATION
+        | tool_names::MARK_ALL_NOTIFICATIONS_READ
+        | tool_names::MANAGE_NOTIFICATION_SUBSCRIPTION
+        | tool_names::MANAGE_REPOSITORY_NOTIFICATION_SUBSCRIPTION
         | tool_names::STAR_REPOSITORY
         | tool_names::UNSTAR_REPOSITORY
         | tool_names::CREATE_CODESPACE
@@ -609,7 +609,7 @@ fn infer_scope_for_baseline<'a>(
         | tool_names::SEARCH_ISSUES_FF_FIELDS_PARAM
         | tool_names::SEARCH_PULL_REQUESTS
         | tool_names::SEARCH_PULL_REQUESTS_FF_FIELDS_PARAM
-        | "search_commits" => {
+        | tool_names::SEARCH_COMMITS => {
             if !repo_id.is_empty() {
                 return Cow::Borrowed(repo_id);
             }
@@ -1937,6 +1937,7 @@ mod tests {
 
     #[test]
     fn infer_scope_for_baseline_uses_search_commits_query_repo() {
+        assert_eq!(tool_names::SEARCH_COMMITS, "search_commits");
         let tool_args = json!({"query": "repo:github/gh-aw-mcpg fix"});
         let inferred = infer_scope_for_baseline("search_commits", &tool_args, "");
         assert_eq!(inferred, "github/gh-aw-mcpg");
@@ -1966,12 +1967,22 @@ mod tests {
     #[test]
     fn infer_scope_for_baseline_uses_user_scope_for_notification_management_tools() {
         let tool_args = json!({ "threadId": "123" });
-        for tool in &[
-            "dismiss_notification",
-            "mark_all_notifications_read",
-            "manage_notification_subscription",
-            "manage_repository_notification_subscription",
+        for (constant, tool) in &[
+            (tool_names::DISMISS_NOTIFICATION, "dismiss_notification"),
+            (
+                tool_names::MARK_ALL_NOTIFICATIONS_READ,
+                "mark_all_notifications_read",
+            ),
+            (
+                tool_names::MANAGE_NOTIFICATION_SUBSCRIPTION,
+                "manage_notification_subscription",
+            ),
+            (
+                tool_names::MANAGE_REPOSITORY_NOTIFICATION_SUBSCRIPTION,
+                "manage_repository_notification_subscription",
+            ),
         ] {
+            assert_eq!(constant, tool);
             let inferred = infer_scope_for_baseline(tool, &tool_args, "");
             assert_eq!(
                 inferred,

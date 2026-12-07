@@ -809,10 +809,10 @@ pub fn apply_tool_labels(
         }
 
         // === Notification management (account-scoped writes) ===
-        "dismiss_notification"
-        | "mark_all_notifications_read"
-        | "manage_notification_subscription"
-        | "manage_repository_notification_subscription" => {
+        tool_names::DISMISS_NOTIFICATION
+        | tool_names::MARK_ALL_NOTIFICATIONS_READ
+        | tool_names::MANAGE_NOTIFICATION_SUBSCRIPTION
+        | tool_names::MANAGE_REPOSITORY_NOTIFICATION_SUBSCRIPTION => {
             // These operations change notification/subscription state for the authenticated user.
             // S = private:user; I = writer(user)
             (secrecy, integrity) = user_writer_labels(ctx);

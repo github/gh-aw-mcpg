@@ -18,6 +18,39 @@ func validGuardianConfig() *GuardianConfig {
 	}
 }
 
+func TestGuardianHeaderForwardsCredentials(t *testing.T) {
+	const secret = "classified-credential"
+	encoded := base64.StdEncoding.EncodeToString([]byte("user:" + secret))
+	noPassword := base64.StdEncoding.EncodeToString([]byte(secret))
+	t.Setenv("GUARDIAN_HEADER_NAME", "Proxy-Authorization")
+	t.Setenv("GUARDIAN_HEADER_VALUE", encoded)
+	policy := guardianCredentialPolicy{values: []string{secret}}
+	tests := []struct {
+		name    string
+		header  string
+		value   string
+		forward bool
+	}{
+		{"basic", "Authorization", "Basic " + encoded, true},
+		{"proxy and whitespace", "proxy-authorization", "\tbAsIc  " + encoded + " \t", true},
+		{"no password", "Authorization", "Basic " + noPassword, true},
+		{"expanded name and value", "${GUARDIAN_HEADER_NAME}", "Basic ${GUARDIAN_HEADER_VALUE}", true},
+		{"direct bearer", "Authorization", "Bearer " + secret, true},
+		{"direct other header", "X-Custom", secret, true},
+		{"other scheme", "Authorization", "Bearer " + encoded, false},
+		{"wrong header", "X-Authorization", "Basic " + encoded, false},
+		{"invalid basic", "Authorization", "Basic !!!", false},
+		{"bare token", "Authorization", encoded, false},
+		{"extra field", "Authorization", "Basic " + encoded + " extra", false},
+		{"unrelated basic", "Authorization", "Basic " + base64.StdEncoding.EncodeToString([]byte("user:ordinary")), false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.forward, policy.headerForwardsCredentials(tt.header, tt.value))
+		})
+	}
+}
+
 func TestGuardianConfigValidation(t *testing.T) {
 	tests := []struct {
 		name   string
@@ -792,7 +825,7 @@ func TestGuardianHeaderForwardingCharacterization(t *testing.T) {
 	}
 }
 
-func TestEffectiveContainerRuntimeArgs(t *testing.T) {
+func TestGuardianEffectiveContainerRuntimeArgs(t *testing.T) {
 	tests := []struct {
 		name   string
 		server ServerConfig

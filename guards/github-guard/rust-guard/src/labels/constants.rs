@@ -524,6 +524,11 @@ pub mod tool_names {
     pub const GET_RELEASE_BY_TAG: &str = "get_release_by_tag";
     pub const LIST_NOTIFICATIONS: &str = "list_notifications";
     pub const GET_NOTIFICATION_DETAILS: &str = "get_notification_details";
+    pub const DISMISS_NOTIFICATION: &str = "dismiss_notification";
+    pub const MARK_ALL_NOTIFICATIONS_READ: &str = "mark_all_notifications_read";
+    pub const MANAGE_NOTIFICATION_SUBSCRIPTION: &str = "manage_notification_subscription";
+    pub const MANAGE_REPOSITORY_NOTIFICATION_SUBSCRIPTION: &str =
+        "manage_repository_notification_subscription";
     pub const SEARCH_REPOSITORIES: &str = "search_repositories";
     pub const SEARCH_CODE: &str = "search_code";
     pub const SEARCH_CODE_FF_FIELDS_PARAM: &str = "search_code_ff_fields_param";

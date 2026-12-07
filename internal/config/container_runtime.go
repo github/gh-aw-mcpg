@@ -164,7 +164,8 @@ func containerRuntimeArgs(args []string) ([]string, bool) {
 	return nil, false
 }
 
-// EffectiveContainerRuntimeArgs returns explicit or inferred container runtime arguments.
+// EffectiveContainerRuntimeArgs returns explicit runtime arguments, parsed
+// runtime options, or the original arguments if parsing cannot find an image.
 func (s *ServerConfig) EffectiveContainerRuntimeArgs() []string {
 	if s.ContainerRuntimeArgs != nil {
 		return s.ContainerRuntimeArgs

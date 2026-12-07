@@ -238,27 +238,6 @@ func (p guardianCredentialPolicy) dockerEnvForwardsCredentials(args []string) bo
 	return unbounded || forwards
 }
 
-// SplitAuthorizationHeader extracts the scheme and value from an authorization header.
-func SplitAuthorizationHeader(name, header string) (scheme, value string, ok bool) {
-	if !strings.EqualFold(name, "Authorization") && !strings.EqualFold(name, "Proxy-Authorization") {
-		return "", "", false
-	}
-	fields := strings.Fields(header)
-	if len(fields) != 2 {
-		return "", "", false
-	}
-	return fields[0], fields[1], true
-}
-
-// DecodeBasicCredential decodes a Basic scheme value, without requiring a password.
-func DecodeBasicCredential(scheme, value string) (string, bool) {
-	if !strings.EqualFold(scheme, "Basic") {
-		return "", false
-	}
-	decoded, err := base64.StdEncoding.DecodeString(value)
-	return string(decoded), err == nil
-}
-
 func (p guardianCredentialPolicy) headerForwardsCredentials(name, header string) bool {
 	if p.containsCredential(name) || p.containsCredential(header) {
 		return true

@@ -513,6 +513,39 @@ func TestGuardianPreservesNonSecretSettings(t *testing.T) {
 	assert.NotContains(t, string(raw), "another-private-value")
 }
 
+func TestGuardianCredentialsAuthorizationHeaders(t *testing.T) {
+	basic := base64.StdEncoding.EncodeToString([]byte("user:password"))
+	noPassword := base64.StdEncoding.EncodeToString([]byte("user"))
+	t.Setenv("HEADER_VALUE", basic)
+	tests := []struct {
+		name   string
+		header string
+		value  string
+		extra  []string
+	}{
+		{"basic", "Authorization", "Basic " + basic, []string{basic, "user:password", "password"}},
+		{"proxy and whitespace", "proxy-authorization", "\tbAsIc  " + basic + " \t", []string{basic, "user:password", "password"}},
+		{"no password", "Authorization", "Basic " + noPassword, []string{noPassword, "user"}},
+		{"empty password", "Authorization", "Basic " + base64.StdEncoding.EncodeToString([]byte("user:")), []string{base64.StdEncoding.EncodeToString([]byte("user:")), "user:", ""}},
+		{"bearer", "Authorization", "Bearer " + "opaque", []string{"opaque"}},
+		{"other scheme", "Authorization", "Digest " + basic, []string{basic}},
+		{"invalid basic", "Authorization", "Basic !!!", []string{"!!!"}},
+		{"bare token", "Authorization", "opaque", nil},
+		{"extra field", "Authorization", "Basic " + basic + " extra", nil},
+		{"other header", "X-Authorization", "Basic " + basic, nil},
+		{"not expanded", "Authorization", "Basic ${HEADER_VALUE}", []string{"${HEADER_VALUE}"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg := &config.Config{Servers: map[string]*config.ServerConfig{
+				"backend": {Headers: map[string]string{tt.header: tt.value}},
+			}}
+			want := append([]string{tt.value}, tt.extra...)
+			assert.ElementsMatch(t, want, guardianCredentials(cfg))
+		})
+	}
+}
+
 func TestGuardianRedactsBareBackendBearerCredential(t *testing.T) {
 	const opaqueCredential = "opaque-service-access-value"
 	for _, rpcError := range []bool{false, true} {
