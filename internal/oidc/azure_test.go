@@ -22,6 +22,56 @@ type testAssertionSource struct {
 	calls int32
 }
 
+type azureTestTransport struct {
+	body io.ReadCloser
+}
+
+func (t azureTestTransport) RoundTrip(*http.Request) (*http.Response, error) {
+	return &http.Response{StatusCode: http.StatusOK, Body: t.body, Header: make(http.Header)}, nil
+}
+
+type azureTestBody struct {
+	io.Reader
+	closeErr error
+	closed   bool
+}
+
+func (b *azureTestBody) Close() error {
+	b.closed = true
+	return b.closeErr
+}
+
+type azureFailReader struct{}
+
+func (azureFailReader) Read([]byte) (int, error) {
+	return 0, io.ErrUnexpectedEOF
+}
+
+func TestAzureExchangeReadAndCloseErrors(t *testing.T) {
+	closeErr := errors.New("close failed")
+	tests := []struct {
+		name    string
+		reader  io.Reader
+		wantErr error
+		message string
+	}{
+		{name: "read before close", reader: azureFailReader{}, wantErr: io.ErrUnexpectedEOF, message: "failed to read Entra token response"},
+		{name: "close before oversize", reader: strings.NewReader(strings.Repeat("x", maxAzureTokenResponseBytes+1)), wantErr: closeErr, message: "failed to close Entra token response"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			body := &azureTestBody{Reader: tt.reader, closeErr: closeErr}
+			provider := NewAzureProvider(&testAssertionSource{}, "tenant", "client", "scope", "")
+			provider.httpClient = &http.Client{Transport: azureTestTransport{body: body}}
+
+			_, _, err := provider.exchange(context.Background(), "assertion")
+			require.ErrorIs(t, err, tt.wantErr)
+			assert.ErrorContains(t, err, tt.message)
+			assert.True(t, body.closed)
+		})
+	}
+}
+
 type failingAssertionSource struct {
 	err   error
 	calls int32

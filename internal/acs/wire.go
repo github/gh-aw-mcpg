@@ -10,12 +10,12 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
-	"io"
 	"net/http"
 	"net/url"
 	"slices"
 	"time"
 
+	"github.com/github/gh-aw-mcpg/internal/httputil"
 	"github.com/gowebpki/jcs"
 )
 
@@ -218,12 +218,12 @@ func (i *Invocation) exchange(ctx context.Context, method, id string, payload ma
 	if response.ContentLength > maxEnvelopeBytes {
 		return nil, ErrSize
 	}
-	raw, err = io.ReadAll(io.LimitReader(response.Body, maxEnvelopeBytes+1))
+	raw, err = httputil.ReadLimitedBody(response.Body, maxEnvelopeBytes)
+	if errors.Is(err, httputil.ErrBodyTooLarge) {
+		return nil, ErrSize
+	}
 	if err != nil {
 		return nil, transportError(ctx, err)
-	}
-	if len(raw) > maxEnvelopeBytes {
-		return nil, ErrSize
 	}
 	// A response completing after the budget never authorizes a tool.
 	if ctx.Err() != nil {
