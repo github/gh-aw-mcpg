@@ -172,6 +172,69 @@ func TestGuardianScopeValidation(t *testing.T) {
 	require.ErrorContains(t, cfg.ValidateGuardian(), "timeoutMs")
 }
 
+func TestGuardianGatewayAndRuntimeValidationParity(t *testing.T) {
+	t.Setenv("GUARDIAN_TEST_SECRET", "isolated-secret")
+	const agentError = "guardian deployment credentials must not be used as agent credentials"
+	const runtimeError = "guardian deployment credentials must not be forwarded to MCP servers"
+	tests := []struct {
+		name string
+		gw   *GatewayConfig
+		want string
+	}{
+		{"nil gateway", nil, ""},
+		{"safe gateway", &GatewayConfig{AgentID: "agent", ContainerRuntimeArgs: []string{"--env=OTHER=safe"}}, ""},
+		{"agent ID", &GatewayConfig{AgentID: "${GUARDIAN_TEST_SECRET}"}, agentError},
+		{"API key", &GatewayConfig{APIKey: "isolated-secret"}, agentError},
+		{"agent IDs", &GatewayConfig{AgentIDs: []string{"agent", "${GUARDIAN_TEST_SECRET}"}}, agentError},
+		{"runtime command", &GatewayConfig{ContainerRuntimeCommand: "${GUARDIAN_TEST_SECRET}"}, runtimeError},
+		{"runtime argument", &GatewayConfig{ContainerRuntimeArgs: []string{"--label=isolated-secret"}}, runtimeError},
+		{"runtime environment", &GatewayConfig{ContainerRuntimeArgs: []string{"-e", "GUARDIAN_TEST_SECRET"}}, runtimeError},
+		{"agent before runtime", &GatewayConfig{AgentID: "${GUARDIAN_TEST_SECRET}", ContainerRuntimeArgs: []string{"-e", "GUARDIAN_TEST_SECRET"}}, agentError},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg := &Config{Guardian: validGuardianConfig(), Gateway: tt.gw}
+			stdin := &StdinConfig{Guardian: validGuardianConfig()}
+			if tt.gw != nil {
+				stdin.Gateway = &StdinGatewayConfig{
+					AgentID: tt.gw.AgentID, APIKey: tt.gw.APIKey, AgentIDs: tt.gw.AgentIDs,
+					ContainerRuntimeCommand: tt.gw.ContainerRuntimeCommand, ContainerRuntimeArgs: tt.gw.ContainerRuntimeArgs,
+				}
+			}
+			for _, err := range []error{cfg.ValidateGuardian(), validateGuardianStdinForwarding(stdin)} {
+				if tt.want == "" {
+					require.NoError(t, err)
+				} else {
+					require.EqualError(t, err, tt.want)
+				}
+			}
+		})
+	}
+}
+
+func TestGuardianServerValidationPrecedesGatewayValidation(t *testing.T) {
+	const forwardedError = "guardian deployment credentials must not be forwarded to MCP servers"
+	gw := &GatewayConfig{AgentID: "${GUARDIAN_TEST_SECRET}"}
+	cfg := &Config{
+		Guardian: validGuardianConfig(), Gateway: gw,
+		Servers: map[string]*ServerConfig{"backend": {Env: map[string]string{"GUARDIAN_TEST_SECRET": ""}}},
+	}
+	require.EqualError(t, cfg.ValidateGuardian(), forwardedError)
+	for _, server := range []*StdinServerConfig{
+		{Env: map[string]string{"GUARDIAN_TEST_SECRET": ""}},
+		{Entrypoint: "${GUARDIAN_TEST_SECRET}"},
+		{Container: "${GUARDIAN_TEST_SECRET}"},
+		{Mounts: []string{"${GUARDIAN_TEST_SECRET}"}},
+		{EntrypointArgs: []string{"${GUARDIAN_TEST_SECRET}"}},
+	} {
+		stdin := &StdinConfig{
+			Guardian: validGuardianConfig(), Gateway: &StdinGatewayConfig{AgentID: gw.AgentID},
+			MCPServers: map[string]*StdinServerConfig{"backend": server},
+		}
+		require.EqualError(t, validateGuardianStdinForwarding(stdin), forwardedError)
+	}
+}
+
 func TestGuardianConfigUnmarshalJSON(t *testing.T) {
 	tests := []struct {
 		name  string
