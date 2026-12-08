@@ -297,6 +297,7 @@ func TestTryApplyToolResponseFilter_FailOpen(t *testing.T) {
 		{name: "halt with error", filter: "halt_error(1)"},
 		{name: "empty", filter: "empty"},
 		{name: "multiple outputs", filter: "., ."},
+		{name: "non-JSON output", filter: "infinite"},
 	}
 
 	for _, tt := range tests {
