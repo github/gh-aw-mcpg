@@ -3,6 +3,7 @@ package guard
 import (
 	"bytes"
 	"context"
+	"runtime"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -337,12 +338,51 @@ func TestWasmGuard_NewSessionGuardHasIndependentRuntime(t *testing.T) {
 	require.NoError(t, err)
 	sessionGuard, ok := cloned.(*WasmGuard)
 	require.True(t, ok)
-	t.Cleanup(func() { require.NoError(t, sessionGuard.Close(ctx)) })
 
 	assert.NotSame(t, template, sessionGuard)
 	assert.NotEqual(t, template.runtime, sessionGuard.runtime)
 	assert.NotEqual(t, template.module, sessionGuard.module)
 	assert.Equal(t, template.name, sessionGuard.name)
+	require.NoError(t, sessionGuard.Close(ctx))
+	assert.True(t, sessionGuard.module.IsClosed())
+	assert.False(t, template.module.IsClosed())
+}
+
+// BenchmarkWasmGuardSessionMemory measures retained Go heap for idle isolated
+// guards after each has executed once, using the minimal direct-memory fixture.
+func BenchmarkWasmGuardSessionMemory(b *testing.B) {
+	const sessions = 64
+	ctx := context.Background()
+	template, err := NewWasmGuardWithOptions(ctx, "session-memory", fullGuardWasm, nil, nil)
+	require.NoError(b, err)
+	defer func() { require.NoError(b, template.Close(ctx)) }()
+
+	var retained uint64
+	for range b.N {
+		runtime.GC()
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
+
+		instances := make([]*WasmGuard, 0, sessions)
+		for range sessions {
+			instance, err := template.NewSessionGuard(ctx)
+			require.NoError(b, err)
+			g := instance.(*WasmGuard)
+			instances = append(instances, g)
+			_, err = g.callWasmGuardFunction(ctx, "label_agent", nil, map[string]any{})
+			require.NoError(b, err)
+		}
+
+		runtime.GC()
+		runtime.ReadMemStats(&after)
+		if after.HeapAlloc > before.HeapAlloc {
+			retained += after.HeapAlloc - before.HeapAlloc
+		}
+		for _, g := range instances {
+			require.NoError(b, g.Close(ctx))
+		}
+	}
+	b.ReportMetric(float64(retained)/float64(b.N*sessions), "retained-B/session")
 }
 
 // TestLabelAgent_InvalidJSONResponse verifies that LabelAgent returns an error when
