@@ -148,13 +148,7 @@ func (cfg *Config) ValidateGuardian() error {
 			return errors.New("guardian deployment credentials must not be forwarded to MCP servers")
 		}
 	}
-	if cfg.Gateway != nil && policy.gatewayForwardsCredentials(cfg.Gateway.AgentID, cfg.Gateway.APIKey, cfg.Gateway.AgentIDs) {
-		return errors.New("guardian deployment credentials must not be used as agent credentials")
-	}
-	if cfg.Gateway != nil && policy.runtimeForwardsCredentials(cfg.Gateway.ContainerRuntimeCommand, cfg.Gateway.ContainerRuntimeArgs) {
-		return errors.New("guardian deployment credentials must not be forwarded to MCP servers")
-	}
-	return nil
+	return policy.gatewayAndRuntimeError(cfg.Gateway)
 }
 
 type guardianCredentialPolicy struct {
@@ -289,6 +283,19 @@ func (p guardianCredentialPolicy) runtimeForwardsCredentials(command string, arg
 	return p.containsCredential(command) || p.argsForwardCredentials(args) || p.dockerEnvForwardsCredentials(args)
 }
 
+func (p guardianCredentialPolicy) gatewayAndRuntimeError(gw *GatewayConfig) error {
+	if gw == nil {
+		return nil
+	}
+	if p.gatewayForwardsCredentials(gw.AgentID, gw.APIKey, gw.AgentIDs) {
+		return errors.New("guardian deployment credentials must not be used as agent credentials")
+	}
+	if p.runtimeForwardsCredentials(gw.ContainerRuntimeCommand, gw.ContainerRuntimeArgs) {
+		return errors.New("guardian deployment credentials must not be forwarded to MCP servers")
+	}
+	return nil
+}
+
 func validateGuardianStdinForwarding(cfg *StdinConfig) error {
 	if cfg.Guardian == nil {
 		return nil
@@ -312,13 +319,13 @@ func validateGuardianStdinForwarding(cfg *StdinConfig) error {
 			return errors.New("guardian deployment credentials must not be forwarded to MCP servers")
 		}
 	}
-	if cfg.Gateway != nil && policy.gatewayForwardsCredentials(cfg.Gateway.AgentID, cfg.Gateway.APIKey, cfg.Gateway.AgentIDs) {
-		return errors.New("guardian deployment credentials must not be used as agent credentials")
+	if cfg.Gateway == nil {
+		return nil
 	}
-	if cfg.Gateway != nil && policy.runtimeForwardsCredentials(cfg.Gateway.ContainerRuntimeCommand, cfg.Gateway.ContainerRuntimeArgs) {
-		return errors.New("guardian deployment credentials must not be forwarded to MCP servers")
-	}
-	return nil
+	return policy.gatewayAndRuntimeError(&GatewayConfig{
+		AgentID: cfg.Gateway.AgentID, APIKey: cfg.Gateway.APIKey, AgentIDs: cfg.Gateway.AgentIDs,
+		ContainerRuntimeCommand: cfg.Gateway.ContainerRuntimeCommand, ContainerRuntimeArgs: cfg.Gateway.ContainerRuntimeArgs,
+	})
 }
 
 func validateGuardianEndpoint(endpoint string) error {
