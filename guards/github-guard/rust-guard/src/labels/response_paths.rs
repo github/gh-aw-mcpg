@@ -518,6 +518,32 @@ struct RepoItemsContext<'a> {
     default_repo_private: bool,
 }
 
+impl RepoItemsContext<'_> {
+    /// Build the `PathLabelResult` tail shared by the PR and issue item arms.
+    fn to_path_result(
+        &self,
+        labeled_paths: Vec<crate::PathLabel>,
+        description: &str,
+        ctx: &PolicyContext,
+    ) -> PathLabelResult {
+        PathLabelResult {
+            labeled_paths,
+            default_labels: Some(crate::ResourceLabels {
+                description: description.to_string(),
+                secrecy: self.default_secrecy_shared.clone(),
+                integrity: if self.default_repo_private {
+                    writer_integrity(&self.default_repo, ctx)
+                } else {
+                    none_integrity(&self.default_repo, ctx)
+                }
+                .into(),
+            }),
+            items_path: (!self.items_path.is_empty()).then_some(self.items_path),
+            items_paths: None,
+        }
+    }
+}
+
 /// Resolve shared repository collection context for issue/PR-style responses.
 ///
 /// `tool_name` identifies the currently executing tool. `search_tool_name` is the
@@ -935,22 +961,11 @@ pub fn label_response_paths(
                     });
                 }
 
-                return Some(PathLabelResult {
+                return Some(repo_item_ctx.to_path_result(
                     labeled_paths,
-                    default_labels: Some(crate::ResourceLabels {
-                        description: desc_default::PULL_REQUEST.to_string(),
-                        secrecy: repo_item_ctx.default_secrecy_shared.clone(),
-                        integrity: if repo_item_ctx.default_repo_private {
-                            writer_integrity(&repo_item_ctx.default_repo, ctx)
-                        } else {
-                            none_integrity(&repo_item_ctx.default_repo, ctx)
-                        }
-                        .into(),
-                    }),
-                    items_path: (!repo_item_ctx.items_path.is_empty())
-                        .then_some(repo_item_ctx.items_path),
-                    items_paths: None,
-                });
+                    desc_default::PULL_REQUEST,
+                    ctx,
+                ));
             }
         }
 
@@ -1046,22 +1061,7 @@ pub fn label_response_paths(
                     });
                 }
 
-                return Some(PathLabelResult {
-                    labeled_paths,
-                    default_labels: Some(crate::ResourceLabels {
-                        description: desc_default::ISSUE.to_string(),
-                        secrecy: repo_item_ctx.default_secrecy_shared.clone(),
-                        integrity: if repo_item_ctx.default_repo_private {
-                            writer_integrity(&repo_item_ctx.default_repo, ctx)
-                        } else {
-                            none_integrity(&repo_item_ctx.default_repo, ctx)
-                        }
-                        .into(),
-                    }),
-                    items_path: (!repo_item_ctx.items_path.is_empty())
-                        .then_some(repo_item_ctx.items_path),
-                    items_paths: None,
-                });
+                return Some(repo_item_ctx.to_path_result(labeled_paths, desc_default::ISSUE, ctx));
             }
         }
 
@@ -1471,6 +1471,63 @@ mod tests {
 
     fn ctx() -> PolicyContext {
         PolicyContext::default()
+    }
+
+    #[test]
+    fn repo_items_path_result_preserves_labels_and_paths() {
+        let policy = ctx();
+        let repo = "octocat/hello-world";
+        for description in [desc_default::PULL_REQUEST, desc_default::ISSUE] {
+            for default_repo_private in [false, true] {
+                for (items_path, expected_path) in [("", None), ("/items", Some("/items"))] {
+                    let repo_item_ctx = RepoItemsContext {
+                        limited_items: &[],
+                        items_path,
+                        default_repo: repo.to_string(),
+                        default_secrecy_shared: vec!["private-repo".to_string()].into(),
+                        default_repo_private,
+                    };
+                    let item_labels = repo_default_labels(
+                        "item",
+                        vec!["item-secrecy".to_string()].into(),
+                        reader_integrity(repo, &policy),
+                    );
+                    let result = repo_item_ctx.to_path_result(
+                        vec![crate::PathLabel {
+                            path: make_item_path(items_path, 0),
+                            labels: item_labels.clone(),
+                        }],
+                        description,
+                        &policy,
+                    );
+
+                    assert_eq!(result.labeled_paths.len(), 1);
+                    assert_eq!(result.labeled_paths[0].path, format!("{items_path}/0"));
+                    assert_eq!(
+                        result.labeled_paths[0].labels.description,
+                        item_labels.description
+                    );
+                    assert_eq!(result.labeled_paths[0].labels.secrecy, item_labels.secrecy);
+                    assert_eq!(
+                        result.labeled_paths[0].labels.integrity,
+                        item_labels.integrity
+                    );
+                    let defaults = result.default_labels.unwrap();
+                    assert_eq!(defaults.description, description);
+                    assert_eq!(defaults.secrecy, repo_item_ctx.default_secrecy_shared);
+                    assert_eq!(
+                        defaults.integrity,
+                        if default_repo_private {
+                            writer_integrity(repo, &policy)
+                        } else {
+                            none_integrity(repo, &policy)
+                        }
+                    );
+                    assert_eq!(result.items_path, expected_path);
+                    assert!(result.items_paths.is_none());
+                }
+            }
+        }
     }
 
     #[test]
