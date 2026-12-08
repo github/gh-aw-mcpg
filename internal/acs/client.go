@@ -20,7 +20,10 @@ import (
 
 	"github.com/github/gh-aw-mcpg/internal/config"
 	"github.com/github/gh-aw-mcpg/internal/httputil"
+	"github.com/github/gh-aw-mcpg/internal/logger"
 )
+
+var logClient = logger.ForFile()
 
 const (
 	// ProtocolVersion is the only ACS wire version supported by this client.
@@ -118,6 +121,7 @@ func NewClient(cfg *config.GuardianConfig) (*Client, error) {
 	if cfg == nil {
 		return nil, configError("guardian settings are missing")
 	}
+	logClient.Printf("Creating ACS client: timeoutMs=%d, servers=%d, includePayloads=%t", cfg.TimeoutMS, len(cfg.Servers), cfg.IncludePayloads)
 	copyCfg := *cfg
 	copyCfg.Servers = slices.Clone(cfg.Servers)
 	if cfg.InspectResults != nil {
@@ -125,6 +129,7 @@ func NewClient(cfg *config.GuardianConfig) (*Client, error) {
 		copyCfg.InspectResults = &enabled
 	}
 	if err := copyCfg.Validate(); err != nil {
+		logClient.Print("Guardian configuration validation failed")
 		for _, field := range []string{"endpoint", "secretEnv", "tokenEnv", "keyId", "timeoutMs", "protocolVersion", "caCertFile", "servers"} {
 			if strings.HasPrefix(err.Error(), "guardian."+field+" ") {
 				return nil, configError("invalid guardian." + field)
@@ -158,6 +163,7 @@ func NewClient(cfg *config.GuardianConfig) (*Client, error) {
 	}
 	tlsConfig := httputil.NewClientTLSConfig()
 	if copyCfg.CACertFile != "" {
+		logClient.Print("Loading custom CA certificate for ACS client")
 		pemBytes, err := os.ReadFile(copyCfg.CACertFile)
 		if err != nil {
 			return nil, configError("guardian.caCertFile could not be read")
@@ -209,6 +215,7 @@ func NewClient(cfg *config.GuardianConfig) (*Client, error) {
 			credentials = append(credentials, value)
 		}
 	}
+	logClient.Printf("ACS client ready: inspectResults=%t, scopedServers=%d, redactedCredentials=%d", client.inspectResults, len(client.servers), len(credentials))
 	return client.WithCredentials(credentials...), nil
 }
 
@@ -290,11 +297,14 @@ func (c *Client) NewInvocation(serverID, toolName string, args any) (*Invocation
 		return nil, ErrConfig
 	}
 	if !c.InScope(serverID) {
+		logClient.Printf("Server out of Guardian scope, skipping invocation: serverID=%s", serverID)
 		return nil, ErrOutOfScope
 	}
 	if serverID == "" || toolName == "" {
+		logClient.Print("Rejecting invocation: serverID or toolName is empty")
 		return nil, ErrArguments
 	}
+	logClient.Printf("Creating ACS invocation: serverID=%s, toolName=%s", serverID, toolName)
 	var raw []byte
 	var err error
 	if message, ok := args.(json.RawMessage); ok {
