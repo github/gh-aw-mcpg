@@ -297,22 +297,24 @@ func tryApplyToolResponseFilter(
 		return result, data
 	}
 
+	fallback := func(stage string, err error) (*sdk.CallToolResult, any) {
+		logger.LogWarn("payload", "%s, returning original response: tool=%s, queryID=%s, error=%v",
+			stage, toolName, queryID, sanitize.RedactErrorForLog(err))
+		return result, data
+	}
+
 	if result != nil && len(result.Content) > 0 {
 		if textContent, ok := result.Content[0].(*sdk.TextContent); ok {
 			var textPayload any
 			if err := json.Unmarshal([]byte(textContent.Text), &textPayload); err == nil {
 				filteredPayload, filterErr := applyToolResponseFilter(ctx, filterCode, textPayload)
 				if filterErr != nil {
-					logger.LogWarn("payload", "Failed to apply tool response filter to text payload, returning original response: tool=%s, queryID=%s, error=%v",
-						toolName, queryID, sanitize.RedactErrorForLog(filterErr))
-					return result, data
+					return fallback("Failed to apply tool response filter to text payload", filterErr)
 				}
 
 				filteredJSON, marshalErr := json.Marshal(filteredPayload)
 				if marshalErr != nil {
-					logger.LogWarn("payload", "Failed to marshal filtered text payload, returning original response: tool=%s, queryID=%s, error=%v",
-						toolName, queryID, sanitize.RedactErrorForLog(marshalErr))
-					return result, data
+					return fallback("Failed to marshal filtered text payload", marshalErr)
 				}
 
 				return rewriteFilteredTextPayload(result, data, string(filteredJSON))
@@ -322,16 +324,12 @@ func tryApplyToolResponseFilter(
 
 	filteredData, filterErr := applyToolResponseFilter(ctx, filterCode, data)
 	if filterErr != nil {
-		logger.LogWarn("payload", "Failed to apply tool response filter, returning original response: tool=%s, queryID=%s, error=%v",
-			toolName, queryID, sanitize.RedactErrorForLog(filterErr))
-		return result, data
+		return fallback("Failed to apply tool response filter", filterErr)
 	}
 
 	filteredResult, convertErr := mcp.ConvertToCallToolResult(filteredData)
 	if convertErr != nil {
-		logger.LogWarn("payload", "Failed to rebuild filtered tool response, returning original response: tool=%s, queryID=%s, error=%v",
-			toolName, queryID, sanitize.RedactErrorForLog(convertErr))
-		return result, data
+		return fallback("Failed to rebuild filtered tool response", convertErr)
 	}
 
 	// Filtering rewrites the primary serialized JSON payload from the first
