@@ -1,6 +1,7 @@
 package config
 
 import (
+	"crypto/sha256"
 	"fmt"
 	"strings"
 	"testing"
@@ -890,6 +891,12 @@ func TestSchemaConfiguration(t *testing.T) {
 	require.NoError(t, err, "Validation should succeed with embedded schema")
 
 	t.Logf("Embedded schema size: %d bytes", len(embeddedSchemaBytes))
+}
+
+func TestEmbeddedSchemaReference(t *testing.T) {
+	assert.Equal(t, "https://raw.githubusercontent.com/github/gh-aw-mcpg/349d25a3c537a7326ea7cacd837b50f587552c3d/internal/config/schema/mcp-gateway-config.schema.json", SchemaURL)
+	assert.Equal(t, "8f525f98362028747cfc6ceb82bdca348eb92e690710b4477afd24a8366dd93a", fmt.Sprintf("%x", sha256.Sum256(embeddedSchemaBytes)),
+		"update the pinned reference and digest when changing the embedded schema")
 }
 
 // TestFixSchemaBytes_keepaliveInterval verifies that keepaliveInterval is accepted by

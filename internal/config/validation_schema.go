@@ -25,11 +25,8 @@ import (
 // previously needed to fetch it from GitHub, improving startup reliability and removing
 // a potential point of failure in network-restricted environments.
 //
-// To update the schema to a newer version:
-//  1. Download the new schema from https://github.com/github/gh-aw/releases
-//  2. Replace internal/config/schema/mcp-gateway-config.schema.json
-//  3. Update the version comment above
-//  4. Run tests to ensure compatibility: make test
+// When updating the schema, review upstream changes against the gateway-specific
+// constraints, update the pinned SchemaURL and its digest test, and run make test.
 //
 //go:embed schema/mcp-gateway-config.schema.json
 var embeddedSchemaBytes []byte
