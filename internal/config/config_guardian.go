@@ -13,7 +13,11 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/github/gh-aw-mcpg/internal/logger"
 )
+
+var logGuardianCfg = logger.ForFile()
 
 const (
 	// DefaultGuardianTimeoutMS bounds each Guardian inspection request.
@@ -63,9 +67,11 @@ func init() {
 
 func (g *GuardianConfig) applyDefaults() {
 	if g.TimeoutMS == 0 {
+		logGuardianCfg.Printf("Applying default guardian timeout: %dms", DefaultGuardianTimeoutMS)
 		g.TimeoutMS = DefaultGuardianTimeoutMS
 	}
 	if g.ProtocolVersion == "" {
+		logGuardianCfg.Printf("Applying default guardian protocol version: %s", GuardianProtocolVersion)
 		g.ProtocolVersion = GuardianProtocolVersion
 	}
 }
@@ -94,7 +100,9 @@ func (g *GuardianConfig) Validate() error {
 		return nil
 	}
 	g.applyDefaults()
+	logGuardianCfg.Printf("Validating guardian config: timeoutMs=%d, scopedServers=%d", g.TimeoutMS, len(g.Servers))
 	if err := validateGuardianEndpoint(g.Endpoint); err != nil {
+		logGuardianCfg.Print("Guardian endpoint validation failed")
 		return err
 	}
 	if !guardianEnvNamePattern.MatchString(g.SecretEnv) {
@@ -132,8 +140,10 @@ func (g *GuardianConfig) Validate() error {
 // A nil Guardian disables the feature; an empty server scope covers all servers.
 func (cfg *Config) ValidateGuardian() error {
 	if cfg.Guardian == nil {
+		logGuardianCfg.Print("Guardian not configured, skipping validation")
 		return nil
 	}
+	logGuardianCfg.Printf("Validating guardian against %d configured servers", len(cfg.Servers))
 	if err := cfg.Guardian.Validate(); err != nil {
 		return err
 	}
@@ -300,6 +310,7 @@ func validateGuardianStdinForwarding(cfg *StdinConfig) error {
 	if cfg.Guardian == nil {
 		return nil
 	}
+	logGuardianCfg.Printf("Validating guardian credential forwarding for %d stdin servers", len(cfg.MCPServers))
 	guardian := *cfg.Guardian
 	if err := guardian.Validate(); err != nil {
 		return err
@@ -382,6 +393,7 @@ func expandStdinVariables(data []byte) ([]byte, error) {
 	if !present {
 		return ExpandRawJSONVariables(data)
 	}
+	logGuardianCfg.Print("Guardian section present, excluding it from variable expansion")
 	var parsed *GuardianConfig
 	if err := json.Unmarshal(guardian, &parsed); err != nil {
 		return nil, err
