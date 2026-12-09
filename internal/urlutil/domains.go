@@ -68,6 +68,11 @@ func collectURLDomains(value any, domains map[string]struct{}) {
 
 // ExtractURLDomains extracts unique URL hostnames from a string.
 func ExtractURLDomains(text string) []string {
+	// Cheap necessary condition for urlPattern; skips the regex scan for the
+	// common case of strings that contain no URL at all.
+	if !strings.Contains(text, "://") {
+		return nil
+	}
 	matches := urlPattern.FindAllString(text, -1)
 	if len(matches) == 0 {
 		return nil

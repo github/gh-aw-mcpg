@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/github/gh-aw-mcpg/internal/logger"
@@ -393,6 +394,19 @@ func TestExtractURLDomainsFromValue(t *testing.T) {
 			t.Parallel()
 			got := ExtractURLDomainsFromValue(tt.value)
 			assert.Equal(t, tt.want, got)
+		})
+	}
+}
+
+func BenchmarkExtractURLDomains(b *testing.B) {
+	noURL := strings.Repeat("The quick brown fox jumps over the lazy dog. ", 200)
+	withURL := noURL + "see https://example.com/path for details"
+	for name, text := range map[string]string{"NoURL": noURL, "WithURL": withURL} {
+		b.Run(name, func(b *testing.B) {
+			b.ReportAllocs()
+			for i := 0; i < b.N; i++ {
+				ExtractURLDomains(text)
+			}
 		})
 	}
 }
