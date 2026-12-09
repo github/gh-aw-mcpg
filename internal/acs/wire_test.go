@@ -213,8 +213,8 @@ func TestTransportErrorClassifiesTimeouts(t *testing.T) {
 	require.ErrorIs(t, transportError(canceled, errors.New("socket reset")), ErrTimeout)
 	require.ErrorIs(t, transportError(live, context.DeadlineExceeded), ErrTimeout)
 	require.ErrorIs(t, transportError(live, context.Canceled), ErrTimeout)
-	assert.ErrorIs(t, transportError(live, &net.OpError{Op: "read", Err: timeoutErr{}}), ErrTimeout)
-	assert.ErrorIs(t, transportError(live, errors.New("connection refused")), ErrTransport)
+	require.ErrorIs(t, transportError(live, &net.OpError{Op: "read", Err: timeoutErr{}}), ErrTimeout)
+	require.ErrorIs(t, transportError(live, errors.New("connection refused")), ErrTransport)
 }
 
 type timeoutErr struct{}
