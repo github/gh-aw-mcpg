@@ -1,9 +1,12 @@
 package acs
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
+	"net"
 	"strings"
 	"testing"
 
@@ -136,6 +139,88 @@ func TestMACBase64IsStandardAndPadded(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, decoded, 32)
 }
+
+func TestStringsFieldRejectsMissingAndMalformedValues(t *testing.T) {
+	for _, tt := range []struct {
+		name   string
+		object map[string]json.RawMessage
+		ok     bool
+		want   []string
+	}{
+		{name: "missing key", object: map[string]json.RawMessage{}, ok: false},
+		{name: "null array", object: map[string]json.RawMessage{"v": []byte("null")}, ok: false},
+		{name: "non-array", object: map[string]json.RawMessage{"v": []byte(`"a"`)}, ok: false},
+		{name: "non-string element", object: map[string]json.RawMessage{"v": []byte(`["a",1]`)}, ok: false},
+		{name: "null element", object: map[string]json.RawMessage{"v": []byte(`["a",null]`)}, ok: false},
+		{name: "empty array", object: map[string]json.RawMessage{"v": []byte(`[]`)}, ok: true, want: []string{}},
+		{name: "strings", object: map[string]json.RawMessage{"v": []byte(`["a","b"]`)}, ok: true, want: []string{"a", "b"}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			got, ok := stringsField(tt.object, "v")
+			assert.Equal(t, tt.ok, ok)
+			if tt.ok {
+				assert.Equal(t, tt.want, got)
+			}
+		})
+	}
+}
+
+func TestValidHashRequiresLowercaseSHA256Hex(t *testing.T) {
+	valid := strings.Repeat("ab0", 21) + "a"
+	require.Len(t, valid, 64)
+	assert.True(t, validHash(valid))
+	for _, invalid := range []string{
+		"",
+		strings.Repeat("a", 63),
+		strings.Repeat("a", 65),
+		strings.ToUpper(valid),
+		valid[:63] + "g",
+		valid[:63] + "-",
+	} {
+		assert.False(t, validHash(invalid), "hash %q", invalid)
+	}
+}
+
+func TestIntegerValueRejectsNonIntegers(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		raw  string
+		ok   bool
+		want int64
+	}{
+		{name: "integer", raw: "42", ok: true, want: 42},
+		{name: "negative", raw: "-7", ok: true, want: -7},
+		{name: "invalid json", raw: "{", ok: false},
+		{name: "null", raw: "null", ok: false},
+		{name: "fraction", raw: "1.5", ok: false},
+		{name: "string", raw: `"42"`, ok: false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			got, ok := integerValue([]byte(tt.raw))
+			assert.Equal(t, tt.ok, ok)
+			if tt.ok {
+				assert.Equal(t, tt.want, got)
+			}
+		})
+	}
+}
+
+func TestTransportErrorClassifiesTimeouts(t *testing.T) {
+	canceled, cancel := context.WithCancel(context.Background())
+	cancel()
+	live := context.Background()
+
+	require.ErrorIs(t, transportError(canceled, errors.New("socket reset")), ErrTimeout)
+	require.ErrorIs(t, transportError(live, context.DeadlineExceeded), ErrTimeout)
+	require.ErrorIs(t, transportError(live, context.Canceled), ErrTimeout)
+	require.ErrorIs(t, transportError(live, &net.OpError{Op: "read", Err: timeoutErr{}}), ErrTimeout)
+	require.ErrorIs(t, transportError(live, errors.New("connection refused")), ErrTransport)
+}
+
+type timeoutErr struct{}
+
+func (timeoutErr) Error() string { return "i/o timeout" }
+func (timeoutErr) Timeout() bool { return true }
 
 func TestIntegerSchemaUsesCanonicalNumericValue(t *testing.T) {
 	for _, raw := range []string{"10000", "10000.0", "1e4"} {
