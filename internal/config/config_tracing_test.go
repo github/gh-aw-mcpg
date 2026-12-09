@@ -59,6 +59,20 @@ func TestOTEL003_MissingEndpoint_Error(t *testing.T) {
 	assert.ErrorContains(t, err, "endpoint", "error must mention the missing field")
 }
 
+func TestOpenTelemetryInvalidEndpointRedactsSecrets(t *testing.T) {
+	for _, endpoint := range []string{
+		"grpc://" + "traceuser" + ":" + "tracepass" + "@collector.example.com/ingest?key=querysecret#fragsecret",
+		"grpc://" + "traceuser" + ":" + "tracepass" + "@collector.example.com/%zz?key=querysecret",
+	} {
+		err := validateOpenTelemetryConfig(&TracingConfig{Endpoint: endpoint}, true)
+		require.Error(t, err)
+		assert.ErrorContains(t, err, "must use HTTP or HTTPS")
+		for _, secret := range []string{"traceuser", "tracepass", "querysecret", "fragsecret"} {
+			assert.NotContains(t, err.Error(), secret)
+		}
+	}
+}
+
 // T-OTEL-004: Reject non-HTTP(S) endpoint.
 func TestOTEL004_NonHTTPOrHTTPSEndpoint_Error(t *testing.T) {
 	cfg := &TracingConfig{

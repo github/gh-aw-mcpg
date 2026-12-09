@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw-mcpg/internal/logger"
+	"github.com/github/gh-aw-mcpg/internal/sanitize"
 )
 
 var logValidationTracing = logger.ForFile()
@@ -40,9 +41,10 @@ func validateOpenTelemetryConfig(cfg *TracingConfig, enforceHTTPS bool) error {
 	// endpoint MUST be HTTP or HTTPS (spec §4.1.3.7)
 	if enforceHTTPS && cfg.Endpoint != "" {
 		if !strings.HasPrefix(cfg.Endpoint, "https://") && !strings.HasPrefix(cfg.Endpoint, "http://") {
-			logValidationTracing.Printf("Non-HTTP(S) endpoint in opentelemetry config: %s", cfg.Endpoint)
+			endpoint := sanitize.RedactURL(cfg.Endpoint)
+			logValidationTracing.Printf("Non-HTTP(S) endpoint in opentelemetry config: %s", endpoint)
 			return InvalidValue("endpoint",
-				fmt.Sprintf("opentelemetry endpoint must use HTTP or HTTPS, got '%s'", cfg.Endpoint),
+				fmt.Sprintf("opentelemetry endpoint must use HTTP or HTTPS, got '%s'", endpoint),
 				"gateway.opentelemetry.endpoint",
 				"Use an HTTP or HTTPS URL (e.g., \"https://otel-collector.example.com\" or \"http://127.0.0.1:4318\")")
 		}

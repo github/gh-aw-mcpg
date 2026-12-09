@@ -33,6 +33,7 @@ import (
 
 	"github.com/github/gh-aw-mcpg/internal/config"
 	"github.com/github/gh-aw-mcpg/internal/logger"
+	"github.com/github/gh-aw-mcpg/internal/sanitize"
 	"github.com/github/gh-aw-mcpg/internal/util"
 	"github.com/github/gh-aw-mcpg/internal/version"
 )
@@ -40,6 +41,17 @@ import (
 const instrumentationName = "github.com/github/gh-aw-mcpg"
 
 var logTracing = logger.ForFile()
+
+type exporterConstructionError struct {
+	endpoint string
+	err      error
+}
+
+func (e *exporterConstructionError) Error() string {
+	return fmt.Sprintf("endpoint %s: %s", sanitize.RedactURL(e.endpoint), sanitize.RedactErrorForLog(e.err))
+}
+
+func (e *exporterConstructionError) Unwrap() error { return e.err }
 
 // Provider wraps an OpenTelemetry TracerProvider and provides a Shutdown method.
 type Provider struct {
@@ -149,7 +161,7 @@ func InitProvider(ctx context.Context, cfg *config.TracingConfig) (*Provider, er
 			len(activeEndpoints), serviceName, sampleRate)
 	} else {
 		logTracing.Printf("Initializing OTLP tracing: endpoint=%s, service=%s, sampleRate=%.2f",
-			activeEndpoints[0].URL, serviceName, sampleRate)
+			sanitize.RedactURL(activeEndpoints[0].URL), serviceName, sampleRate)
 	}
 
 	// Resolve shared headers applied to all exporters.
@@ -179,8 +191,9 @@ func InitProvider(ctx context.Context, cfg *config.TracingConfig) (*Provider, er
 		}
 		exp, err := otlptracehttp.New(ctx, opts...)
 		if err != nil {
-			logTracing.Printf("Warning: failed to create OTLP exporter for endpoint %s: %v; skipping", ep.URL, err)
-			constructionErrs = append(constructionErrs, fmt.Errorf("endpoint %s: %w", ep.URL, err))
+			safeErr := &exporterConstructionError{endpoint: ep.URL, err: err}
+			logTracing.Printf("Warning: failed to create OTLP exporter for %v; skipping", safeErr)
+			constructionErrs = append(constructionErrs, safeErr)
 			continue
 		}
 		exporters = append(exporters, exp)
