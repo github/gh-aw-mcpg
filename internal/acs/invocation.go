@@ -11,9 +11,12 @@ import (
 	"sync"
 	"time"
 
+	"github.com/github/gh-aw-mcpg/internal/logger"
 	"github.com/github/gh-aw-mcpg/internal/sanitize"
 	"github.com/gowebpki/jcs"
 )
+
+var logInvocation = logger.ForFile()
 
 type invocationState uint8
 
@@ -63,10 +66,13 @@ func (i *Invocation) Authorize(ctx context.Context) (Decision, error) {
 	i.mu.Lock()
 	defer i.mu.Unlock()
 	if i.state != stateCreated {
+		logInvocation.Printf("Authorize rejected: id=%s, invalid state=%d", i.id, i.state)
 		return Decision{}, ErrState
 	}
+	logInvocation.Printf("Authorizing tool call: id=%s, server=%s, tool=%s", i.id, i.serverID, i.toolName)
 	i.state = stateAuthorizing
 	if err := i.hello(ctx); err != nil {
+		logInvocation.Printf("Session negotiation failed: id=%s, code=%s", i.id, ErrorCode(err))
 		i.state = stateFailed
 		return Decision{}, err
 	}
@@ -101,9 +107,11 @@ func (i *Invocation) Authorize(ctx context.Context) (Decision, error) {
 		"mcp_gateway": i.commitment(i.args),
 	})
 	if err != nil {
+		logInvocation.Printf("Authorization request failed: id=%s, code=%s", i.id, ErrorCode(err))
 		i.state = stateFailed
 		return decision, err
 	}
+	logInvocation.Printf("Authorization decision: id=%s, disposition=%s", i.id, decision.Disposition)
 	i.state = stateAuthorized
 	return decision, nil
 }
@@ -120,10 +128,12 @@ func (i *Invocation) InspectWithCredentials(ctx context.Context, result any, val
 	i.mu.Lock()
 	defer i.mu.Unlock()
 	if i.state != stateAuthorized {
+		logInvocation.Printf("Inspect rejected: id=%s, invalid state=%d", i.id, i.state)
 		return Decision{}, ErrState
 	}
 	i.state = stateInspecting
 	if !i.client.inspectResults {
+		logInvocation.Printf("Result inspection disabled, skipping: id=%s", i.id)
 		i.state = stateInspected
 		return Decision{Disposition: "allow"}, nil
 	}
@@ -161,9 +171,11 @@ func (i *Invocation) InspectWithCredentials(ctx context.Context, result any, val
 		"mcp_gateway": commitment,
 	})
 	if err != nil {
+		logInvocation.Printf("Result inspection failed: id=%s, code=%s", i.id, ErrorCode(err))
 		i.state = stateFailed
 		return decision, err
 	}
+	logInvocation.Printf("Result inspection decision: id=%s, disposition=%s, exitStatus=%s", i.id, decision.Disposition, exitStatus)
 	i.state = stateInspected
 	return decision, nil
 }
@@ -180,8 +192,10 @@ func (i *Invocation) Close(ctx context.Context) error {
 	previousState := i.state
 	i.state = stateClosed
 	if !i.started || !i.methods[endMethod] {
+		logInvocation.Printf("Closing invocation without sessionEnd: id=%s, started=%t", i.id, i.started)
 		return nil
 	}
+	logInvocation.Printf("Closing invocation: id=%s, previousState=%d", i.id, previousState)
 	id, err := newUUID()
 	if err != nil {
 		return ErrState
