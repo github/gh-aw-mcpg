@@ -134,7 +134,7 @@ For dependency-license compliance and policy review on PRs:
 - When any added dependency needs review or is blocked, publish per-tier findings with `add-comment` listing each added dependency, its version, and detected license.
 - escalate to `create-issue` only when a **blocked** dependency was added or a policy violation requires team-wide follow-up beyond this PR
 - before creating a new issue, search for an existing open issue with a stable key (for example `license-violation + dependency-name + version`) to avoid duplicates; if found, link to it from the PR comment instead
-- call `noop` when no new dependencies were added or all additions are confirmed in the allowed tier
+- Call `noop` when no new dependencies were added, or all additions are allowed and the workflow prompt does not explicitly request a confirmation comment.
 
 **Compliance escalation decision table:**
 
