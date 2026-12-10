@@ -361,5 +361,4 @@ Use [workflow-patterns.md](workflow-patterns.md) for the compact cross-repo patt
 - create exactly one workflow `.md` file as the primary deliverable
 - keep prompts short, specific, and imperative
 - prefer dedicated reference files over repeating large explanations inline
-- always compile before finishing
 - keep responses concise after the workflow is created
