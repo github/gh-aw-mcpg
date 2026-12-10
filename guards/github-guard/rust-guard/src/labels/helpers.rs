@@ -1065,8 +1065,8 @@ pub(crate) fn private_scope_label(scope: &str) -> Vec<String> {
 /// Returns a scope-aware private secrecy label based on cached policy scope kind.
 ///
 /// - public scope_kind => ["private"]
-/// - owner scope_kind => ["private:<owner>"]
-/// - repo scope_kind => ["private:<owner>/<repo>"]
+/// - owner scope_kind => `["private:<owner>"]`
+/// - repo scope_kind => `["private:<owner>/<repo>"]`
 pub(crate) fn policy_private_scope_label(
     owner: &str,
     repo: &str,
@@ -1604,7 +1604,7 @@ fn find_graphql_nodes_with_path(response: &Value) -> Option<(&Vec<Value>, &'stat
 }
 
 /// Extract the items array from a GraphQL response.
-/// Traverses data.repository.<field>.nodes and data.search.nodes paths.
+/// Traverses `data.repository.<field>.nodes` and `data.search.nodes` paths.
 pub(crate) fn extract_graphql_nodes(response: &Value) -> Option<&Vec<Value>> {
     find_graphql_nodes_with_path(response).map(|(arr, _)| arr)
 }
@@ -1675,7 +1675,7 @@ pub(crate) fn is_search_issue_variant(tool_name: &str) -> bool {
 }
 
 /// Extract a single object from a GraphQL response for singular queries.
-/// Traverses data.repository.<field> for fields like "issue", "pullRequest".
+/// Traverses `data.repository.<field>` for fields like "issue", "pullRequest".
 pub(crate) fn extract_graphql_single_object(response: &Value) -> Option<&Value> {
     let data = response.get("data")?;
     let repo = data.get("repository")?;
@@ -2589,14 +2589,14 @@ const TRUSTED_FIRST_PARTY_BOTS: &[&str] = &[
 /// regardless of author_association.
 ///
 /// Trusted bots:
-/// - dependabot[bot]: GitHub dependency updater
-/// - github-actions[bot]: GitHub Actions workflow actor (GITHUB_TOKEN)
-/// - github-actions: GitHub Actions workflow actor (without [bot] suffix, as returned by some APIs)
+/// - `dependabot[bot]`: GitHub dependency updater
+/// - `github-actions[bot]`: GitHub Actions workflow actor (GITHUB_TOKEN)
+/// - github-actions: GitHub Actions workflow actor (without `[bot]` suffix, as returned by some APIs)
 /// - app/github-actions: GitHub Actions workflow actor (with app/ prefix, as returned by gh CLI)
-/// - github-merge-queue[bot]: GitHub merge queue automation
+/// - `github-merge-queue[bot]`: GitHub merge queue automation
 /// - copilot: GitHub Copilot coding agent (app login)
-/// - copilot-swe-agent[bot]: GitHub Copilot SWE agent (bot user login from REST API)
-/// - copilot-swe-agent: GitHub Copilot SWE agent (without [bot] suffix)
+/// - `copilot-swe-agent[bot]`: GitHub Copilot SWE agent (bot user login from REST API)
+/// - copilot-swe-agent: GitHub Copilot SWE agent (without `[bot]` suffix)
 /// - app/copilot-swe-agent: GitHub Copilot SWE agent (with app/ prefix, as returned by gh CLI)
 pub(crate) fn is_trusted_first_party_bot(username: &str) -> bool {
     TRUSTED_FIRST_PARTY_BOTS

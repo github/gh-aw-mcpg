@@ -344,7 +344,7 @@ struct LabelResourceOutput {
 }
 
 /// Input structure for label_response
-/// The gateway passes: {"tool_name": "...", "tool_result": <response data>}
+/// The gateway passes: {"tool_name": "...", "tool_result": `<response data>`}
 #[derive(Debug, Deserialize)]
 struct LabelResponseInput {
     tool_name: String,
