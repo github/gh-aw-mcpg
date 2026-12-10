@@ -3,6 +3,7 @@ package middleware
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -1983,4 +1984,119 @@ func TestExtractURLDomainsFromValue(t *testing.T) {
 		[]string{"example.com", "golang.org", "news.ycombinator.com"},
 		urlutil.ExtractURLDomainsFromValue(payload),
 	)
+}
+
+// TestWrapToolHandlerWithReleaseCheck_Gating verifies that the release check runs
+// on every path and that a denial replaces the response before any payload is
+// stored or returned.
+func TestWrapToolHandlerWithReleaseCheck_Gating(t *testing.T) {
+	denied := errors.New("release denied")
+	largeData := map[string]any{"blob": strings.Repeat("x", 512)}
+	successResult := &sdk.CallToolResult{Content: []sdk.Content{&sdk.TextContent{Text: "ok"}}}
+
+	tests := []struct {
+		name        string
+		handlerRes  *sdk.CallToolResult
+		handlerData any
+		handlerErr  error
+		deny        bool
+		wantCalls   int
+		wantErr     error
+		wantDenied  bool
+		wantStored  bool
+	}{
+		{
+			name:        "success passes through when allowed",
+			handlerRes:  successResult,
+			handlerData: largeData,
+			wantCalls:   1,
+			wantStored:  true,
+		},
+		{
+			name:        "success is replaced when denied and nothing is stored",
+			handlerRes:  successResult,
+			handlerData: largeData,
+			deny:        true,
+			wantCalls:   1,
+			wantErr:     denied,
+			wantDenied:  true,
+		},
+		{
+			name:        "handler error still reaches check",
+			handlerErr:  errors.New("backend failed"),
+			handlerData: largeData,
+			deny:        true,
+			wantCalls:   1,
+			wantErr:     denied,
+			wantDenied:  true,
+		},
+		{
+			name:        "nil result still reaches check",
+			handlerData: largeData,
+			deny:        true,
+			wantCalls:   1,
+			wantErr:     denied,
+			wantDenied:  true,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			baseDir := t.TempDir()
+			calls := 0
+			handler := func(ctx context.Context, req *sdk.CallToolRequest, args any) (*sdk.CallToolResult, any, error) {
+				return tt.handlerRes, tt.handlerData, tt.handlerErr
+			}
+			check := func(ctx context.Context, result *sdk.CallToolResult, data any, err error) (*sdk.CallToolResult, any, error) {
+				calls++
+				if tt.deny {
+					return &sdk.CallToolResult{IsError: true}, nil, denied
+				}
+				return result, data, err
+			}
+
+			wrapped := WrapToolHandlerWithReleaseCheck(handler, "test_tool", baseDir, "", 16, testGetSessionID, "", check)
+			result, data, err := wrapped(context.Background(), &sdk.CallToolRequest{}, nil)
+
+			assert.Equal(t, tt.wantCalls, calls, "release check should run exactly once")
+			if tt.wantErr != nil {
+				require.ErrorIs(t, err, tt.wantErr)
+			} else {
+				require.NoError(t, err)
+			}
+			if tt.wantDenied {
+				assert.Nil(t, data, "denied response data must not be returned")
+				require.NotNil(t, result)
+				assert.True(t, result.IsError, "denied response must be an error result")
+			}
+			entries, readErr := os.ReadDir(baseDir)
+			require.NoError(t, readErr)
+			if tt.wantStored {
+				assert.NotEmpty(t, entries, "allowed large payload should be stored")
+			} else {
+				assert.Empty(t, entries, "no payload may be persisted when the check runs")
+			}
+		})
+	}
+}
+
+// TestWrapToolHandlerWithReleaseCheck_SeesFilteredData verifies the check observes
+// the response after the jq filter has been applied, not the raw handler output.
+func TestWrapToolHandlerWithReleaseCheck_SeesFilteredData(t *testing.T) {
+	handler := func(ctx context.Context, req *sdk.CallToolRequest, args any) (*sdk.CallToolResult, any, error) {
+		return &sdk.CallToolResult{}, map[string]any{"secret": "raw", "name": "visible"}, nil
+	}
+
+	var seen any
+	check := func(ctx context.Context, result *sdk.CallToolResult, data any, err error) (*sdk.CallToolResult, any, error) {
+		seen = data
+		return result, data, err
+	}
+
+	wrapped := WrapToolHandlerWithReleaseCheck(handler, "test_tool", t.TempDir(), "", 1<<20, testGetSessionID, ".name", check)
+	_, data, err := wrapped(context.Background(), &sdk.CallToolRequest{}, nil)
+
+	require.NoError(t, err)
+	assert.Equal(t, "visible", data, "returned data should be the filtered value")
+	assert.Equal(t, "visible", seen, "release check should observe the filtered value")
 }

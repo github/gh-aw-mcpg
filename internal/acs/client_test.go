@@ -779,14 +779,16 @@ func TestNetworkAuthenticationRedirectsAndNoProxy(t *testing.T) {
 func TestTimeoutBudgetAndCancellation(t *testing.T) {
 	for _, phase := range []string{helloMethod, startMethod, requestMethod, resultMethod, endMethod} {
 		t.Run(phase, func(t *testing.T) {
+			release := make(chan struct{})
 			mock := newMockGuardian(t, func(request recordedRequest, response map[string]any, key []byte) []byte {
 				if request.Method == phase {
-					time.Sleep(80 * time.Millisecond)
+					<-release
 				}
 				return independentlySign(response, "result", key)
 			})
+			t.Cleanup(func() { close(release) })
 			cfg := testConfig(t, mock.server.URL)
-			cfg.TimeoutMS = 25
+			cfg.TimeoutMS = 500
 			client, err := NewClient(cfg)
 			require.NoError(t, err)
 			invocation, err := client.NewInvocation("backend", "tool", nil)
@@ -802,7 +804,10 @@ func TestTimeoutBudgetAndCancellation(t *testing.T) {
 				err = invocation.Close(context.Background())
 			}
 			require.ErrorIs(t, err, ErrTimeout)
-			assert.Less(t, time.Since(started), 500*time.Millisecond)
+			requests := mock.snapshot()
+			require.NotEmpty(t, requests)
+			assert.Equal(t, phase, requests[len(requests)-1].Method)
+			assert.Less(t, time.Since(started), 5*time.Second)
 		})
 	}
 	mock := newMockGuardian(t, nil)
