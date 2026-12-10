@@ -952,6 +952,28 @@ data:   {"jsonrpc":"2.0","id":2,"result":{}}
 	})
 }
 
+// TestPaginateAll_NonAdjacentCursorCycle verifies detection before refetching a prior cursor.
+func TestPaginateAll_NonAdjacentCursorCycle(t *testing.T) {
+	callCount := 0
+	_, err := paginateAll("server1", "tools", func(cursor string) (paginatedPage[string], error) {
+		callCount++
+		switch cursor {
+		case "":
+			return paginatedPage[string]{Items: []string{"a"}, NextCursor: "page2"}, nil
+		case "page2":
+			return paginatedPage[string]{Items: []string{"b"}, NextCursor: "page3"}, nil
+		case "page3":
+			return paginatedPage[string]{Items: []string{"c"}, NextCursor: "page2"}, nil
+		default:
+			return paginatedPage[string]{}, nil
+		}
+	})
+
+	require.ErrorContains(t, err, "cyclical cursor")
+	require.ErrorContains(t, err, "page2")
+	assert.Equal(t, 3, callCount)
+}
+
 // TestNewConnection_ErrorPaths verifies that NewConnection surfaces errors from
 // the underlying command transport, exercising both an exec failure (invalid
 // binary) and a handshake failure (process exits without completing the MCP
