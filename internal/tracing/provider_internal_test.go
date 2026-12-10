@@ -5,6 +5,8 @@ import (
 	"crypto/rand"
 	"errors"
 	"maps"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -12,7 +14,55 @@ import (
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/github/gh-aw-mcpg/internal/config"
+	"github.com/github/gh-aw-mcpg/internal/logger"
 )
+
+func TestEndpointDiagnosticsRedactSecrets(t *testing.T) {
+	t.Setenv("DEBUG", "tracing:test")
+	t.Setenv(EnvOTLPEndpoints, "")
+	oldLog := logTracing
+	logTracing = logger.New("tracing:test")
+	t.Cleanup(func() { logTracing = oldLog })
+
+	dir := t.TempDir()
+	require.NoError(t, logger.InitFileLogger(dir, "tracing.log"))
+	t.Cleanup(func() { assert.NoError(t, logger.CloseAllLoggers()) })
+
+	endpoint := "https://" + "traceuser" + ":" + "tracepass" + "@collector.example.com/ingest?key=querysecret#fragsecret"
+	resolved := resolveEndpoint(&config.TracingConfig{Endpoint: endpoint})
+	assert.Equal(t, "https://"+"traceuser"+":"+"tracepass"+"@collector.example.com/ingest/v1/traces?key=querysecret#fragsecret", resolved)
+	malformed := "https://" + "traceuser" + ":" + "tracepass" + "@collector.example.com/%zz?key=querysecret"
+	assert.Equal(t, malformed+"/v1/traces", resolveEndpoint(&config.TracingConfig{Endpoint: malformed}))
+	hostless := "https:/" + "traceuser" + ":" + "tracepass" + "@collector.example.com/ingest"
+	assert.Equal(t, hostless+"/v1/traces", resolveEndpoint(&config.TracingConfig{Endpoint: hostless}))
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	_, err := InitProvider(ctx, &config.TracingConfig{Endpoint: endpoint})
+	require.ErrorIs(t, err, context.Canceled)
+	assert.Contains(t, err.Error(), "https://collector.example.com/ingest/v1/traces")
+
+	logBytes, readErr := os.ReadFile(filepath.Join(dir, "tracing.log"))
+	require.NoError(t, readErr)
+	logged := string(logBytes)
+	assert.Contains(t, logged, "https://collector.example.com/ingest/v1/traces")
+	assert.Contains(t, logged, "<unparseable-url>")
+	for _, secret := range []string{"traceuser", "tracepass", "querysecret", "fragsecret"} {
+		assert.NotContains(t, logged, secret)
+		assert.NotContains(t, err.Error(), secret)
+	}
+}
+
+func TestExporterConstructionErrorRedactsWrappedError(t *testing.T) {
+	endpoint := "https://" + "traceuser" + ":" + "tracepass" + "@collector.example.com/?key=querysecret"
+	cause := errors.New("failed for " + endpoint)
+	err := &exporterConstructionError{endpoint: endpoint, err: cause}
+	require.ErrorIs(t, err, cause)
+	assert.Contains(t, err.Error(), "https://collector.example.com/")
+	assert.NotContains(t, err.Error(), "traceuser")
+	assert.NotContains(t, err.Error(), "tracepass")
+	assert.NotContains(t, err.Error(), "querysecret")
+}
 
 func TestMergeOTLPHeaders(t *testing.T) {
 	tests := []struct {

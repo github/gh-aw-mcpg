@@ -36,7 +36,7 @@ func resolveEndpoint(cfg *config.TracingConfig) string {
 		signalPath = defaultSignalPath
 	}
 
-	logTracing.Printf("resolveEndpoint: endpoint=%q, signalPath=%q", endpoint, signalPath)
+	logTracing.Printf("resolveEndpoint: endpoint=%q, signalPath=%q", sanitize.RedactURL(endpoint), signalPath)
 
 	u, err := url.Parse(endpoint)
 	if err != nil {
@@ -47,7 +47,7 @@ func resolveEndpoint(cfg *config.TracingConfig) string {
 		if !strings.HasSuffix(normalized, signalPath) {
 			normalized += signalPath
 		}
-		logTracing.Printf("resolveEndpoint: URL parse failed, using string fallback: result=%q", normalized)
+		logTracing.Printf("resolveEndpoint: URL parse failed, using string fallback: result=%q", sanitize.RedactURL(normalized))
 		return normalized
 	}
 
@@ -59,7 +59,7 @@ func resolveEndpoint(cfg *config.TracingConfig) string {
 		u.Path = normalizedPath
 	}
 	resolved := u.String()
-	logTracing.Printf("resolveEndpoint: resolved=%q", resolved)
+	logTracing.Printf("resolveEndpoint: resolved=%q", sanitize.RedactURL(resolved))
 	return resolved
 }
 
