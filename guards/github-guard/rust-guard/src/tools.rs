@@ -59,7 +59,7 @@ const WRITE_OPERATIONS: &[&str] = &[
 ///
 /// These are active tools, not deprecated aliases: issue comments require `issues_granular`,
 /// and PR reviews/comments require `pull_requests_granular`. Keep write and DIFC coverage.
-/// See https://github.com/github/github-mcp-server/blob/v2.0.3/pkg/github/comment_minimize.go
+/// See <https://github.com/github/github-mcp-server/blob/v2.0.3/pkg/github/comment_minimize.go>
 const FEATURE_GATED_WRITE_OPERATIONS: &[&str] = &[
     // Keep sorted for binary_search correctness.
     tool_names::HIDE_ISSUE_COMMENT,
