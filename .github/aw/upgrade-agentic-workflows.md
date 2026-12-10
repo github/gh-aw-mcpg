@@ -221,7 +221,7 @@ Upgraded all agentic workflows to gh-aw version [VERSION].
 - [State whether `gh aw upgrade` or the manual fallback was used]
 
 ### Automatic Fixes Applied
-- [List changes made by the upgrade command]
+- [List automatic fixes actually applied, if any]
 - [Reference which deprecated fields were updated by codemods]
 
 ### Manual Fixes Applied (if any)
