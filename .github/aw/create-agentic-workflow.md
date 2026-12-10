@@ -312,7 +312,7 @@ safe-outputs:
 
 Before finalizing any `pull_request`-triggered reporting workflow, verify:
 
-- [ ] **Permissions**: `contents: read` + `pull-requests: read` in the agent job; no write permissions
+- [ ] **Permissions**: `contents: read` + `pull-requests: read` in the agent job; no repository write scopes; allow `copilot-requests: write` for Copilot authentication with `${{ github.token }}`.
 - [ ] **Safe outputs**: `add-comment` for inline findings; `create-issue` for incidents needing follow-up
 - [ ] **Network**: infer ecosystem from repository lock files; never use `defaults` alone when packages are installed
 - [ ] **`noop` required**: prompt instructs the agent to call `noop` with a brief explanation when no issues are found
