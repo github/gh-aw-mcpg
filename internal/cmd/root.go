@@ -12,6 +12,7 @@ import (
 	"github.com/github/gh-aw-mcpg/internal/difc"
 	"github.com/github/gh-aw-mcpg/internal/envutil"
 	"github.com/github/gh-aw-mcpg/internal/logger"
+	"github.com/github/gh-aw-mcpg/internal/sanitize"
 	"github.com/github/gh-aw-mcpg/internal/server"
 	"github.com/github/gh-aw-mcpg/internal/tracing"
 	"github.com/github/gh-aw-mcpg/internal/version"
@@ -329,9 +330,9 @@ func run(cmd *cobra.Command, args []string) error {
 			// When GH_AW_OTLP_ENDPOINTS is set, InitProvider uses fan-out mode and
 			// it takes precedence over the primary endpoint; use the env var as the
 			// display value to accurately reflect what is actually receiving spans.
-			displayEndpoint := envutil.GetEnvString(tracing.EnvOTLPEndpoints, "")
-			if displayEndpoint == "" {
-				displayEndpoint = endpoint
+			displayEndpoint := sanitize.RedactURL(endpoint)
+			if envutil.GetEnvString(tracing.EnvOTLPEndpoints, "") != "" {
+				displayEndpoint = "(configured via GH_AW_OTLP_ENDPOINTS)"
 			}
 			logger.StartupInfo("OpenTelemetry tracing enabled: endpoint=%s, service=%s, sampleRate=%.2f",
 				displayEndpoint, serviceName, sampleRate)

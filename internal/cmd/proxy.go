@@ -24,6 +24,7 @@ import (
 	"github.com/github/gh-aw-mcpg/internal/httputil"
 	"github.com/github/gh-aw-mcpg/internal/logger"
 	"github.com/github/gh-aw-mcpg/internal/proxy"
+	"github.com/github/gh-aw-mcpg/internal/sanitize"
 	"github.com/github/gh-aw-mcpg/internal/util"
 	"github.com/spf13/cobra"
 )
@@ -324,7 +325,7 @@ func runProxy(cmd *cobra.Command, args []string) error {
 	)
 	defer cleanupTracing()
 	if tracingCfg != nil {
-		logger.StartupInfo("OpenTelemetry tracing enabled for proxy: endpoint=%s, service=%s", proxyOTLPEndpoint, proxyOTLPService)
+		logger.StartupInfo("OpenTelemetry tracing enabled for proxy: endpoint=%s, service=%s", sanitize.RedactURL(proxyOTLPEndpoint), proxyOTLPService)
 	} else {
 		logger.StartupInfo("OpenTelemetry tracing disabled for proxy (no --otlp-endpoint configured)")
 	}

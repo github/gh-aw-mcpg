@@ -115,10 +115,10 @@
       "version": "v1.4.8",
       "sha": "77d9990c6365a3aec005be071518ac236abafce5"
     },
-    "haskell-actions/setup@v2.12.1": {
+    "haskell-actions/setup@v2.13.0": {
       "repo": "haskell-actions/setup",
-      "version": "v2.12.1",
-      "sha": "0f8e8c99d88aeb3fbfd523f1ef2c6f762d10d64d"
+      "version": "v2.13.0",
+      "sha": "32491538473d282b03c60123adbd44def9677079"
     },
     "oven-sh/setup-bun@v2.2.0": {
       "repo": "oven-sh/setup-bun",

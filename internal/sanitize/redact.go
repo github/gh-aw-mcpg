@@ -43,14 +43,14 @@ func RedactSecretMap(env map[string]string) map[string]string {
 // RedactURL returns a safe-to-log version of a URL by retaining only the scheme,
 // host, and path. Userinfo (credentials), query parameters, and fragments are
 // removed to prevent accidental leakage of secrets (e.g. api_key=..., token=...).
-// If the input cannot be parsed as a URL, the literal string "<unparseable-url>" is
-// returned instead so callers never log raw unverified input.
+// If the input cannot be parsed as a URL with a scheme and host, the literal string
+// "<unparseable-url>" is returned instead so callers never log raw unverified input.
 func RedactURL(rawURL string) string {
 	if rawURL == "" {
 		return ""
 	}
 	u, err := url.Parse(rawURL)
-	if err != nil {
+	if err != nil || u.Scheme == "" || u.Hostname() == "" {
 		return "<unparseable-url>"
 	}
 	safe := &url.URL{
