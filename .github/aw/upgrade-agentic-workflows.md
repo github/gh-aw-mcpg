@@ -218,10 +218,10 @@ Upgraded all agentic workflows to gh-aw version [VERSION].
 - [List all workflow files that were modified]
 
 ### Upgrade Method
-- Used `gh aw upgrade` command to automatically apply all changes
+- [State whether `gh aw upgrade` or the manual fallback was used]
 
 ### Automatic Fixes Applied
-- [List changes made by the upgrade command]
+- [List automatic fixes actually applied, if any]
 - [Reference which deprecated fields were updated by codemods]
 
 ### Manual Fixes Applied (if any)
@@ -234,8 +234,8 @@ Upgraded all agentic workflows to gh-aw version [VERSION].
 - ✅ No compilation errors or warnings
 
 ### Post-Upgrade Steps
-- ✅ Ran `gh aw upgrade` to update all components
-- ✅ All agent files and instructions updated automatically
+- [List update or refresh commands actually run]
+- [State whether agent files and instructions were refreshed]
 
 ## Files Changed
 - Updated `.md` workflow files: [LIST]

@@ -131,10 +131,10 @@ For dependency-license compliance and policy review on PRs:
 
 - scope `pull_request.paths` to dependency manifest files (for example `package.json`, `go.mod`, `requirements.txt`, `Cargo.toml`, `pyproject.toml`, `composer.json`)
 - classify each new dependency by license tier using the project's configured policy (the example tiers below represent a common MIT-compatible policy; adjust for your project): **allowed** (MIT, Apache-2.0, BSD, ISC), **needs-review** (unknown, dual-licensed, weak-copyleft), **blocked** (strong-copyleft such as GPL/AGPL, proprietary, or licenses incompatible with your project's license)
-- publish per-tier findings with `add-comment` listing each dependency, its version, and detected license
+- When any added dependency needs review or is blocked, publish per-tier findings with `add-comment` listing each added dependency, its version, and detected license.
 - escalate to `create-issue` only when a **blocked** dependency was added or a policy violation requires team-wide follow-up beyond this PR
 - before creating a new issue, search for an existing open issue with a stable key (for example `license-violation + dependency-name + version`) to avoid duplicates; if found, link to it from the PR comment instead
-- call `noop` when no new dependencies were added or all additions are confirmed in the allowed tier
+- Call `noop` when no new dependencies were added, or all additions are allowed and the workflow prompt does not explicitly request a confirmation comment.
 
 **Compliance escalation decision table:**
 
@@ -158,10 +158,7 @@ See [test-coverage.md](test-coverage.md) for the full coverage data strategy.
 
 ### 3. Keep permissions read-only
 
-The main agent job must stay read-only.
-
 - Do not grant `issues: write`, `pull-requests: write`, or `contents: write` to the agent job.
-- Route GitHub writes through `safe-outputs:`.
 - When targeting the Copilot coding agent, recommend `permissions: { copilot-requests: write }` so Copilot can authenticate with `${{ github.token }}`.
 - If the user asks for direct writes, explain why the safe-output pattern is required.
 
@@ -315,7 +312,7 @@ safe-outputs:
 
 Before finalizing any `pull_request`-triggered reporting workflow, verify:
 
-- [ ] **Permissions**: `contents: read` + `pull-requests: read` in the agent job; no write permissions
+- [ ] **Permissions**: `contents: read` + `pull-requests: read` in the agent job; no repository write scopes; allow `copilot-requests: write` for Copilot authentication with `${{ github.token }}`.
 - [ ] **Safe outputs**: `add-comment` for inline findings; `create-issue` for incidents needing follow-up
 - [ ] **Network**: infer ecosystem from repository lock files; never use `defaults` alone when packages are installed
 - [ ] **`noop` required**: prompt instructs the agent to call `noop` with a brief explanation when no issues are found
@@ -327,7 +324,7 @@ Before finalizing any newly generated workflow, verify:
 - [ ] **Trigger fit**: trigger matches user intent and event granularity (for example `pull_request`, `workflow_run`, `deployment_status`, `schedule`, `slash_command`)
 - [ ] **Tool fit**: enabled tools are the minimal set needed for reads/analysis (prefer `gh-proxy`; add `playwright`/`cache-memory` only when required)
 - [ ] **Safe outputs**: all visible writes route through `safe-outputs:` and include `noop` for explicit no-op outcomes
-- [ ] **Permissions**: agent job remains read-only; no direct write scopes granted
+- [ ] **Permissions**: the agent job has no repository write scopes; allow `copilot-requests: write` for Copilot authentication with `${{ github.token }}`.
 - [ ] **Network**: access is inferred from repository ecosystem and avoids `network: defaults` alone for install/build/test workflows
 - [ ] **Prompt clarity**: prompt is concise, context-aware, and clearly states expected outputs and stop/no-op behavior
 
@@ -364,5 +361,4 @@ Use [workflow-patterns.md](workflow-patterns.md) for the compact cross-repo patt
 - create exactly one workflow `.md` file as the primary deliverable
 - keep prompts short, specific, and imperative
 - prefer dedicated reference files over repeating large explanations inline
-- always compile before finishing
 - keep responses concise after the workflow is created
