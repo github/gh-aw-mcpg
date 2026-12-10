@@ -210,6 +210,9 @@ unsafe fn write_bytes_to_output(output_ptr: u32, bytes: &[u8]) {
     dest.copy_from_slice(bytes);
 }
 
+/// Host ABI hard-failure return for the i32-returning label exports.
+const FFI_ERROR: i32 = -1;
+
 /// Write pre-serialized JSON to the output buffer.
 /// Returns the number of bytes written on success, or -1 if the buffer is too small
 /// or if the length cannot be safely represented in the WASM ABI types.
@@ -224,13 +227,13 @@ fn try_write_json_output(
             "    FAILED: output too large ({} bytes)",
             output_json.len()
         ));
-        return -1;
+        return FFI_ERROR;
     };
     if len > output_size {
         log_error(&format!(
             "    FAILED: output buffer too small ({len} > {output_size})"
         ));
-        return -1;
+        return FFI_ERROR;
     }
     // SAFETY: The host supplies the separate writable output allocation, and the
     // size check above ensures the serialized bytes fit within it.
@@ -240,7 +243,7 @@ fn try_write_json_output(
         Ok(n) => n,
         Err(_) => {
             log_error(&format!("    FAILED: byte count {len} overflows i32"));
-            -1
+            FFI_ERROR
         }
     }
 }
@@ -949,7 +952,7 @@ pub extern "C" fn label_agent(
         Ok(v) => v,
         Err(e) => {
             log_error(&format!("    FAILED to parse policy input: {e}"));
-            return -1;
+            return FFI_ERROR;
         }
     };
 
@@ -960,7 +963,7 @@ pub extern "C" fn label_agent(
         Ok(v) => v,
         Err(e) => {
             log_error(&format!("    FAILED policy scope validation: {e}"));
-            return -1;
+            return FFI_ERROR;
         }
     };
 
@@ -968,7 +971,7 @@ pub extern "C" fn label_agent(
         Ok(v) => v,
         Err(e) => {
             log_error(&format!("    FAILED policy integrity validation: {e}"));
-            return -1;
+            return FFI_ERROR;
         }
     };
 
@@ -1020,7 +1023,7 @@ pub extern "C" fn label_agent(
         normalized_policy,
     };
 
-    serialize_and_write(&output, output_ptr, output_size, "label_agent", -1)
+    serialize_and_write(&output, output_ptr, output_size, "label_agent", FFI_ERROR)
 }
 
 /// label_resource is called by the gateway to label a resource before access
@@ -1045,7 +1048,7 @@ pub extern "C" fn label_resource(
         Ok(v) => v,
         Err(e) => {
             log_error(&format!("    FAILED to parse input: {e}"));
-            return -1;
+            return FFI_ERROR;
         }
     };
 
@@ -1054,7 +1057,13 @@ pub extern "C" fn label_resource(
     let ctx = get_runtime_policy_context();
     let output = build_label_resource_output(&input, &ctx);
 
-    serialize_and_write(&output, output_ptr, output_size, "label_resource", -1)
+    serialize_and_write(
+        &output,
+        output_ptr,
+        output_size,
+        "label_resource",
+        FFI_ERROR,
+    )
 }
 
 /// label_response is called by the gateway to label response data
@@ -1075,7 +1084,7 @@ pub extern "C" fn label_response(
     // Read input bytes
     if input_ptr == 0 || input_len == 0 {
         log_error("    FAILED to read input: null pointer or zero length");
-        return -1;
+        return FFI_ERROR;
     }
     // SAFETY: The host supplies the input buffer under read_input's contract.
     let input_bytes = unsafe { read_input(input_ptr, input_len) };
@@ -1209,6 +1218,11 @@ mod tests {
             assert_eq!(label_resource(input_ptr, input_len, 0, 0), -1);
             assert_eq!(label_response(input_ptr, input_len, 0, 0), -1);
         }
+    }
+
+    #[test]
+    fn write_json_output_rejects_small_buffer_with_ffi_error() {
+        assert_eq!(try_write_json_output("{}", 0, 1, "test"), -1);
     }
 
     #[test]
