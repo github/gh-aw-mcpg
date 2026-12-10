@@ -218,7 +218,7 @@ Upgraded all agentic workflows to gh-aw version [VERSION].
 - [List all workflow files that were modified]
 
 ### Upgrade Method
-- Used `gh aw upgrade` command to automatically apply all changes
+- [State whether `gh aw upgrade` or the manual fallback was used]
 
 ### Automatic Fixes Applied
 - [List changes made by the upgrade command]
