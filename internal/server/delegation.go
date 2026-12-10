@@ -29,17 +29,18 @@ func (us *UnifiedServer) delegationEnabled() bool {
 }
 
 func (us *UnifiedServer) isDelegatedExecutorAuth(authorizationHeader string) bool {
-	if !us.delegationEnabled() {
-		return false
-	}
-	return us.delegation.Store.HasLiveExecutorBearer(authorizationHeader)
+	return us.isLiveDelegatedExecutorBearer(authorizationHeader)
 }
 
 func (us *UnifiedServer) isDelegatedExecutorSession(sessionID string) bool {
+	return us.isLiveDelegatedExecutorBearer(sessionID)
+}
+
+func (us *UnifiedServer) isLiveDelegatedExecutorBearer(value string) bool {
 	if !us.delegationEnabled() {
 		return false
 	}
-	return us.delegation.Store.HasLiveExecutorBearer(sessionID)
+	return us.delegation.Store.HasLiveExecutorBearer(value)
 }
 
 func (us *UnifiedServer) authorizeDelegatedToolCall(ctx context.Context, serverID, toolName string, args interface{}) (context.Context, error) {

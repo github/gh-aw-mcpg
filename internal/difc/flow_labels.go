@@ -47,21 +47,21 @@ type IntegrityLabel = flowLabel[integrityKind]
 // NewSecrecyLabel creates a new secrecy label, optionally pre-populated with tags.
 // Zero arguments produce an empty label; one or more arguments add those tags.
 func NewSecrecyLabel(tags ...Tag) *SecrecyLabel {
-	logLabels.Printf("Creating secrecy label with %d tag(s)", len(tags))
-	if len(tags) == 0 {
-		return &SecrecyLabel{Label: NewLabel()}
-	}
-	return &SecrecyLabel{Label: newLabelWithTags(tags)}
+	return newFlowLabel[secrecyKind]("secrecy", tags...)
 }
 
 // NewIntegrityLabel creates a new integrity label, optionally pre-populated with tags.
 // Zero arguments produce an empty label; one or more arguments add those tags.
 func NewIntegrityLabel(tags ...Tag) *IntegrityLabel {
-	logLabels.Printf("Creating integrity label with %d tag(s)", len(tags))
+	return newFlowLabel[integrityKind]("integrity", tags...)
+}
+
+func newFlowLabel[T labelKind](labelType string, tags ...Tag) *flowLabel[T] {
+	logLabels.Printf("Creating %s label with %d tag(s)", labelType, len(tags))
 	if len(tags) == 0 {
-		return &IntegrityLabel{Label: NewLabel()}
+		return &flowLabel[T]{Label: NewLabel()}
 	}
-	return &IntegrityLabel{Label: newLabelWithTags(tags)}
+	return &flowLabel[T]{Label: newLabelWithTags(tags)}
 }
 
 // getLabel returns the underlying Label, or nil if the receiver is nil.

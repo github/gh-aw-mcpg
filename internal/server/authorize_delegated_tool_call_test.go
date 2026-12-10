@@ -248,6 +248,16 @@ func TestIsDelegatedExecutorSession_UnknownBearer(t *testing.T) {
 	assert.False(t, us.isDelegatedExecutorSession("some-other-session-id"))
 }
 
+func TestDelegatedExecutorAuthAndSessionUseSameLiveBearerCheck(t *testing.T) {
+	us, bearer := newDelegatedExecutorServer(t)
+	for _, value := range []string{bearer, "some-other-session-id"} {
+		assert.Equal(t, us.isDelegatedExecutorAuth(value), us.isDelegatedExecutorSession(value))
+	}
+
+	disabled := &UnifiedServer{}
+	assert.Equal(t, disabled.isDelegatedExecutorAuth(bearer), disabled.isDelegatedExecutorSession(bearer))
+}
+
 // ─── delegatedToolRepository ─────────────────────────────────────────────────
 
 // TestDelegatedToolRepository covers every branch of the helper: the tool

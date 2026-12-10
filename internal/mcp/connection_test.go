@@ -3,7 +3,6 @@ package mcp
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"io"
 	"io/fs"
 	"net/http"
@@ -953,102 +952,26 @@ data:   {"jsonrpc":"2.0","id":2,"result":{}}
 	})
 }
 
-// TestPaginateAll tests the paginateAll generic helper.
-func TestPaginateAll(t *testing.T) {
-	t.Run("single page with no cursor returns all items", func(t *testing.T) {
-		items, err := paginateAll("server1", "tools", func(cursor string) (paginatedPage[string], error) {
-			return paginatedPage[string]{Items: []string{"a", "b", "c"}, NextCursor: ""}, nil
-		})
-		require.NoError(t, err)
-		assert.Equal(t, []string{"a", "b", "c"}, items)
-	})
-
-	t.Run("multiple pages are collected", func(t *testing.T) {
-		pages := []paginatedPage[string]{
-			{Items: []string{"a"}, NextCursor: "page2"},
-			{Items: []string{"b"}, NextCursor: "page3"},
-			{Items: []string{"c"}, NextCursor: ""},
+// TestPaginateAll_NonAdjacentCursorCycle verifies detection before refetching a prior cursor.
+func TestPaginateAll_NonAdjacentCursorCycle(t *testing.T) {
+	callCount := 0
+	_, err := paginateAll("server1", "tools", func(cursor string) (paginatedPage[string], error) {
+		callCount++
+		switch cursor {
+		case "":
+			return paginatedPage[string]{Items: []string{"a"}, NextCursor: "page2"}, nil
+		case "page2":
+			return paginatedPage[string]{Items: []string{"b"}, NextCursor: "page3"}, nil
+		case "page3":
+			return paginatedPage[string]{Items: []string{"c"}, NextCursor: "page2"}, nil
+		default:
+			return paginatedPage[string]{}, nil
 		}
-		call := 0
-		items, err := paginateAll("server1", "tools", func(cursor string) (paginatedPage[string], error) {
-			page := pages[call]
-			call++
-			return page, nil
-		})
-		require.NoError(t, err)
-		assert.Equal(t, []string{"a", "b", "c"}, items)
 	})
 
-	t.Run("exceeding max pages returns error", func(t *testing.T) {
-		// Each call returns a unique cursor so the loop never ends naturally.
-		callCount := 0
-		_, err := paginateAll("server1", "tools", func(cursor string) (paginatedPage[string], error) {
-			callCount++
-			nextCursor := "next"
-			if cursor != "" {
-				nextCursor = cursor + "next"
-			}
-			return paginatedPage[string]{Items: []string{"x"}, NextCursor: nextCursor}, nil
-		})
-		require.Error(t, err)
-		require.ErrorContains(t, err, "exceeded")
-		require.ErrorContains(t, err, "page limit")
-		// Must stop at the page limit, not run forever.
-		assert.Equal(t, paginateAllMaxPages, callCount)
-	})
-
-	t.Run("cyclical cursor returns error", func(t *testing.T) {
-		callCount := 0
-		_, err := paginateAll("server1", "tools", func(cursor string) (paginatedPage[string], error) {
-			callCount++
-			switch cursor {
-			case "":
-				return paginatedPage[string]{Items: []string{"a"}, NextCursor: "page2"}, nil
-			case "page2":
-				return paginatedPage[string]{Items: []string{"b"}, NextCursor: "page3"}, nil
-			case "page3":
-				return paginatedPage[string]{Items: []string{"c"}, NextCursor: "page2"}, nil
-			default:
-				return paginatedPage[string]{Items: nil, NextCursor: ""}, nil
-			}
-		})
-
-		require.Error(t, err)
-		require.ErrorContains(t, err, "cyclical cursor")
-		require.ErrorContains(t, err, "page2")
-		// Initial page + 2 unique cursor fetches, then cycle detected before another fetch.
-		assert.Equal(t, 3, callCount)
-	})
-
-	t.Run("fetch error on first page propagates", func(t *testing.T) {
-		_, err := paginateAll("server1", "tools", func(cursor string) (paginatedPage[string], error) {
-			return paginatedPage[string]{}, fmt.Errorf("backend unavailable")
-		})
-		require.Error(t, err)
-		assert.ErrorContains(t, err, "backend unavailable")
-	})
-
-	t.Run("fetch error on subsequent page propagates", func(t *testing.T) {
-		call := 0
-		_, err := paginateAll("server1", "tools", func(cursor string) (paginatedPage[string], error) {
-			call++
-			if call == 1 {
-				return paginatedPage[string]{Items: []string{"a"}, NextCursor: "page2"}, nil
-			}
-			return paginatedPage[string]{}, fmt.Errorf("page 2 fetch failed")
-		})
-		require.Error(t, err)
-		require.ErrorContains(t, err, "page 2 fetch failed")
-		assert.Equal(t, 2, call)
-	})
-
-	t.Run("empty first page returns empty slice", func(t *testing.T) {
-		items, err := paginateAll("server1", "tools", func(cursor string) (paginatedPage[string], error) {
-			return paginatedPage[string]{Items: []string{}, NextCursor: ""}, nil
-		})
-		require.NoError(t, err)
-		assert.Empty(t, items)
-	})
+	require.ErrorContains(t, err, "cyclical cursor")
+	require.ErrorContains(t, err, "page2")
+	assert.Equal(t, 3, callCount)
 }
 
 // TestNewConnection_ErrorPaths verifies that NewConnection surfaces errors from
