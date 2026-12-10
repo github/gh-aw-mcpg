@@ -88,7 +88,7 @@ args = ["run", "--rm", "-e", "GITHUB_PERSONAL_ACCESS_TOKEN", "-e", "NO_COLOR=1",
 
 **Validation Features**:
 - Environment variable expansion: `${VAR_NAME}` (fails if undefined)
-- Required fields: `container` for stdio, `url` for http
+- In JSON stdin configuration, stdio servers require `container` and HTTP servers require `url`.
 - **Note**: In JSON stdin format, the `command` field is not supported - stdio servers must use `container` field
 - **Note**: In JSON stdin format, `args` is optional and provides extra Docker runtime arguments inserted before the container image name
 - **Note**: In JSON stdin format, stdio servers also support optional `entrypoint`, `entrypointArgs`, and `mounts` fields; HTTP servers support optional `connectTimeout` and `toolTimeout`
