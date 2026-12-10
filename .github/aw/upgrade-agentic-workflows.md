@@ -235,7 +235,7 @@ Upgraded all agentic workflows to gh-aw version [VERSION].
 
 ### Post-Upgrade Steps
 - [List update or refresh commands actually run]
-- ✅ All agent files and instructions updated automatically
+- [State whether agent files and instructions were refreshed]
 
 ## Files Changed
 - Updated `.md` workflow files: [LIST]
