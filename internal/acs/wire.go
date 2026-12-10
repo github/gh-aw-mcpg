@@ -16,8 +16,11 @@ import (
 	"time"
 
 	"github.com/github/gh-aw-mcpg/internal/httputil"
+	"github.com/github/gh-aw-mcpg/internal/logger"
 	"github.com/gowebpki/jcs"
 )
+
+var logWire = logger.ForFile()
 
 func sessionKey(secret []byte, sessionID string) ([]byte, error) {
 	return hkdf.Key(sha256.New, secret, nil, sessionID, sha256.Size)
@@ -168,6 +171,7 @@ func (i *Invocation) exchange(ctx context.Context, method, id string, payload ma
 			timeout = min(i.client.timeout, perMethod)
 		}
 	}
+	logWire.Printf("ACS exchange: method=%s, id=%s, timeout=%s", method, id, timeout)
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	nonce := make([]byte, 32)
@@ -189,9 +193,11 @@ func (i *Invocation) exchange(ctx context.Context, method, id string, payload ma
 	}
 	raw, err := signEnvelope(envelope, "params", i.client.keyID, i.key)
 	if err != nil {
+		logWire.Printf("ACS request signing failed: method=%s", method)
 		return nil, err
 	}
 	if len(raw) > maxEnvelopeBytes {
+		logWire.Printf("ACS request envelope too large: method=%s, size=%d, max=%d", method, len(raw), maxEnvelopeBytes)
 		return nil, ErrSize
 	}
 	u, err := url.Parse(i.client.endpoint)
@@ -213,6 +219,7 @@ func (i *Invocation) exchange(ctx context.Context, method, id string, payload ma
 	}
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusOK {
+		logWire.Printf("ACS exchange rejected: method=%s, status=%d", method, response.StatusCode)
 		return nil, ErrTransport
 	}
 	if response.ContentLength > maxEnvelopeBytes {
@@ -241,6 +248,7 @@ func (i *Invocation) exchange(ctx context.Context, method, id string, payload ma
 	_, resultPresent := body["result"]
 	_, errorPresent := body["error"]
 	if resultPresent == errorPresent {
+		logWire.Printf("ACS response must contain exactly one of result or error: method=%s, result=%t, error=%t", method, resultPresent, errorPresent)
 		return nil, ErrProtocol
 	}
 	container := "result"
@@ -261,6 +269,7 @@ func (i *Invocation) exchange(ctx context.Context, method, id string, payload ma
 		if _, ok := stringField(result, "message"); !ok {
 			return nil, ErrProtocol
 		}
+		logWire.Printf("ACS remote returned error response: method=%s", method)
 		return nil, ErrRemote
 	}
 	if ctx.Err() != nil {
@@ -384,6 +393,7 @@ func (i *Invocation) hello(ctx context.Context) error {
 		}
 	}
 	i.defaultTimeout, i.methodTimeouts = timeout, perMethod
+	logWire.Printf("ACS hello negotiated: version=%s, methods=%v, defaultTimeout=%s, perMethodTimeouts=%d", version, evaluated, timeout, len(perMethod))
 	i.methods = make(map[string]bool, len(evaluated))
 	for _, method := range evaluated {
 		i.methods[method] = true
@@ -468,6 +478,7 @@ func (i *Invocation) decide(ctx context.Context, method, id string, payload map[
 	if decision.ChainHash != "" {
 		i.chainHash = decision.ChainHash
 	}
+	logWire.Printf("ACS decision: method=%s, id=%s, disposition=%s, policyRefs=%d", method, id, disposition, len(decision.PolicyIDs))
 	switch disposition {
 	case "allow":
 		return decision, nil
