@@ -3020,20 +3020,65 @@ mod tests {
         let expected_secrecy = private_label("octocat", "hello-world", repo_id, &ctx);
         let expected_integrity = none_integrity(repo_id, &ctx);
 
-        for tool in &[
-            tool_names::LIST_REPOSITORY_SECURITY_ADVISORIES,
-            tool_names::LIST_ORG_REPOSITORY_SECURITY_ADVISORIES,
-        ] {
-            let (secrecy, integrity, _) =
-                super::apply_tool_labels(tool, &args, repo_id, vec![], vec![], String::new(), &ctx);
-            assert_eq!(
-                secrecy, expected_secrecy,
-                "{tool}: expected private scope secrecy",
-            );
-            assert_eq!(
-                integrity, expected_integrity,
-                "{tool}: expected none-level integrity",
-            );
+        for private in [false, true] {
+            let _guard = crate::labels::backend::cache_repo_visibility_for_tests(repo_id, private);
+            for tool in &[
+                tool_names::LIST_REPOSITORY_SECURITY_ADVISORIES,
+                tool_names::LIST_ORG_REPOSITORY_SECURITY_ADVISORIES,
+            ] {
+                let (secrecy, integrity, _) = super::apply_tool_labels(
+                    tool,
+                    &args,
+                    repo_id,
+                    vec![],
+                    writer_integrity(repo_id, &ctx),
+                    String::new(),
+                    &ctx,
+                );
+                assert_eq!(
+                    secrecy, expected_secrecy,
+                    "{tool}, private={private}: expected private scope secrecy",
+                );
+                assert_eq!(
+                    integrity, expected_integrity,
+                    "{tool}, private={private}: expected none-level integrity",
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn repository_notification_subscription_mutations_are_user_scoped() {
+        let ctx = default_ctx();
+        let repo_id = "octocat/hello-world";
+
+        for private in [false, true] {
+            let _guard = crate::labels::backend::cache_repo_visibility_for_tests(repo_id, private);
+            for action in ["ignore", "watch", "delete"] {
+                let input = crate::LabelResourceInput {
+                    tool_name: tool_names::MANAGE_REPOSITORY_NOTIFICATION_SUBSCRIPTION.to_string(),
+                    tool_args: serde_json::json!({
+                        "owner": "octocat",
+                        "repo": "hello-world",
+                        "action": action,
+                    }),
+                };
+                let output = crate::build_label_resource_output(&input, &ctx);
+                assert_eq!(
+                    output.operation, "read-write",
+                    "{action}, private={private}"
+                );
+                assert_eq!(
+                    output.resource.secrecy,
+                    private_user_label(),
+                    "{action}, private={private}"
+                );
+                assert_eq!(
+                    output.resource.integrity,
+                    writer_integrity(scope_names::USER, &ctx),
+                    "{action}, private={private}"
+                );
+            }
         }
     }
 
