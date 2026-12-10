@@ -60,7 +60,7 @@ fn base_head_repo_names(item: &Value) -> (Option<&str>, Option<&str>) {
 
 /// Label individual items in a response (fine-grained labeling)
 /// This returns labeled items using the legacy format that works with MCP wrappers
-/// Format: {"items": [{"data": <item>, "labels": {...}}, ...]}
+/// Format: `{"items": [{"data": <item>, "labels": {...}}, ...]}`
 pub fn label_response_items(
     tool_name: &str,
     tool_args: &Value,
