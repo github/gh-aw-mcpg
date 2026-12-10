@@ -234,7 +234,7 @@ Upgraded all agentic workflows to gh-aw version [VERSION].
 - ✅ No compilation errors or warnings
 
 ### Post-Upgrade Steps
-- ✅ Ran `gh aw upgrade` to update all components
+- [List update or refresh commands actually run]
 - ✅ All agent files and instructions updated automatically
 
 ## Files Changed
