@@ -158,8 +158,6 @@ See [test-coverage.md](test-coverage.md) for the full coverage data strategy.
 
 ### 3. Keep permissions read-only
 
-The main agent job must stay read-only.
-
 - Do not grant `issues: write`, `pull-requests: write`, or `contents: write` to the agent job.
 - Route GitHub writes through `safe-outputs:`.
 - When targeting the Copilot coding agent, recommend `permissions: { copilot-requests: write }` so Copilot can authenticate with `${{ github.token }}`.
