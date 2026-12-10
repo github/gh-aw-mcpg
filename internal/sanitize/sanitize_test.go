@@ -931,6 +931,26 @@ func TestRedactURL(t *testing.T) {
 			expected: "<unparseable-url>",
 		},
 		{
+			name:     "missing scheme",
+			input:    "//traceuser:tracepass@collector.example.com/ingest",
+			expected: "<unparseable-url>",
+		},
+		{
+			name:     "missing host",
+			input:    "https:/traceuser:tracepass@collector.example.com/ingest",
+			expected: "<unparseable-url>",
+		},
+		{
+			name:     "relative path",
+			input:    "traceuser:tracepass@collector.example.com/ingest",
+			expected: "<unparseable-url>",
+		},
+		{
+			name:     "empty hostname with port",
+			input:    "https://:4318/path",
+			expected: "<unparseable-url>",
+		},
+		{
 			name:     "empty URL",
 			input:    "",
 			expected: "",

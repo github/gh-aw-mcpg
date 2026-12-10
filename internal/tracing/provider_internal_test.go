@@ -33,6 +33,8 @@ func TestEndpointDiagnosticsRedactSecrets(t *testing.T) {
 	assert.Equal(t, "https://"+"traceuser"+":"+"tracepass"+"@collector.example.com/ingest/v1/traces?key=querysecret#fragsecret", resolved)
 	malformed := "https://" + "traceuser" + ":" + "tracepass" + "@collector.example.com/%zz?key=querysecret"
 	assert.Equal(t, malformed+"/v1/traces", resolveEndpoint(&config.TracingConfig{Endpoint: malformed}))
+	hostless := "https:/" + "traceuser" + ":" + "tracepass" + "@collector.example.com/ingest"
+	assert.Equal(t, hostless+"/v1/traces", resolveEndpoint(&config.TracingConfig{Endpoint: hostless}))
 
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
@@ -55,7 +57,7 @@ func TestExporterConstructionErrorRedactsWrappedError(t *testing.T) {
 	endpoint := "https://" + "traceuser" + ":" + "tracepass" + "@collector.example.com/?key=querysecret"
 	cause := errors.New("failed for " + endpoint)
 	err := &exporterConstructionError{endpoint: endpoint, err: cause}
-	assert.ErrorIs(t, err, cause)
+	require.ErrorIs(t, err, cause)
 	assert.Contains(t, err.Error(), "https://collector.example.com/")
 	assert.NotContains(t, err.Error(), "traceuser")
 	assert.NotContains(t, err.Error(), "tracepass")

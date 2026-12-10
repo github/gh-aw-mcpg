@@ -16,8 +16,12 @@
 package config
 
 import (
+	"encoding/json"
+	"os"
+	"path/filepath"
 	"testing"
 
+	"github.com/github/gh-aw-mcpg/internal/logger"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -66,10 +70,45 @@ func TestOpenTelemetryInvalidEndpointRedactsSecrets(t *testing.T) {
 	} {
 		err := validateOpenTelemetryConfig(&TracingConfig{Endpoint: endpoint}, true)
 		require.Error(t, err)
-		assert.ErrorContains(t, err, "must use HTTP or HTTPS")
+		require.ErrorContains(t, err, "must use HTTP or HTTPS")
 		for _, secret := range []string{"traceuser", "tracepass", "querysecret", "fragsecret"} {
 			assert.NotContains(t, err.Error(), secret)
 		}
+	}
+}
+
+func TestLoadFromStdinOpenTelemetryEndpointSchemaRedaction(t *testing.T) {
+	t.Setenv("DEBUG", "config:schema-test")
+	oldLog := logSchema
+	logSchema = logger.New("config:schema-test")
+	t.Cleanup(func() { logSchema = oldLog })
+
+	dir := t.TempDir()
+	require.NoError(t, logger.InitFileLogger(dir, "schema.log"))
+	t.Cleanup(func() { assert.NoError(t, logger.CloseAllLoggers()) })
+
+	for _, endpoint := range []string{
+		"grpc://" + "traceuser" + ":" + "tracepass" + "@collector.example.com/ingest?key=querysecret#fragsecret",
+		"https:/" + "traceuser" + ":" + "tracepass" + "@collector.example.com/ingest?key=querysecret#fragsecret",
+	} {
+		rawEndpoint, err := json.Marshal(endpoint)
+		require.NoError(t, err)
+		input := `{"mcpServers":{},"gateway":{"agentId":"test","opentelemetry":{"endpoint":` + string(rawEndpoint) + `}}}`
+		stdinFromString(t, input, func() {
+			_, err = LoadFromStdin()
+		})
+		require.ErrorContains(t, err, "/gateway/opentelemetry/endpoint")
+		require.ErrorContains(t, err, "HTTP or HTTPS")
+		for _, secret := range []string{"traceuser", "tracepass", "querysecret", "fragsecret"} {
+			assert.NotContains(t, err.Error(), secret)
+		}
+	}
+
+	logBytes, err := os.ReadFile(filepath.Join(dir, "schema.log"))
+	require.NoError(t, err)
+	assert.Contains(t, string(logBytes), "Schema validation failed")
+	for _, secret := range []string{"traceuser", "tracepass", "querysecret", "fragsecret"} {
+		assert.NotContains(t, string(logBytes), secret)
 	}
 }
 

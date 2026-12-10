@@ -340,8 +340,9 @@ func validateJSONSchema(data []byte) error {
 	// Validate the configuration
 	validationStart := time.Now()
 	if err := schema.Validate(configObj); err != nil {
-		logSchema.Printf("Schema validation failed after %v: %v", time.Since(validationStart), err)
-		return formatSchemaError(err)
+		formattedErr := formatSchemaError(err)
+		logSchema.Printf("Schema validation failed after %v: %v", time.Since(validationStart), formattedErr)
+		return formattedErr
 	}
 	logSchema.Printf("Schema validation took: %v", time.Since(validationStart))
 
@@ -375,6 +376,13 @@ func formatSchemaError(err error) error {
 // formatValidationErrorRecursive recursively formats validation errors with proper indentation
 func formatValidationErrorRecursive(ve *jsonschema.ValidationError, sb *strings.Builder, depth int) {
 	indent := strings.Repeat("  ", depth)
+
+	if len(ve.InstanceLocation) >= 3 && ve.InstanceLocation[0] == "gateway" &&
+		ve.InstanceLocation[1] == "opentelemetry" && ve.InstanceLocation[2] == "endpoint" {
+		fmt.Fprintf(sb, "%sLocation: /gateway/opentelemetry/endpoint\n", indent)
+		fmt.Fprintf(sb, "%sError: Invalid endpoint value (must be an HTTP or HTTPS URL)\n", indent)
+		return
+	}
 
 	// Format location and message
 	location := "<root>"
