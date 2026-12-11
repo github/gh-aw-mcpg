@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/github/gh-aw-mcpg/internal/auth"
 	"github.com/github/gh-aw-mcpg/internal/logger"
 	"github.com/github/gh-aw-mcpg/internal/util"
 )
@@ -323,7 +324,7 @@ func selectorLogID(selector string) string {
 }
 
 func validateRestoredIdentity(identity *Identity, envelope *Envelope, generation uint64) error {
-	if identity.Handle == "" || identity.ExecutorBearer == "" || identity.ExecutorBearer == "Bearer " || identity.PolicyGeneration != generation {
+	if identity.Handle == "" || identity.ExecutorBearer == "" || identity.ExecutorBearer == auth.BearerPrefix || identity.PolicyGeneration != generation {
 		return fmt.Errorf("invalid identity credential or generation")
 	}
 	if identity.ExpiresAt.After(envelope.ExpiresAt) {

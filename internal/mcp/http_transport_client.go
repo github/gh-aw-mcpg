@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/github/gh-aw-mcpg/internal/auth"
 	"github.com/github/gh-aw-mcpg/internal/httputil"
 	"github.com/github/gh-aw-mcpg/internal/logger"
 	"github.com/github/gh-aw-mcpg/internal/oidc"
@@ -100,7 +101,7 @@ func (rt *oidcRoundTripper) RoundTrip(req *http.Request) (*http.Response, error)
 	}
 	collectCredential(req.Context(), token)
 	reqCopy := req.Clone(req.Context())
-	reqCopy.Header.Set("Authorization", "Bearer "+token)
+	reqCopy.Header.Set("Authorization", auth.BearerPrefix+token)
 	return rt.base.RoundTrip(reqCopy)
 }
 

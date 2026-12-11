@@ -15,6 +15,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/github/gh-aw-mcpg/internal/auth"
 	"github.com/github/gh-aw-mcpg/internal/httputil"
 	"github.com/github/gh-aw-mcpg/internal/logger"
 	"github.com/gowebpki/jcs"
@@ -211,7 +212,7 @@ func (i *Invocation) exchange(ctx context.Context, method, id string, payload ma
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("Accept", "application/json")
 	if i.client.token != "" {
-		request.Header.Set("Authorization", "Bearer "+i.client.token)
+		request.Header.Set("Authorization", auth.BearerPrefix+i.client.token)
 	}
 	response, err := i.client.http.Do(request)
 	if err != nil {

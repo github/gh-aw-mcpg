@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/github/gh-aw-mcpg/internal/auth"
 	"github.com/github/gh-aw-mcpg/internal/logger"
 )
 
@@ -55,7 +56,7 @@ func NewControlCapability(secret string) (*ControlCapability, error) {
 // constant-time over fixed-size digests to avoid leaking the capability's
 // length or contents through timing.
 func (c *ControlCapability) Authenticate(authorizationHeader string) error {
-	if authorizationHeader == "" || authorizationHeader == "Bearer " {
+	if authorizationHeader == "" || authorizationHeader == auth.BearerPrefix {
 		logDelegationCapability.Print("Rejected delegation-control request: missing capability")
 		return fmt.Errorf("missing delegation-control capability")
 	}
@@ -69,5 +70,5 @@ func (c *ControlCapability) Authenticate(authorizationHeader string) error {
 
 // bearerDigest hashes raw after removing one exact "Bearer " scheme prefix.
 func bearerDigest(raw string) [sha256.Size]byte {
-	return sha256.Sum256([]byte(strings.TrimPrefix(raw, "Bearer ")))
+	return sha256.Sum256([]byte(strings.TrimPrefix(raw, auth.BearerPrefix)))
 }

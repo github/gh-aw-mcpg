@@ -56,29 +56,6 @@ func ReadResponseBody(resp *http.Response, context string) ([]byte, error) {
 	return body, nil
 }
 
-// ReadResponseBodyStrict reads the full body from an HTTP response, closes it,
-// and checks that the status code equals expectedStatus exactly. If the status
-// code does not match, it returns an error that includes the response body for
-// diagnostics. The response body is always closed before returning.
-//
-// This variant is retained as a test hook for exact status matching and body
-// diagnostics; production callers use ReadResponseBody.
-func ReadResponseBodyStrict(resp *http.Response, expectedStatus int, context string) ([]byte, error) {
-	logHTTP.Printf("ReadResponseBodyStrict: context=%s, expectedStatus=%d", context, expectedStatus)
-	body, err := readResponseBody(resp, context, "ReadResponseBodyStrict")
-	if err != nil {
-		return nil, err
-	}
-
-	if resp.StatusCode != expectedStatus {
-		logHTTP.Printf("ReadResponseBodyStrict: unexpected status: context=%s, got=%d, expected=%d, bodyLen=%d", context, resp.StatusCode, expectedStatus, len(body))
-		return nil, fmt.Errorf("%s returned HTTP %d: %s", context, resp.StatusCode, string(body))
-	}
-
-	logHTTP.Printf("ReadResponseBodyStrict: success: context=%s, status=%d, bodyLen=%d", context, resp.StatusCode, len(body))
-	return body, nil
-}
-
 func readResponseBody(resp *http.Response, context, operation string) ([]byte, error) {
 	if resp == nil {
 		logHTTP.Printf("%s: nil response for context=%s", operation, context)

@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/github/gh-aw-mcpg/internal/auth"
 	"github.com/github/gh-aw-mcpg/internal/httputil"
 	"github.com/github/gh-aw-mcpg/internal/logger"
 )
@@ -27,7 +28,7 @@ var defaultGitHubHTTPClient = &http.Client{
 // TokenAuthHeader formats a token as a GitHub Authorization header value.
 // Callers are responsible for checking whether a token is available.
 func TokenAuthHeader(token string) string {
-	return "token " + token
+	return auth.TokenPrefix + token
 }
 
 // ApplyGitHubAPIHeaders sets the standard GitHub API request headers on req.
