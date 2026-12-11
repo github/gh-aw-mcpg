@@ -140,24 +140,6 @@ func TimeoutMinimum(timeout, min int, fieldName, jsonPath string) *ValidationErr
 	)
 }
 
-// timeoutRange validates that a timeout value is within [min, max] (inclusive).
-// Returns nil if valid, *ValidationError if outside the range.
-func timeoutRange(timeout, min, max int, fieldName, jsonPath string) *ValidationError {
-	suggestedTimeout := min + (max-min)/2
-	return validateInclusiveRangeRule(
-		timeout,
-		min,
-		max,
-		fieldName,
-		jsonPath,
-		"timeout range",
-		"Timeout range",
-		fmt.Sprintf("is outside [%d, %d]", min, max),
-		fmt.Sprintf("%s must be between %d and %d, got %d", fieldName, min, max, timeout),
-		fmt.Sprintf("Use a value between %d and %d seconds (e.g., %d)", min, max, suggestedTimeout),
-	)
-}
-
 func mountValidationError(jsonPath string, index int, message, suggestion string) *ValidationError {
 	mountPath := fmt.Sprintf("%s.mounts[%d]", jsonPath, index)
 	return newValidationError(
