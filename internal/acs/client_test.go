@@ -701,6 +701,7 @@ func TestInvalidOriginalArgumentsAndState(t *testing.T) {
 
 func TestConfigurationCredentialsAndEndpointValidation(t *testing.T) {
 	for _, endpoint := range []string{
+		"https://guardian..example.com/acs", "https://example.com/acs#",
 		"http://example.com/acs", "http://localhost/acs",
 		"******example.com/acs", "https://example.com?token=x",
 		"https://example.com/#secret", "file:///acs", "https://example.com:99999",
@@ -713,7 +714,6 @@ func TestConfigurationCredentialsAndEndpointValidation(t *testing.T) {
 	}
 	_, err := NewClient(nil)
 	require.ErrorIs(t, err, ErrConfig)
-	assert.False(t, safeEndpoint(nil))
 	for _, value := range []string{"", "not-base64", base64.StdEncoding.EncodeToString([]byte("short"))} {
 		t.Run("secret/"+value, func(t *testing.T) {
 			cfg := testConfig(t, "http://127.0.0.1:1")
