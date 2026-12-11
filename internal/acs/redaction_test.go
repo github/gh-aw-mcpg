@@ -203,3 +203,52 @@ func TestConfigErrorsAreSpecificAndSafe(t *testing.T) {
 	assert.Contains(t, err.Error(), "guardian.secretEnv")
 	assert.NotContains(t, err.Error(), "bad-secret-value")
 }
+
+func TestInspectionCopyShapes(t *testing.T) {
+	client := &Client{}
+	for _, tt := range []struct {
+		name    string
+		raw     string
+		want    map[string]any
+		wantErr bool
+	}{
+		{"null becomes empty object", `null`, map[string]any{}, false},
+		{"object is preserved", `{"a":"b"}`, map[string]any{"a": "b"}, false},
+		{"array is rejected", `[1,2]`, nil, true},
+		{"scalar is rejected", `"text"`, nil, true},
+		{"invalid JSON is rejected", `{"a":`, nil, true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := client.inspectionCopy([]byte(tt.raw))
+			if tt.wantErr {
+				require.ErrorIs(t, err, ErrArguments)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, got)
+		})
+	}
+}
+
+func TestInspectionRedactsSecretLikeTextAndKeys(t *testing.T) {
+	client := &Client{}
+	githubToken := "ghp_" + strings.Repeat("a", 36)
+	value, err := client.inspectionValue(mustJSON(t, map[string]any{
+		"note":      "token=" + strings.Repeat("x", 12),
+		"clean":     "plain text",
+		githubToken: "value",
+	}))
+	require.NoError(t, err)
+	fields := value.(map[string]any)
+	assert.Equal(t, "[REDACTED]", fields["note"])
+	assert.Equal(t, "plain text", fields["clean"])
+	assert.Equal(t, "value", fields["[REDACTED]"])
+	assert.NotContains(t, fields, githubToken)
+
+	colliding := mustJSON(t, map[string]any{
+		"ghp_" + strings.Repeat("a", 36): 1,
+		"ghp_" + strings.Repeat("b", 36): 2,
+	})
+	_, err = client.inspectionValue(colliding)
+	require.ErrorIs(t, err, ErrArguments)
+}
