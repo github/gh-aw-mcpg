@@ -123,9 +123,23 @@ var secretPrefilters = map[*regexp.Regexp]func(s, lower string) bool{
 	SecretPatterns[8]: func(s, _ string) bool { return strings.Contains(s, ".eyJ") },
 	SecretPatterns[9]: func(s, lower string) bool { // "<sensitive-field>"\s*:\s*"..."
 		return strings.Contains(s, `"`) && strings.Contains(s, ":") &&
-			containsAny(lower, sensitiveFieldNames...)
+			containsAny(lower, sensitiveFieldPrefilterTerms...)
 	},
 }
+
+// A shorter listed name also covers every longer name containing it.
+// Derive the prefilter terms once so new sensitive names remain covered.
+var sensitiveFieldPrefilterTerms = func() []string {
+	var terms []string
+	for _, name := range sensitiveFieldNames {
+		if !slices.ContainsFunc(sensitiveFieldNames, func(other string) bool {
+			return other != name && strings.Contains(name, other)
+		}) {
+			terms = append(terms, name)
+		}
+	}
+	return terms
+}()
 
 func hasSeparator(s string) bool {
 	return strings.ContainsAny(s, "=:")
