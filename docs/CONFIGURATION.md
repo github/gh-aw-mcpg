@@ -352,6 +352,7 @@ Non-absolute entries and the filesystem root (`/`) are ignored. When the resulti
 
 - **`url`** (required for http): HTTP endpoint URL for `type: "http"` servers
   - All HTTP MCP connections reject redirects, including same-origin redirects, across Streamable HTTP, SSE, and plain JSON-RPC fallback. Configure the final MCP endpoint URL directly; static headers and OIDC tokens are never forwarded to redirect targets.
+  - The plain JSON-RPC fallback rejects response bodies larger than 16 MiB rather than returning a partial message.
 
 - **`headers`** (optional): HTTP headers to include in requests (for `type: "http"` servers)
   - Map of header name to value (e.g., `{"Authorization": "Bearer token"}`)

@@ -17,6 +17,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/github/gh-aw-mcpg/internal/auth"
 	"github.com/github/gh-aw-mcpg/internal/envutil"
 	"github.com/github/gh-aw-mcpg/internal/httputil"
 	"github.com/github/gh-aw-mcpg/internal/logger"
@@ -160,7 +161,7 @@ func (p *Provider) fetchToken(ctx context.Context, audience string) (string, tim
 	if err != nil {
 		return "", time.Time{}, fmt.Errorf("failed to create OIDC token request: %w", err)
 	}
-	req.Header.Set("Authorization", "Bearer "+p.requestToken)
+	req.Header.Set("Authorization", auth.BearerPrefix+p.requestToken)
 	req.Header.Set("Accept", "application/json")
 
 	resp, err := p.httpClient.Do(req)

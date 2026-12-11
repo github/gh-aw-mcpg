@@ -787,6 +787,29 @@ func TestForwardAndReadBody_Success(t *testing.T) {
 	assert.NotEmpty(t, body)
 }
 
+func TestForwardAndReadBody_ResponseLimit(t *testing.T) {
+	payload := make([]byte, maxBufferedResponseBytes+1)
+	for _, size := range []int{maxBufferedResponseBytes, maxBufferedResponseBytes + 1} {
+		t.Run(fmt.Sprint(size), func(t *testing.T) {
+			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				_, _ = w.Write(payload[:size])
+			}))
+			defer upstream.Close()
+			h := &proxyHandler{server: newTestServer(t, upstream.URL)}
+			w := httptest.NewRecorder()
+			resp, body := h.forwardAndReadBody(w, t.Context(), nil, http.MethodGet, "/repos/org/repo/issues", nil, "", "")
+			if size > maxBufferedResponseBytes {
+				assert.Nil(t, resp)
+				assert.Nil(t, body)
+				assertJSONErrorResponse(t, w.Result(), http.StatusBadGateway, "bad_gateway", "failed to read upstream response")
+				return
+			}
+			require.NotNil(t, resp)
+			assert.Len(t, body, size)
+		})
+	}
+}
+
 func TestForwardAndReadBody_NetworkError(t *testing.T) {
 	s := newTestServer(t, "http://127.0.0.1:1")
 	h := &proxyHandler{server: s}

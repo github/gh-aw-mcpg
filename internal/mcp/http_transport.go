@@ -6,13 +6,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net"
 	"net/http"
 	"strings"
 	"sync/atomic"
 	"time"
 
+	"github.com/github/gh-aw-mcpg/internal/httputil"
 	"github.com/github/gh-aw-mcpg/internal/logger"
 	"github.com/github/gh-aw-mcpg/internal/sanitize"
 	"github.com/github/gh-aw-mcpg/internal/util"
@@ -367,8 +367,8 @@ func (c *Connection) executeHTTPRequest(ctx context.Context, method string, para
 	}
 	defer httpResp.Body.Close()
 
-	// Read response body
-	responseBody, err := io.ReadAll(httpResp.Body)
+	// Bound a plain JSON-RPC response like a single SDK transport event.
+	responseBody, err := httputil.ReadLimitedBody(httpResp.Body, sseMaxEventSize)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read %s response: %w", method, err)
 	}

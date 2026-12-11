@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/github/gh-aw-mcpg/internal/auth"
 	"github.com/github/gh-aw-mcpg/internal/hmacutil"
 	"github.com/github/gh-aw-mcpg/internal/logger"
 	"github.com/github/gh-aw-mcpg/internal/reposelector"
@@ -77,7 +78,7 @@ func (v *Verifier) VerifyAuthorization(header string) (*Claims, error) {
 func (v *Verifier) verifyAuthorizationAt(header string, now time.Time) (*Claims, error) {
 	// Stock gh sends configured tokens as "token <value>"; both exact,
 	// case-sensitive schemes carry the same capability.
-	for _, prefix := range []string{"Bearer ", "token "} {
+	for _, prefix := range []string{auth.BearerPrefix, auth.TokenPrefix} {
 		if !strings.HasPrefix(header, prefix) {
 			continue
 		}

@@ -4,23 +4,6 @@
 // This package implements MCP specification 7.1 for authentication,
 // which requires Authorization headers to contain the API key directly
 // without any scheme prefix (e.g., NOT "Bearer <key>").
-//
-// Production session handling uses ExtractSessionID. ParseAuthHeader is retained
-// as a test hook for legacy parsing semantics with error handling.
-//
-// Legacy Parsing Test Usage:
-//
-//   - Use ParseAuthHeader() to parse the header with error handling:
-//     It returns the supplied API key and agent ID, but does not validate
-//     credentials. Validate the extracted credential separately.
-//
-// Example:
-//
-//	// Header parsing only; validate apiKey against configured credentials separately.
-//	apiKey, agentID, err := auth.ParseAuthHeader(r.Header.Get("Authorization"))
-//	if err != nil {
-//		return err
-//	}
 package auth
 
 import (
@@ -42,7 +25,15 @@ var (
 
 // supportedAuthSchemes lists the recognized Authorization header scheme prefixes.
 // Each entry includes the trailing space that separates the scheme from the value.
-var supportedAuthSchemes = []string{"Bearer ", "Agent "}
+var supportedAuthSchemes = []string{BearerPrefix, AgentPrefix}
+
+// Authorization scheme prefixes include the space separating scheme and value.
+const (
+	bearerScheme = "Bearer"
+	BearerPrefix = bearerScheme + " "
+	AgentPrefix  = "Agent "
+	TokenPrefix  = "token "
+)
 
 // stripAuthScheme extracts the value from a scheme-prefixed Authorization header.
 // Recognizes "Bearer " and "Agent " formats.
@@ -56,41 +47,6 @@ func stripAuthScheme(authHeader string) (scheme, value string, matched bool) {
 		}
 	}
 	return "", authHeader, false
-}
-
-// ParseAuthHeader parses the Authorization header and extracts the API key and agent ID.
-// Per MCP spec 7.1, the Authorization header should contain the API key directly
-// without any Bearer prefix or other scheme.
-//
-// This function is retained for legacy parsing tests, not production authentication.
-// It parses the value but does not validate credentials; production session
-// handling uses ExtractSessionID, which has different whitespace semantics.
-//
-// For backward compatibility, this function also supports:
-//   - "Bearer <token>" format (uses token as both API key and agent ID)
-//   - "Agent <agent-id>" format (extracts agent ID)
-//
-// Returns:
-//   - apiKey: The extracted API key
-//   - agentID: The extracted agent/session identifier
-//   - error: ErrMissingAuthHeader if header is empty, nil otherwise
-func ParseAuthHeader(authHeader string) (apiKey string, agentID string, error error) {
-	logAuth.Printf("Parsing auth header: sanitized=%s, length=%d", sanitize.RedactSecret(authHeader), len(authHeader))
-
-	if authHeader == "" {
-		logAuth.Print("Auth header missing, returning error")
-		return "", "", ErrMissingAuthHeader
-	}
-
-	if scheme, value, matched := stripAuthScheme(authHeader); matched {
-		logAuth.Printf("Detected %s format", scheme)
-		return value, value, nil
-	}
-
-	// Per MCP spec 7.1: Authorization header contains API key directly
-	// Use the entire header value as both API key and agent/session ID
-	logAuth.Print("Using plain agent ID format (MCP spec 7.1)")
-	return authHeader, authHeader, nil
 }
 
 // ExtractSessionID extracts session ID from Authorization header.
@@ -115,7 +71,7 @@ func ExtractSessionID(authHeader string) string {
 
 	if scheme, value, matched := stripAuthScheme(authHeader); matched {
 		logAuth.Printf("Detected %s format", scheme)
-		if scheme == "Bearer" {
+		if scheme == bearerScheme {
 			// Trim spaces for backward compatibility with older clients
 			return strings.TrimSpace(value)
 		}
