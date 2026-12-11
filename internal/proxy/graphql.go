@@ -156,6 +156,14 @@ func matchGraphQL(body []byte, parsed *graphQLParseCache) *GraphQLRouteMatch {
 	// selection set, rather than matching arbitrary query text.
 	var toolName string
 	rootFields, hasRepositoryFields, operationQuery, parsedRootFields := graphqlRootFieldsParsed(gql.Query, gql.OperationName, parsed)
+	routingQuery := gql.Query
+	if parsedRootFields {
+		var ok bool
+		routingQuery, ok = graphqlRoutingText(gql.Query, gql.OperationName, operationQuery, parsed.doc)
+		if !ok {
+			return nil
+		}
+	}
 	if !parsedRootFields && graphqlOrganizationPattern.MatchString(gql.Query) {
 		logGraphQL.Print("unparseable organization GraphQL query, blocking request")
 		return nil
@@ -176,7 +184,7 @@ func matchGraphQL(body []byte, parsed *graphQLParseCache) *GraphQLRouteMatch {
 				}
 			}
 		}
-		if hasFragmentRoot && !hasOrganizationRoot && graphqlOrganizationPattern.MatchString(gql.Query) {
+		if hasFragmentRoot && !hasOrganizationRoot && graphqlOrganizationPattern.MatchString(routingQuery) {
 			logGraphQL.Print("fragment-based organization GraphQL query, blocking request")
 			return nil
 		}
@@ -189,7 +197,7 @@ func matchGraphQL(body []byte, parsed *graphQLParseCache) *GraphQLRouteMatch {
 				// Not currently used but available for operation name matching
 				continue
 			}
-			if p.queryPattern != nil && p.queryPattern.MatchString(gql.Query) {
+			if p.queryPattern != nil && p.queryPattern.MatchString(routingQuery) {
 				toolName = p.toolName
 				break
 			}
@@ -227,14 +235,14 @@ func matchGraphQL(body []byte, parsed *graphQLParseCache) *GraphQLRouteMatch {
 		// GraphQL history can target arbitrary refs or object expressions.
 		args["sha"] = "graphql-history"
 	}
-	if toolName == "get_file_contents" && graphqlObjectExpressionPattern.MatchString(gql.Query) {
+	if toolName == "get_file_contents" && graphqlObjectExpressionPattern.MatchString(routingQuery) {
 		args["sha"] = "graphql-object"
 	}
 
 	// For search queries, extract the "query" argument (contains repo:owner/name)
 	// so the guard can determine the repo scope.
 	if toolName == "search_issues" || toolName == "search_code" {
-		if q := extractSearchQuery(gql.Query, gql.Variables); q != "" {
+		if q := extractSearchQuery(routingQuery, gql.Variables); q != "" {
 			args["query"] = q
 		}
 	}
@@ -246,6 +254,52 @@ func matchGraphQL(body []byte, parsed *graphQLParseCache) *GraphQLRouteMatch {
 		Repo:     repo,
 		Args:     args,
 	}
+}
+
+func graphqlRoutingText(query, operationName, operationQuery string, doc *ast.QueryDocument) (string, bool) {
+	definitions, ok := graphqlDefinitionSources(query, doc)
+	if !ok {
+		return "", false
+	}
+	var selected *ast.OperationDefinition
+	for _, operation := range doc.Operations {
+		if operationName == "" || operation.Name == operationName {
+			selected = operation
+			break
+		}
+	}
+	if selected == nil {
+		return "", false
+	}
+	fragments := make(map[string]*ast.FragmentDefinition, len(doc.Fragments))
+	for _, fragment := range doc.Fragments {
+		fragments[fragment.Name] = fragment
+	}
+	referenced := make(map[string]bool)
+	var visit func(ast.SelectionSet)
+	visit = func(selections ast.SelectionSet) {
+		spreads := make(map[string]bool)
+		collectFragmentSpreads(selections, spreads)
+		for name := range spreads {
+			if referenced[name] {
+				continue
+			}
+			referenced[name] = true
+			if fragment := fragments[name]; fragment != nil {
+				visit(fragment.SelectionSet)
+			}
+		}
+	}
+	visit(selected.SelectionSet)
+	var result strings.Builder
+	result.WriteString(operationQuery)
+	for _, fragment := range doc.Fragments {
+		if referenced[fragment.Name] {
+			result.WriteByte('\n')
+			result.WriteString(string(definitions[fragment.Position.Start].body))
+		}
+	}
+	return result.String(), true
 }
 
 func hasAliasedPRResourceParsed(query string, parsed *graphQLParseCache) bool {
