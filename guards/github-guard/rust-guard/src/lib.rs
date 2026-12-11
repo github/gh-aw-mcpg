@@ -2338,10 +2338,19 @@ mod tests {
         let repo_id = "automation-pipeline-owner/automation-pipeline-repo";
         let cases = [
             (tool_names::CREATE_AUTOMATION, "write", false),
+            (tool_names::CREATE_AUTOMATION_GROUP, "write", false),
             (tool_names::DELETE_AUTOMATION, "write", false),
             (tool_names::RUN_AUTOMATION, "write", false),
             (tool_names::UPDATE_AUTOMATION, "read-write", true),
+            (tool_names::ADD_AUTOMATION_TO_GROUP, "read-write", false),
+            (
+                tool_names::REMOVE_AUTOMATION_FROM_GROUP,
+                "read-write",
+                false,
+            ),
             (tool_names::GET_AUTOMATION, "read", true),
+            (tool_names::GET_AUTOMATION_GROUP, "read", true),
+            (tool_names::LIST_AUTOMATION_GROUPS, "read", true),
             (tool_names::GET_AUTOMATION_REVISION, "read", true),
             (tool_names::LIST_AUTOMATION_REVISIONS, "read", true),
             (tool_names::LIST_AUTOMATIONS, "read", true),

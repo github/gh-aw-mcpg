@@ -15,7 +15,6 @@ const UNLOCK_PREFIX: &str = "unlock_";
 const WRITE_OPERATIONS: &[&str] = &[
     // Keep sorted for binary_search correctness.
     tool_names::ACTIONS_RUN_TRIGGER,
-    tool_names::ADD_AUTOMATION_TO_GROUP,
     "add_comment_to_pending_review",
     "add_issue_comment",
     "add_issue_comment_reaction", // POST /repos/.../issues/comments/{id}/reactions
@@ -45,7 +44,6 @@ const WRITE_OPERATIONS: &[&str] = &[
     "mark_all_notifications_read",
     "projects_write",
     tool_names::PUSH_FILES,
-    tool_names::REMOVE_AUTOMATION_FROM_GROUP,
     tool_names::REMOVE_ISSUE_COMMENT_REACTION, // DELETE /repos/.../issues/comments/{id}/reactions/{reaction_id}
     tool_names::REMOVE_ISSUE_REACTION, // DELETE /repos/.../issues/{number}/reactions/{reaction_id}
     tool_names::REMOVE_PULL_REQUEST_REVIEW_COMMENT_REACTION, // DELETE /repos/.../pulls/comments/{id}/reactions/{reaction_id}
@@ -169,6 +167,7 @@ const DEPRECATED_WRITE_ALIASES: &[&str] = &[
 /// Upstream github-mcp-server read-write operations that both read and modify data.
 const READ_WRITE_OPERATIONS: &[&str] = &[
     // Keep sorted for binary_search correctness.
+    tool_names::ADD_AUTOMATION_TO_GROUP,
     "add_pull_request_review_comment", // POST /repos/.../pulls/{number}/comments
     "add_sub_issue",                   // POST  /repos/.../issues/{number}/sub_issues
     "create_pull_request_review",      // POST /repos/.../pulls/{number}/reviews
@@ -183,6 +182,7 @@ const READ_WRITE_OPERATIONS: &[&str] = &[
     "merge_pull_request",
     tool_names::PULL_REQUEST_ARTIFACT_WRITE, // upserts or deletes PR artifacts and returns untrusted content
     "pull_request_review_write",
+    tool_names::REMOVE_AUTOMATION_FROM_GROUP,
     "remove_sub_issue",               // DELETE/POST — remove sub-issue link
     "reprioritize_sub_issue",         // PATCH — reorder sub-issues
     "request_pull_request_reviewers", // POST /repos/.../pulls/{number}/requested_reviewers
@@ -852,9 +852,7 @@ mod tests {
     #[test]
     fn test_copilot_automation_mutation_classification() {
         for op in [
-            "add_automation_to_group",
             "create_automation_group",
-            "remove_automation_from_group",
             tool_names::CREATE_AUTOMATION,
             tool_names::DELETE_AUTOMATION,
             tool_names::RUN_AUTOMATION,
@@ -865,8 +863,14 @@ mod tests {
             );
             assert!(!is_read_write_operation(op), "{op}");
         }
-        assert!(is_read_write_operation(tool_names::UPDATE_AUTOMATION));
-        assert!(!is_write_operation(tool_names::UPDATE_AUTOMATION));
+        for op in [
+            tool_names::ADD_AUTOMATION_TO_GROUP,
+            tool_names::REMOVE_AUTOMATION_FROM_GROUP,
+            tool_names::UPDATE_AUTOMATION,
+        ] {
+            assert!(is_read_write_operation(op), "{op}");
+            assert!(!is_write_operation(op), "{op}");
+        }
     }
 
     #[test]

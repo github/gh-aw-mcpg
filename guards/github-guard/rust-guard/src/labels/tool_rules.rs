@@ -329,10 +329,11 @@ pub fn apply_tool_labels(
         | tool_names::DELETE_AUTOMATION
         | tool_names::RUN_AUTOMATION => {
             secrecy = apply_repo_visibility_secrecy(owner, repo, repo_id, secrecy, ctx);
-            // These operations can return personal definitions, even in public repositories.
+            // These operations can return personal data, even in public repositories.
             if matches!(
                 tool_name,
                 tool_names::GET_AUTOMATION
+                    | tool_names::LIST_AUTOMATION_GROUPS
                     | tool_names::GET_AUTOMATION_GROUP
                     | tool_names::LIST_AUTOMATION_REVISIONS
                     | tool_names::GET_AUTOMATION_REVISION
@@ -1430,10 +1431,10 @@ mod tests {
         let repo = "automation-repo";
         let repo_id = "automation-owner/automation-repo";
         let tools = [
-            // Tool, writer integrity, response may contain personal definitions.
+            // Tool, writer integrity, response may contain personal data.
             (tool_names::LIST_AUTOMATIONS, false, true),
             (tool_names::GET_AUTOMATION, false, true),
-            ("list_automation_groups", false, false),
+            ("list_automation_groups", false, true),
             ("get_automation_group", false, true),
             ("create_automation_group", true, false),
             ("add_automation_to_group", true, false),
