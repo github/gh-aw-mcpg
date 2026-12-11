@@ -1,6 +1,7 @@
 package hmacutil
 
 import (
+	"bytes"
 	"encoding/hex"
 	"os"
 	"os/exec"
@@ -27,6 +28,17 @@ func TestSignKnownVector(t *testing.T) {
 	// RFC 4231 test case 2
 	sig := Sign([]byte("Jefe"), "what do ya want for nothing?")
 	assert.Equal(t, "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843", hex.EncodeToString(sig))
+}
+
+func TestSignAndVerifyBytes(t *testing.T) {
+	// RFC 4231 test case 3
+	key := bytes.Repeat([]byte{0xaa}, 20)
+	message := bytes.Repeat([]byte{0xdd}, 50)
+	sig := SignBytes(key, message)
+	assert.Equal(t, "773ea91e36800e46854db8ebd09181a72959098b3ef8c122d9635514ced565fe", hex.EncodeToString(sig))
+	assert.True(t, VerifyBytes(key, message, sig))
+	message[0] ^= 1
+	assert.False(t, VerifyBytes(key, message, sig))
 }
 
 func TestVerifyTable(t *testing.T) {

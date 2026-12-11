@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"crypto/hkdf"
-	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
@@ -15,6 +14,7 @@ import (
 	"time"
 
 	"github.com/github/gh-aw-mcpg/internal/auth"
+	"github.com/github/gh-aw-mcpg/internal/hmacutil"
 	"github.com/github/gh-aw-mcpg/internal/httputil"
 	"github.com/github/gh-aw-mcpg/internal/logger"
 	"github.com/gowebpki/jcs"
@@ -79,15 +79,13 @@ func signEnvelope(envelope map[string]any, container, keyID string, key []byte) 
 	if err != nil {
 		return nil, err
 	}
-	mac := hmac.New(sha256.New, key)
-	_, _ = mac.Write(input)
 	body, ok := envelope[container].(map[string]any)
 	if !ok {
 		return nil, ErrProtocol
 	}
 	body["signature"] = signature{
 		Algorithm: "HMAC-SHA256", KeyID: keyID,
-		Value: base64.StdEncoding.EncodeToString(mac.Sum(nil)),
+		Value: base64.StdEncoding.EncodeToString(hmacutil.SignBytes(key, input)),
 	}
 	raw, err = json.Marshal(envelope)
 	if err != nil {
@@ -123,9 +121,7 @@ func verifyEnvelope(raw []byte, container, keyID string, key []byte) error {
 	if err != nil {
 		return err
 	}
-	mac := hmac.New(sha256.New, key)
-	_, _ = mac.Write(input)
-	if !hmac.Equal(got, mac.Sum(nil)) {
+	if !hmacutil.VerifyBytes(key, input, got) {
 		return ErrSignature
 	}
 	return nil
