@@ -346,28 +346,73 @@ func graphqlOperationText(
 	operation *ast.OperationDefinition,
 	doc *ast.QueryDocument,
 ) (string, bool) {
-	if operation.Position == nil {
+	definitions, ok := graphqlDefinitionSources(query, doc)
+	if !ok || operation.Position == nil {
 		return "", false
 	}
-	// gqlparser positions are rune offsets, not byte offsets.
+	def, ok := definitions[operation.Position.Start]
+	return string(def.body), ok
+}
+
+type graphqlDefinitionSource struct {
+	full []rune // includes the optional description for forwarding
+	body []rune // starts at the operation or fragment token for routing
+}
+
+func graphqlDefinitionSources(query string, doc *ast.QueryDocument) (map[int]graphqlDefinitionSource, bool) {
 	source := []rune(query)
-	start := operation.Position.Start
-	if start < 0 || start >= len(source) {
-		return "", false
+	defs := make(map[int]graphqlDefinitionSource, len(doc.Operations)+len(doc.Fragments))
+	add := func(pos *ast.Position) bool {
+		if pos == nil || pos.Start < 0 || pos.Start >= len(source) {
+			return false
+		}
+		if _, exists := defs[pos.Start]; exists {
+			return false
+		}
+		defs[pos.Start] = graphqlDefinitionSource{}
+		return true
 	}
-	end := len(source)
-	for _, candidate := range doc.Operations {
-		if candidate != operation && candidate.Position != nil &&
-			candidate.Position.Start > start && candidate.Position.Start < end {
-			end = candidate.Position.Start
+	for _, operation := range doc.Operations {
+		if !add(operation.Position) {
+			return nil, false
 		}
 	}
 	for _, fragment := range doc.Fragments {
-		if fragment.Position != nil && fragment.Position.Start > start && fragment.Position.Start < end {
-			end = fragment.Position.Start
+		if !add(fragment.Position) {
+			return nil, false
 		}
 	}
-	return string(source[start:end]), true
+
+	// AST descriptions have no span and an empty description looks like no
+	// description. Use the preceding non-comment token to find its rune offset.
+	l := lexer.New(&ast.Source{Input: query})
+	var previous lexer.Token
+	fullStart, bodyStart := 0, -1
+	for remaining := len(defs); remaining > 0; {
+		token, err := l.ReadToken()
+		if err != nil || token.Kind == lexer.EOF {
+			return nil, false
+		}
+		if token.Kind == lexer.Comment {
+			continue
+		}
+		if _, found := defs[token.Pos.Start]; found {
+			start := token.Pos.Start
+			if previous.Kind == lexer.String || previous.Kind == lexer.BlockString {
+				start = previous.Pos.Start
+			}
+			if bodyStart >= 0 {
+				defs[bodyStart] = graphqlDefinitionSource{source[fullStart:start], source[bodyStart:start]}
+			}
+			fullStart, bodyStart = start, token.Pos.Start
+			remaining--
+		}
+		previous = token
+	}
+	if bodyStart >= 0 {
+		defs[bodyStart] = graphqlDefinitionSource{source[fullStart:], source[bodyStart:]}
+	}
+	return defs, true
 }
 
 func graphqlHasRepositoryFields(
