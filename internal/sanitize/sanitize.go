@@ -34,11 +34,32 @@ import (
 	"bytes"
 	"encoding/json"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/github/gh-aw-mcpg/internal/util"
 )
+
+var sensitiveFieldNames = []string{
+	"token", "password", "passwd", "pwd", "apikey", "api_key", "api-key",
+	"secret", "client_secret", "api_secret", "authorization", "auth", "key",
+	"private_key", "public_key", "credentials", "credential", "access_token",
+	"refresh_token", "bearer_token",
+}
+
+// IsSensitiveFieldName reports whether name exactly matches a sensitive field name, ignoring case.
+func IsSensitiveFieldName(name string) bool {
+	return slices.Contains(sensitiveFieldNames, strings.ToLower(name))
+}
+
+func jsonFieldPattern() *regexp.Regexp {
+	names := make([]string, len(sensitiveFieldNames))
+	for i, name := range sensitiveFieldNames {
+		names[i] = regexp.QuoteMeta(name)
+	}
+	return regexp.MustCompile(`(?i)"(` + strings.Join(names, "|") + `)"\s*:\s*"[^"]{1,}"`)
+}
 
 // SecretPatterns contains regex patterns for detecting potential secrets
 var SecretPatterns = []*regexp.Regexp{
@@ -52,7 +73,7 @@ var SecretPatterns = []*regexp.Regexp{
 	regexp.MustCompile(`(?i)(client_secret|client_id)[=:]\s*[^\s]{8,}`),         // OAuth secrets
 	regexp.MustCompile(`[a-zA-Z0-9_-]{20,}\.eyJ[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+`), // JWT tokens
 	// JSON-specific patterns for field:value pairs
-	regexp.MustCompile(`(?i)"(token|password|passwd|pwd|apikey|api_key|api-key|secret|client_secret|api_secret|authorization|auth|key|private_key|public_key|credentials|credential|access_token|refresh_token|bearer_token)"\s*:\s*"[^"]{1,}"`),
+	jsonFieldPattern(),
 }
 
 // separatorRe matches the key/value separator (= or :) with optional trailing spaces.
@@ -102,9 +123,23 @@ var secretPrefilters = map[*regexp.Regexp]func(s, lower string) bool{
 	SecretPatterns[8]: func(s, _ string) bool { return strings.Contains(s, ".eyJ") },
 	SecretPatterns[9]: func(s, lower string) bool { // "<sensitive-field>"\s*:\s*"..."
 		return strings.Contains(s, `"`) && strings.Contains(s, ":") &&
-			containsAny(lower, "token", "passw", "pwd", "key", "secret", "auth", "credential")
+			containsAny(lower, sensitiveFieldPrefilterTerms...)
 	},
 }
+
+// A shorter listed name also covers every longer name containing it.
+// Derive the prefilter terms once so new sensitive names remain covered.
+var sensitiveFieldPrefilterTerms = func() []string {
+	var terms []string
+	for _, name := range sensitiveFieldNames {
+		if !slices.ContainsFunc(sensitiveFieldNames, func(other string) bool {
+			return other != name && strings.Contains(name, other)
+		}) {
+			terms = append(terms, name)
+		}
+	}
+	return terms
+}()
 
 func hasSeparator(s string) bool {
 	return strings.ContainsAny(s, "=:")

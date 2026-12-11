@@ -272,17 +272,6 @@ func (c *Client) inspectionValue(raw []byte) (any, error) {
 	return c.scrubValue(value, false, 0)
 }
 
-func sensitiveField(name string) bool {
-	switch strings.ToLower(name) {
-	case "token", "password", "passwd", "pwd", "apikey", "api_key", "api-key",
-		"secret", "client_secret", "api_secret", "authorization", "auth", "key",
-		"private_key", "public_key", "credentials", "credential", "access_token",
-		"refresh_token", "bearer_token":
-		return true
-	}
-	return false
-}
-
 func (c *Client) scrubValue(value any, sensitive bool, depth int) (any, error) {
 	if depth > 64 {
 		return nil, ErrArguments
@@ -343,7 +332,7 @@ func (c *Client) scrubValue(value any, sensitive bool, depth int) (any, error) {
 			if _, exists := scrubbed[key]; exists {
 				return nil, ErrArguments
 			}
-			child, err := c.scrubValue(item, sensitive || sensitiveField(name), depth+1)
+			child, err := c.scrubValue(item, sensitive || sanitize.IsSensitiveFieldName(name), depth+1)
 			if err != nil {
 				return nil, err
 			}
