@@ -48,9 +48,12 @@ var sensitiveFieldNames = []string{
 	"refresh_token", "bearer_token",
 }
 
-// IsSensitiveFieldName reports whether name exactly matches a sensitive field name, ignoring case.
+// IsSensitiveFieldName reports whether the entire field name denotes a secret.
 func IsSensitiveFieldName(name string) bool {
-	return slices.Contains(sensitiveFieldNames, strings.ToLower(name))
+	lower := strings.ToLower(name)
+	return slices.ContainsFunc(sensitiveFieldNames, func(field string) bool {
+		return lower == field || strings.EqualFold(name, field)
+	})
 }
 
 func jsonFieldPattern() *regexp.Regexp {

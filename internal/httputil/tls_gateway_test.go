@@ -281,6 +281,7 @@ func TestLoadGatewayTLS_InvalidCAPath(t *testing.T) {
 	cfg, err := httputil.LoadGatewayTLS(tlsCfg.CertPath, tlsCfg.KeyPath, "/nonexistent/ca.pem")
 	require.Error(t, err)
 	assert.Nil(t, cfg)
+	require.ErrorContains(t, err, "unable to read custom CA certificate file")
 	assert.ErrorIs(t, err, os.ErrNotExist)
 }
 

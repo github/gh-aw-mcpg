@@ -60,40 +60,65 @@ func NewClientTLSConfig() *tls.Config {
 	return &tls.Config{MinVersion: MinTLSVersion}
 }
 
-// ParseCAFile reads a PEM bundle containing one or more CA certificates.
-func ParseCAFile(path string) ([]*x509.Certificate, error) {
+// LoadSystemCARoots adds the configured CA certificates to the system trust
+// roots for an outbound client.
+func LoadSystemCARoots(path string) (*x509.CertPool, error) {
+	roots, err := x509.SystemCertPool()
+	if err != nil {
+		return nil, fmt.Errorf("unable to load system CA certificates: %w", err)
+	}
+	if roots == nil {
+		return nil, fmt.Errorf("system CA certificate pool is unavailable")
+	}
+	if err := addCAFile(roots, path); err != nil {
+		return nil, err
+	}
+	return roots, nil
+}
+
+func addCAFile(pool *x509.CertPool, path string) error {
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return nil, fmt.Errorf("unable to read custom CA certificate file: %w", err)
+		return fmt.Errorf("unable to read custom CA certificate file: %w", err)
 	}
-
-	var certs []*x509.Certificate
-	for remaining := bytes.TrimSpace(data); len(remaining) > 0; {
-		start := bytes.Index(remaining, []byte("-----BEGIN "))
+	data = bytes.TrimSpace(data)
+	if len(data) == 0 {
+		return fmt.Errorf("custom CA certificate file contains no valid CA certificates")
+	}
+	for len(data) > 0 {
+		start := bytes.Index(data, []byte("-----BEGIN"))
 		if start < 0 {
-			return nil, fmt.Errorf("custom CA certificate file contains invalid PEM data")
+			return fmt.Errorf("custom CA certificate file contains invalid PEM data")
 		}
-		remaining = remaining[start:]
-		block, rest := pem.Decode(remaining)
-		// Decode can skip a malformed block before finding a valid one.
-		consumed := remaining[:len(remaining)-len(rest)]
-		if block == nil || !bytes.HasPrefix(consumed, []byte("-----BEGIN ")) || bytes.Contains(consumed, []byte("\n-----BEGIN ")) {
-			return nil, fmt.Errorf("custom CA certificate file contains invalid PEM data")
+		if (start > 0 && data[start-1] != '\n') || bytes.Contains(data[:start], []byte("-----END")) {
+			return fmt.Errorf("custom CA certificate file contains invalid PEM data")
+		}
+		data = data[start:]
+		// Decode one block at a time: pem.Decode otherwise skips malformed
+		// blocks when a valid block follows.
+		current := data
+		data = nil
+		if i := bytes.Index(current[1:], []byte("-----BEGIN")); i >= 0 {
+			i++
+			if current[i-1] != '\n' {
+				return fmt.Errorf("custom CA certificate file contains invalid PEM data")
+			}
+			current, data = current[:i], current[i:]
+		}
+		block, rest := pem.Decode(current)
+		if block == nil || bytes.Contains(rest, []byte("-----END")) {
+			return fmt.Errorf("custom CA certificate file contains invalid PEM data")
 		}
 		if block.Type != "CERTIFICATE" {
-			return nil, fmt.Errorf("custom CA certificate file contains a non-certificate PEM block")
+			return fmt.Errorf("custom CA certificate file contains a non-certificate PEM block")
 		}
 		cert, err := x509.ParseCertificate(block.Bytes)
 		if err != nil || !cert.IsCA {
-			return nil, fmt.Errorf("custom CA certificate file contains an invalid CA certificate")
+			return fmt.Errorf("custom CA certificate file contains an invalid CA certificate")
 		}
-		certs = append(certs, cert)
-		remaining = bytes.TrimSpace(rest)
+		pool.AddCert(cert)
 	}
-	if len(certs) == 0 {
-		return nil, fmt.Errorf("custom CA certificate file contains no valid CA certificates")
-	}
-	return certs, nil
+	return nil
 }
 
 // ConfigureTLSTrustEnvironment sets all trust-environment variables to
@@ -141,14 +166,9 @@ func LoadGatewayTLS(certPath, keyPath, caPath string) (*tls.Config, error) {
 	cfg := NewServerTLSConfig(serverCert)
 
 	if caPath != "" {
-		certs, err := ParseCAFile(caPath)
-		if err != nil {
-			return nil, fmt.Errorf("gateway client CA: %w", err)
-		}
-
 		caPool := x509.NewCertPool()
-		for _, cert := range certs {
-			caPool.AddCert(cert)
+		if err := addCAFile(caPool, caPath); err != nil {
+			return nil, fmt.Errorf("failed to load CA certificate from %s: %w", caPath, err)
 		}
 		logTLS.Printf("CA certificate pool built: ca=%s", caPath)
 

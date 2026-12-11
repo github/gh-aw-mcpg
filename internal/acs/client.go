@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"crypto/rand"
 	"crypto/sha256"
-	"crypto/x509"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -164,16 +163,9 @@ func NewClient(cfg *config.GuardianConfig) (*Client, error) {
 	tlsConfig := httputil.NewClientTLSConfig()
 	if copyCfg.CACertFile != "" {
 		logClient.Print("Loading custom CA certificate for ACS client")
-		certs, err := httputil.ParseCAFile(copyCfg.CACertFile)
+		roots, err := httputil.LoadSystemCARoots(copyCfg.CACertFile)
 		if err != nil {
-			return nil, configError("guardian.caCertFile could not be loaded as a CA bundle")
-		}
-		roots, err := x509.SystemCertPool()
-		if err != nil || roots == nil {
-			return nil, configError("system certificate pool unavailable")
-		}
-		for _, cert := range certs {
-			roots.AddCert(cert)
+			return nil, configError("guardian.caCertFile could not be loaded")
 		}
 		tlsConfig.RootCAs = roots
 	}

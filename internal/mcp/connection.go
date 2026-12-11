@@ -310,21 +310,9 @@ func loadServerCARoots(serverID, caCertFile string) (*x509.CertPool, error) {
 		return nil, nil
 	}
 
-	certs, err := httputil.ParseCAFile(caCertFile)
+	roots, err := httputil.LoadSystemCARoots(caCertFile)
 	if err != nil {
 		return nil, fmt.Errorf("server %q: %w", serverID, err)
-	}
-
-	roots, err := x509.SystemCertPool()
-	if err != nil {
-		return nil, fmt.Errorf("server %q: unable to load system CA certificates: %w", serverID, err)
-	}
-	if roots == nil {
-		return nil, fmt.Errorf("server %q: system CA certificate pool is unavailable", serverID)
-	}
-
-	for _, cert := range certs {
-		roots.AddCert(cert)
 	}
 
 	return roots, nil
