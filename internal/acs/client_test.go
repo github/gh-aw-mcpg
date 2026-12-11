@@ -916,7 +916,7 @@ func TestNewClientRejectsNonCACertificate(t *testing.T) {
 	cfg.CACertFile = certs.CertPath
 	client, err := NewClient(cfg)
 	require.ErrorIs(t, err, ErrConfig)
-	assert.ErrorContains(t, err, "guardian.caCertFile")
+	require.ErrorContains(t, err, "guardian.caCertFile")
 	assert.Nil(t, client)
 }
 

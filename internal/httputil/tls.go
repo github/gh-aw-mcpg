@@ -69,8 +69,13 @@ func ParseCAFile(path string) ([]*x509.Certificate, error) {
 
 	var certs []*x509.Certificate
 	for remaining := bytes.TrimSpace(data); len(remaining) > 0; {
+		start := bytes.Index(remaining, []byte("-----BEGIN "))
+		if start < 0 {
+			return nil, fmt.Errorf("custom CA certificate file contains invalid PEM data")
+		}
+		remaining = remaining[start:]
 		block, rest := pem.Decode(remaining)
-		// Decode can skip junk or a malformed block before finding a valid one.
+		// Decode can skip a malformed block before finding a valid one.
 		consumed := remaining[:len(remaining)-len(rest)]
 		if block == nil || !bytes.HasPrefix(consumed, []byte("-----BEGIN ")) || bytes.Contains(consumed, []byte("\n-----BEGIN ")) {
 			return nil, fmt.Errorf("custom CA certificate file contains invalid PEM data")
