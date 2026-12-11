@@ -393,7 +393,7 @@ func (i *Invocation) hello(ctx context.Context) error {
 		}
 	}
 	i.defaultTimeout, i.methodTimeouts = timeout, perMethod
-	logWire.Printf("ACS hello negotiated: version=%s, methods=%v, defaultTimeout=%s, perMethodTimeouts=%d", version, evaluated, timeout, len(perMethod))
+	logWire.Printf("ACS hello negotiated: version=%s, methods=%q, defaultTimeout=%s, perMethodTimeouts=%d", version, evaluated, timeout, len(perMethod))
 	i.methods = make(map[string]bool, len(evaluated))
 	for _, method := range evaluated {
 		i.methods[method] = true
