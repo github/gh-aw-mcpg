@@ -15,6 +15,7 @@ const UNLOCK_PREFIX: &str = "unlock_";
 const WRITE_OPERATIONS: &[&str] = &[
     // Keep sorted for binary_search correctness.
     tool_names::ACTIONS_RUN_TRIGGER,
+    tool_names::ADD_AUTOMATION_TO_GROUP,
     "add_comment_to_pending_review",
     "add_issue_comment",
     "add_issue_comment_reaction", // POST /repos/.../issues/comments/{id}/reactions
@@ -24,6 +25,7 @@ const WRITE_OPERATIONS: &[&str] = &[
     "assign_copilot_to_issue",
     "assign_copilot_to_issue_with_intent",
     tool_names::CREATE_AUTOMATION,
+    tool_names::CREATE_AUTOMATION_GROUP,
     tool_names::CREATE_BRANCH,
     "create_gist",
     "create_issue",
@@ -43,6 +45,7 @@ const WRITE_OPERATIONS: &[&str] = &[
     "mark_all_notifications_read",
     "projects_write",
     tool_names::PUSH_FILES,
+    tool_names::REMOVE_AUTOMATION_FROM_GROUP,
     tool_names::REMOVE_ISSUE_COMMENT_REACTION, // DELETE /repos/.../issues/comments/{id}/reactions/{reaction_id}
     tool_names::REMOVE_ISSUE_REACTION, // DELETE /repos/.../issues/{number}/reactions/{reaction_id}
     tool_names::REMOVE_PULL_REQUEST_REVIEW_COMMENT_REACTION, // DELETE /repos/.../pulls/comments/{id}/reactions/{reaction_id}
@@ -196,6 +199,7 @@ const READ_WRITE_OPERATIONS: &[&str] = &[
     tool_names::UPDATE_ISSUE_LABELS,    // PATCH — modifies issue labels
     tool_names::UPDATE_ISSUE_MILESTONE, // PATCH — modifies issue milestone
     tool_names::UPDATE_ISSUE_STATE,     // PATCH — opens or closes an issue
+    tool_names::UPDATE_ISSUE_STATUS,    // PATCH — sets issue planning status
     tool_names::UPDATE_ISSUE_TITLE,     // PATCH — modifies issue title
     tool_names::UPDATE_ISSUE_TYPE,      // PATCH — modifies issue type
     "update_pull_request",
@@ -746,6 +750,7 @@ mod tests {
             "update_issue_labels",
             "update_issue_milestone",
             "update_issue_state",
+            "update_issue_status",
             "update_issue_title",
             "update_issue_type",
         ] {
@@ -847,6 +852,9 @@ mod tests {
     #[test]
     fn test_copilot_automation_mutation_classification() {
         for op in [
+            "add_automation_to_group",
+            "create_automation_group",
+            "remove_automation_from_group",
             tool_names::CREATE_AUTOMATION,
             tool_names::DELETE_AUTOMATION,
             tool_names::RUN_AUTOMATION,
@@ -864,6 +872,8 @@ mod tests {
     #[test]
     fn test_copilot_automation_reads_are_not_write_operations() {
         for op in [
+            "list_automation_groups",
+            "get_automation_group",
             tool_names::LIST_AUTOMATIONS,
             tool_names::GET_AUTOMATION,
             tool_names::LIST_AUTOMATION_REVISIONS,
