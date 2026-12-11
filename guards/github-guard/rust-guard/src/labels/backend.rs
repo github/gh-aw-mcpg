@@ -1740,31 +1740,26 @@ mod tests {
     }
 }
 
+/// Yields repository candidates in lookup order: search items, a plain array,
+/// then the value itself as a single repository object.
+fn repo_item_shapes(value: &Value) -> impl Iterator<Item = &[Value]> {
+    value
+        .get("items")
+        .and_then(Value::as_array)
+        .map(Vec::as_slice)
+        .into_iter()
+        .chain(value.as_array().map(Vec::as_slice))
+        .chain(std::iter::once(std::slice::from_ref(value)))
+}
+
 fn repo_visibility_from_items(value: &Value, repo_id: &str) -> Option<bool> {
-    // search_repositories shape: { items: [...] }
-    if let Some(items) = value.get("items").and_then(|v| v.as_array()) {
-        for item in items {
-            if item_matches_repo_id(item, repo_id) {
-                return private_flag_from_repo_object(item);
-            }
-        }
-    }
-
-    // Also support plain array responses
-    if let Some(items) = value.as_array() {
-        for item in items {
-            if item_matches_repo_id(item, repo_id) {
-                return private_flag_from_repo_object(item);
-            }
-        }
-    }
-
-    // Sometimes a direct single-object response may be returned
-    if item_matches_repo_id(value, repo_id) {
-        return private_flag_from_repo_object(value);
-    }
-
-    None
+    repo_item_shapes(value)
+        .find_map(|items| {
+            items
+                .iter()
+                .find(|item| item_matches_repo_id(item, repo_id))
+        })
+        .and_then(private_flag_from_repo_object)
 }
 
 fn private_flag_from_repo_object(item: &Value) -> Option<bool> {
@@ -1865,26 +1860,7 @@ fn find_org_in_items(items: &[Value], repo_id: &str) -> Option<bool> {
 }
 
 fn owner_is_org_from_items(value: &Value, repo_id: &str) -> Option<bool> {
-    // search_repositories shape: { items: [...] }
-    if let Some(items) = value.get("items").and_then(|v| v.as_array()) {
-        if let Some(result) = find_org_in_items(items, repo_id) {
-            return Some(result);
-        }
-    }
-
-    // Plain array response
-    if let Some(items) = value.as_array() {
-        if let Some(result) = find_org_in_items(items, repo_id) {
-            return Some(result);
-        }
-    }
-
-    // Single-object response
-    if item_matches_repo_id(value, repo_id) {
-        return owner_type_from_repo_object(value);
-    }
-
-    None
+    repo_item_shapes(value).find_map(|items| find_org_in_items(items, repo_id))
 }
 
 /// Extract owner type from a repository object.
@@ -1935,6 +1911,20 @@ fn item_matches_repo_id(item: &Value, repo_id: &str) -> bool {
 mod tests_dedup {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn only_owner_lookup_falls_back_when_first_match_lacks_metadata() {
+        let repo = "acme/alpha";
+        let response = json!({
+            "items": [
+                {"full_name": repo},
+                {"full_name": repo, "private": false, "owner": {"type": "User"}}
+            ],
+            "full_name": repo, "private": true, "owner": {"type": "Organization"}
+        });
+        assert_eq!(repo_visibility_from_items(&response, repo), None);
+        assert_eq!(owner_is_org_from_items(&response, repo), Some(true));
+    }
 
     #[test]
     fn find_org_in_items_matches_by_full_name() {
