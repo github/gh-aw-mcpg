@@ -138,7 +138,7 @@ func NewClient(cfg *config.GuardianConfig) (*Client, error) {
 		return nil, ErrConfig
 	}
 	u, err := url.Parse(copyCfg.Endpoint)
-	if err != nil || !safeEndpoint(u) {
+	if err != nil {
 		return nil, configError("invalid guardian.endpoint")
 	}
 	encoded, present := os.LookupEnv(copyCfg.SecretEnv)
@@ -221,15 +221,6 @@ func NewClient(cfg *config.GuardianConfig) (*Client, error) {
 
 func configError(detail string) error {
 	return fmt.Errorf("%w: %s", ErrConfig, detail)
-}
-
-func safeEndpoint(u *url.URL) bool {
-	if u == nil || u.Host == "" || u.User != nil || u.Opaque != "" ||
-		u.RawQuery != "" || u.ForceQuery || u.Fragment != "" {
-		return false
-	}
-	ip := net.ParseIP(u.Hostname())
-	return u.Scheme == "https" || (u.Scheme == "http" && ip != nil && ip.IsLoopback())
 }
 
 func validBearerToken(token string) bool {
