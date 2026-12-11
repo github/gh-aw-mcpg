@@ -26,6 +26,10 @@ import (
 
 var logHandler = logger.ForFile()
 
+// maxBufferedResponseBytes leaves room for large GitHub API pages while
+// bounding the body held in memory for filtering. Artifact ZIPs are streamed.
+const maxBufferedResponseBytes = 32 << 20 // 32 MiB
+
 // writeDIFCForbidden writes a 403 JSON response for DIFC policy violations.
 // Uses the shared WriteErrorResponse helper so that the response shape is consistent
 // with all other error responses in the gateway ({"error": ..., "message": ...}).
@@ -656,7 +660,7 @@ func (h *proxyHandler) forwardAndReadBody(
 		return nil, nil
 	}
 	defer resp.Body.Close()
-	respBody, err := io.ReadAll(resp.Body)
+	respBody, err := httputil.ReadLimitedBody(resp.Body, maxBufferedResponseBytes)
 	if err != nil {
 		rejectProxyRequest(w, span, http.StatusBadGateway, "bad_gateway", "failed to read upstream response", fmt.Errorf("%s %s status=%d: %w", method, pathForLog, resp.StatusCode, err))
 		return nil, nil

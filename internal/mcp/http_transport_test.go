@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/github/gh-aw-mcpg/internal/httputil"
 	"github.com/github/gh-aw-mcpg/internal/oidc"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/assert"
@@ -1810,6 +1811,27 @@ func TestExecuteHTTPRequest_ConnectionError(t *testing.T) {
 	_, err := conn.executeHTTPRequest(context.Background(), "tools/list", nil, 1, nil)
 	require.Error(t, err, "should return error when server is unreachable")
 	assert.Contains(t, err.Error(), "cannot connect to HTTP backend", "error should describe a connection failure")
+}
+
+func TestExecuteHTTPRequest_ResponseLimit(t *testing.T) {
+	payload := make([]byte, sseMaxEventSize+1)
+	for _, size := range []int{sseMaxEventSize, sseMaxEventSize + 1} {
+		t.Run(fmt.Sprint(size), func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				_, _ = w.Write(payload[:size])
+			}))
+			defer srv.Close()
+			conn := &Connection{httpURL: srv.URL, httpClient: srv.Client()}
+			result, err := conn.executeHTTPRequest(t.Context(), "tools/list", nil, 1, nil)
+			if size > sseMaxEventSize {
+				require.ErrorIs(t, err, httputil.ErrBodyTooLarge)
+				assert.Nil(t, result)
+				return
+			}
+			require.NoError(t, err)
+			assert.Len(t, result.ResponseBody, size)
+		})
+	}
 }
 
 // TestExecuteHTTPRequest_BodyReadError verifies that when the HTTP response body
