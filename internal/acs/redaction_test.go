@@ -43,13 +43,14 @@ func TestInspectWithCredentialsDoesNotAlterCommitmentOrClient(t *testing.T) {
 
 func TestInspectionRecursiveRedaction(t *testing.T) {
 	client := (&Client{}).WithCredentials("literal-secret")
-	raw := []byte(`{"normal":{"message":"hello","password":"quoted \"secret\" and more","auth":{"nested":["short",42,true]}},"text":"{\"token\":\"s\",\"data\":[{\"password\":\"quoted \\\"secret\\\"\"},\"literal-secret\"]}","prose":"result: {\"password\":\"quoted \\\"secret\\\" and more\"}","array":[1,false,null]}`)
+	raw := []byte(`{"normal":{"message":"hello","password":"quoted \"secret\" and more","prİvate_key":"unknown-value","auth":{"nested":["short",42,true]}},"text":"{\"token\":\"s\",\"data\":[{\"password\":\"quoted \\\"secret\\\"\"},\"literal-secret\"]}","prose":"result: {\"password\":\"quoted \\\"secret\\\" and more\"}","array":[1,false,null]}`)
 	value, err := client.inspectionValue(raw)
 	require.NoError(t, err)
 	fields := value.(map[string]any)
 	normal := fields["normal"].(map[string]any)
 	assert.Equal(t, "hello", normal["message"])
 	assert.Equal(t, "[REDACTED]", normal["password"])
+	assert.Equal(t, "[REDACTED]", normal["prİvate_key"])
 	assert.Equal(t, []any{"[REDACTED]", "[REDACTED]", "[REDACTED]"}, normal["auth"].(map[string]any)["nested"])
 	var nested map[string]any
 	require.NoError(t, json.Unmarshal([]byte(fields["text"].(string)), &nested))

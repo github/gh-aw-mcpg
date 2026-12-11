@@ -50,8 +50,9 @@ var sensitiveFieldNames = []string{
 
 // IsSensitiveFieldName reports whether the entire field name denotes a secret.
 func IsSensitiveFieldName(name string) bool {
+	lower := strings.ToLower(name)
 	return slices.ContainsFunc(sensitiveFieldNames, func(field string) bool {
-		return strings.EqualFold(name, field)
+		return lower == field || strings.EqualFold(name, field)
 	})
 }
 

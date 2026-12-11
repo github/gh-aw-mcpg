@@ -86,15 +86,27 @@ func addCAFile(pool *x509.CertPool, path string) error {
 		return fmt.Errorf("custom CA certificate file contains no valid CA certificates")
 	}
 	for len(data) > 0 {
+		start := bytes.Index(data, []byte("-----BEGIN"))
+		if start < 0 {
+			return fmt.Errorf("custom CA certificate file contains invalid PEM data")
+		}
+		if (start > 0 && data[start-1] != '\n') || bytes.Contains(data[:start], []byte("-----END")) {
+			return fmt.Errorf("custom CA certificate file contains invalid PEM data")
+		}
+		data = data[start:]
 		// Decode one block at a time: pem.Decode otherwise skips malformed
-		// blocks and leading garbage when a valid block follows.
+		// blocks when a valid block follows.
 		current := data
 		data = nil
-		if i := bytes.Index(current, []byte("\n-----BEGIN ")); i >= 0 {
-			current, data = current[:i], current[i+1:]
+		if i := bytes.Index(current[1:], []byte("-----BEGIN")); i >= 0 {
+			i++
+			if current[i-1] != '\n' {
+				return fmt.Errorf("custom CA certificate file contains invalid PEM data")
+			}
+			current, data = current[:i], current[i:]
 		}
 		block, rest := pem.Decode(current)
-		if !bytes.HasPrefix(current, []byte("-----BEGIN ")) || block == nil || len(bytes.TrimSpace(rest)) != 0 {
+		if block == nil || bytes.Contains(rest, []byte("-----END")) {
 			return fmt.Errorf("custom CA certificate file contains invalid PEM data")
 		}
 		if block.Type != "CERTIFICATE" {

@@ -30,8 +30,10 @@ func TestSensitiveFieldNames(t *testing.T) {
 			requireContainsRedacted(t, SanitizeString(fmt.Sprintf(`{"%s":"sample"}`, name)), "sample")
 		})
 	}
+	assert.True(t, IsSensitiveFieldName("prİvate_key"))
+	assert.True(t, IsSensitiveFieldName("private_Key"))
 	assert.False(t, IsSensitiveFieldName("token_count"))
-	assert.Equal(t, `{"token_count":"sample"}`, SanitizeString(`{"token_count":"sample"}`))
+	assert.JSONEq(t, `{"token_count":"sample"}`, SanitizeString(`{"token_count":"sample"}`))
 }
 
 func TestIsAuditHash(t *testing.T) {
