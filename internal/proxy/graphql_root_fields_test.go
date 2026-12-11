@@ -81,6 +81,14 @@ func TestGraphqlRootFields(t *testing.T) {
 			wantOK:     true,
 		},
 		{
+			name:          "routing excludes descriptions on both sides of the operation",
+			query:         `"lecture 😀" query Read { ...F } """fragment description""" # comment` + "\nfragment F on Query { viewer { login } }",
+			operationName: "Read",
+			wantFields:    []string{"..."},
+			wantText:      `query Read { ...F } `,
+			wantOK:        true,
+		},
+		{
 			name:          "named operation selected from multiple",
 			query:         `query A { viewer { login } } query B { repository(owner:"o", name:"r") { id } }`,
 			operationName: "B",

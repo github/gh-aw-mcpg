@@ -156,6 +156,14 @@ func matchGraphQL(body []byte, parsed *graphQLParseCache) *GraphQLRouteMatch {
 	// selection set, rather than matching arbitrary query text.
 	var toolName string
 	rootFields, hasRepositoryFields, operationQuery, parsedRootFields := graphqlRootFieldsParsed(gql.Query, gql.OperationName, parsed)
+	routingQuery := gql.Query
+	if parsedRootFields {
+		var ok bool
+		routingQuery, ok = graphqlRoutingText(gql.Query, gql.OperationName, operationQuery, parsed.doc)
+		if !ok {
+			return nil
+		}
+	}
 	if !parsedRootFields && graphqlOrganizationPattern.MatchString(gql.Query) {
 		logGraphQL.Print("unparseable organization GraphQL query, blocking request")
 		return nil
@@ -176,7 +184,7 @@ func matchGraphQL(body []byte, parsed *graphQLParseCache) *GraphQLRouteMatch {
 				}
 			}
 		}
-		if hasFragmentRoot && !hasOrganizationRoot && graphqlOrganizationPattern.MatchString(gql.Query) {
+		if hasFragmentRoot && !hasOrganizationRoot && graphqlOrganizationPattern.MatchString(routingQuery) {
 			logGraphQL.Print("fragment-based organization GraphQL query, blocking request")
 			return nil
 		}
@@ -189,7 +197,7 @@ func matchGraphQL(body []byte, parsed *graphQLParseCache) *GraphQLRouteMatch {
 				// Not currently used but available for operation name matching
 				continue
 			}
-			if p.queryPattern != nil && p.queryPattern.MatchString(gql.Query) {
+			if p.queryPattern != nil && p.queryPattern.MatchString(routingQuery) {
 				toolName = p.toolName
 				break
 			}
@@ -227,14 +235,14 @@ func matchGraphQL(body []byte, parsed *graphQLParseCache) *GraphQLRouteMatch {
 		// GraphQL history can target arbitrary refs or object expressions.
 		args["sha"] = "graphql-history"
 	}
-	if toolName == "get_file_contents" && graphqlObjectExpressionPattern.MatchString(gql.Query) {
+	if toolName == "get_file_contents" && graphqlObjectExpressionPattern.MatchString(routingQuery) {
 		args["sha"] = "graphql-object"
 	}
 
 	// For search queries, extract the "query" argument (contains repo:owner/name)
 	// so the guard can determine the repo scope.
 	if toolName == "search_issues" || toolName == "search_code" {
-		if q := extractSearchQuery(gql.Query, gql.Variables); q != "" {
+		if q := extractSearchQuery(routingQuery, gql.Variables); q != "" {
 			args["query"] = q
 		}
 	}
@@ -246,6 +254,52 @@ func matchGraphQL(body []byte, parsed *graphQLParseCache) *GraphQLRouteMatch {
 		Repo:     repo,
 		Args:     args,
 	}
+}
+
+func graphqlRoutingText(query, operationName, operationQuery string, doc *ast.QueryDocument) (string, bool) {
+	definitions, ok := graphqlDefinitionSources(query, doc)
+	if !ok {
+		return "", false
+	}
+	var selected *ast.OperationDefinition
+	for _, operation := range doc.Operations {
+		if operationName == "" || operation.Name == operationName {
+			selected = operation
+			break
+		}
+	}
+	if selected == nil {
+		return "", false
+	}
+	fragments := make(map[string]*ast.FragmentDefinition, len(doc.Fragments))
+	for _, fragment := range doc.Fragments {
+		fragments[fragment.Name] = fragment
+	}
+	referenced := make(map[string]bool)
+	var visit func(ast.SelectionSet)
+	visit = func(selections ast.SelectionSet) {
+		spreads := make(map[string]bool)
+		collectFragmentSpreads(selections, spreads)
+		for name := range spreads {
+			if referenced[name] {
+				continue
+			}
+			referenced[name] = true
+			if fragment := fragments[name]; fragment != nil {
+				visit(fragment.SelectionSet)
+			}
+		}
+	}
+	visit(selected.SelectionSet)
+	var result strings.Builder
+	result.WriteString(operationQuery)
+	for _, fragment := range doc.Fragments {
+		if referenced[fragment.Name] {
+			result.WriteByte('\n')
+			result.WriteString(string(definitions[fragment.Position.Start].body))
+		}
+	}
+	return result.String(), true
 }
 
 func hasAliasedPRResourceParsed(query string, parsed *graphQLParseCache) bool {
@@ -346,28 +400,73 @@ func graphqlOperationText(
 	operation *ast.OperationDefinition,
 	doc *ast.QueryDocument,
 ) (string, bool) {
-	if operation.Position == nil {
+	definitions, ok := graphqlDefinitionSources(query, doc)
+	if !ok || operation.Position == nil {
 		return "", false
 	}
-	// gqlparser positions are rune offsets, not byte offsets.
+	def, ok := definitions[operation.Position.Start]
+	return string(def.body), ok
+}
+
+type graphqlDefinitionSource struct {
+	full []rune // includes the optional description for forwarding
+	body []rune // starts at the operation or fragment token for routing
+}
+
+func graphqlDefinitionSources(query string, doc *ast.QueryDocument) (map[int]graphqlDefinitionSource, bool) {
 	source := []rune(query)
-	start := operation.Position.Start
-	if start < 0 || start >= len(source) {
-		return "", false
+	defs := make(map[int]graphqlDefinitionSource, len(doc.Operations)+len(doc.Fragments))
+	add := func(pos *ast.Position) bool {
+		if pos == nil || pos.Start < 0 || pos.Start >= len(source) {
+			return false
+		}
+		if _, exists := defs[pos.Start]; exists {
+			return false
+		}
+		defs[pos.Start] = graphqlDefinitionSource{}
+		return true
 	}
-	end := len(source)
-	for _, candidate := range doc.Operations {
-		if candidate != operation && candidate.Position != nil &&
-			candidate.Position.Start > start && candidate.Position.Start < end {
-			end = candidate.Position.Start
+	for _, operation := range doc.Operations {
+		if !add(operation.Position) {
+			return nil, false
 		}
 	}
 	for _, fragment := range doc.Fragments {
-		if fragment.Position != nil && fragment.Position.Start > start && fragment.Position.Start < end {
-			end = fragment.Position.Start
+		if !add(fragment.Position) {
+			return nil, false
 		}
 	}
-	return string(source[start:end]), true
+
+	// AST descriptions have no span and an empty description looks like no
+	// description. Use the preceding non-comment token to find its rune offset.
+	l := lexer.New(&ast.Source{Input: query})
+	var previous lexer.Token
+	fullStart, bodyStart := 0, -1
+	for remaining := len(defs); remaining > 0; {
+		token, err := l.ReadToken()
+		if err != nil || token.Kind == lexer.EOF {
+			return nil, false
+		}
+		if token.Kind == lexer.Comment {
+			continue
+		}
+		if _, found := defs[token.Pos.Start]; found {
+			start := token.Pos.Start
+			if previous.Kind == lexer.String || previous.Kind == lexer.BlockString {
+				start = previous.Pos.Start
+			}
+			if bodyStart >= 0 {
+				defs[bodyStart] = graphqlDefinitionSource{source[fullStart:start], source[bodyStart:start]}
+			}
+			fullStart, bodyStart = start, token.Pos.Start
+			remaining--
+		}
+		previous = token
+	}
+	if bodyStart >= 0 {
+		defs[bodyStart] = graphqlDefinitionSource{source[fullStart:], source[bodyStart:]}
+	}
+	return defs, true
 }
 
 func graphqlHasRepositoryFields(

@@ -434,6 +434,9 @@ fn apply_singleton_fallback_if_needed(
             | tool_names::LIST_GLOBAL_SECURITY_ADVISORIES
             | tool_names::GET_GLOBAL_SECURITY_ADVISORY
             | tool_names::LIST_CODE_QUALITY_FINDINGS
+            | tool_names::LIST_AUTOMATION_GROUPS
+            | tool_names::GET_AUTOMATION_GROUP
+            | tool_names::GET_COPILOT_TASK_STATUS
     ) {
         return FallbackAction::SkipLabeling;
     }
@@ -543,7 +546,8 @@ fn infer_scope_for_baseline<'a>(
     repo_id: &'a str,
 ) -> Cow<'a, str> {
     match tool_name {
-        tool_names::DISMISS_NOTIFICATION
+        tool_names::GET_COPILOT_TASK_STATUS
+        | tool_names::DISMISS_NOTIFICATION
         | tool_names::MARK_ALL_NOTIFICATIONS_READ
         | tool_names::MANAGE_NOTIFICATION_SUBSCRIPTION
         | tool_names::MANAGE_REPOSITORY_NOTIFICATION_SUBSCRIPTION
@@ -2307,15 +2311,46 @@ mod tests {
     }
 
     #[test]
+    fn group_and_task_reads_preserve_resource_labels_on_text_responses() {
+        let ctx = PolicyContext::default();
+        for tool in [
+            tool_names::LIST_AUTOMATION_GROUPS,
+            tool_names::GET_AUTOMATION_GROUP,
+            tool_names::GET_COPILOT_TASK_STATUS,
+        ] {
+            let input = LabelResponseInput {
+                tool_name: tool.to_owned(),
+                tool_args: json!({}),
+                tool_result: json!({"content": [{"type": "text", "text": "not found"}]}),
+            };
+            let mut items = vec![];
+            assert!(matches!(
+                apply_singleton_fallback_if_needed(&input, &ctx, &mut items),
+                FallbackAction::SkipLabeling
+            ));
+            assert!(items.is_empty());
+        }
+    }
+
+    #[test]
     fn build_label_resource_output_covers_automation_operations() {
         let ctx = PolicyContext::default();
         let repo_id = "automation-pipeline-owner/automation-pipeline-repo";
         let cases = [
             (tool_names::CREATE_AUTOMATION, "write", false),
+            (tool_names::CREATE_AUTOMATION_GROUP, "write", false),
             (tool_names::DELETE_AUTOMATION, "write", false),
             (tool_names::RUN_AUTOMATION, "write", false),
             (tool_names::UPDATE_AUTOMATION, "read-write", true),
+            (tool_names::ADD_AUTOMATION_TO_GROUP, "read-write", false),
+            (
+                tool_names::REMOVE_AUTOMATION_FROM_GROUP,
+                "read-write",
+                false,
+            ),
             (tool_names::GET_AUTOMATION, "read", true),
+            (tool_names::GET_AUTOMATION_GROUP, "read", true),
+            (tool_names::LIST_AUTOMATION_GROUPS, "read", true),
             (tool_names::GET_AUTOMATION_REVISION, "read", true),
             (tool_names::LIST_AUTOMATION_REVISIONS, "read", true),
             (tool_names::LIST_AUTOMATIONS, "read", true),

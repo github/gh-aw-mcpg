@@ -282,6 +282,7 @@ func TestLoadGatewayTLS_InvalidCAPath(t *testing.T) {
 	require.Error(t, err)
 	assert.Nil(t, cfg)
 	assert.ErrorContains(t, err, "unable to read custom CA certificate file")
+	assert.ErrorIs(t, err, os.ErrNotExist)
 }
 
 func TestLoadGatewayTLS_MalformedCA(t *testing.T) {
@@ -307,6 +308,33 @@ func TestLoadGatewayTLS_MalformedCA(t *testing.T) {
 			require.Error(t, err)
 			assert.Nil(t, cfg)
 			assert.ErrorContains(t, err, "custom CA certificate file contains")
+		})
+	}
+}
+
+func TestLoadGatewayTLS_RejectsLeafCA(t *testing.T) {
+	dir := t.TempDir()
+	certs := generateMTLSCerts(t, dir)
+	ca, err := os.ReadFile(certs.caCertPath)
+	require.NoError(t, err)
+	leaf, err := os.ReadFile(certs.serverCertPath)
+	require.NoError(t, err)
+
+	tests := []struct {
+		name    string
+		content []byte
+	}{
+		{name: "leaf only", content: leaf},
+		{name: "CA then leaf", content: append(append([]byte{}, ca...), leaf...)},
+		{name: "leaf then CA", content: append(append([]byte{}, leaf...), ca...)},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "bundle.pem")
+			require.NoError(t, os.WriteFile(path, tt.content, 0644))
+			cfg, err := httputil.LoadGatewayTLS(certs.serverCertPath, certs.serverKeyPath, path)
+			require.ErrorContains(t, err, "invalid CA certificate")
+			assert.Nil(t, cfg)
 		})
 	}
 }
