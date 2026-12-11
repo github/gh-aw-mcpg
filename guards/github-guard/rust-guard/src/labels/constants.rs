@@ -500,6 +500,7 @@ pub mod tool_names {
     pub const UPDATE_ISSUE_LABELS: &str = "update_issue_labels";
     pub const UPDATE_ISSUE_MILESTONE: &str = "update_issue_milestone";
     pub const UPDATE_ISSUE_STATE: &str = "update_issue_state";
+    pub const UPDATE_ISSUE_STATUS: &str = "update_issue_status";
     pub const UPDATE_ISSUE_TITLE: &str = "update_issue_title";
     pub const UPDATE_ISSUE_TYPE: &str = "update_issue_type";
     pub const LIST_PULL_REQUESTS: &str = "list_pull_requests";
@@ -511,6 +512,7 @@ pub mod tool_names {
     pub const GET_LABEL: &str = "get_label";
     pub const LIST_LABEL: &str = "list_label";
     pub const GET_COPILOT_SPACE: &str = "get_copilot_space";
+    pub const GET_COPILOT_TASK_STATUS: &str = "get_copilot_task_status";
     pub const LIST_STARRED_REPOSITORIES: &str = "list_starred_repositories";
     pub const SEARCH_ORGS: &str = "search_orgs";
     pub const GRAPHQL_ORGANIZATION: &str = "graphql_organization";
@@ -544,6 +546,11 @@ pub mod tool_names {
     pub const CREATE_REPOSITORY_RULESET: &str = "create_repository_ruleset";
     pub const LIST_AUTOMATIONS: &str = "list_automations";
     pub const GET_AUTOMATION: &str = "get_automation";
+    pub const LIST_AUTOMATION_GROUPS: &str = "list_automation_groups";
+    pub const GET_AUTOMATION_GROUP: &str = "get_automation_group";
+    pub const CREATE_AUTOMATION_GROUP: &str = "create_automation_group";
+    pub const ADD_AUTOMATION_TO_GROUP: &str = "add_automation_to_group";
+    pub const REMOVE_AUTOMATION_FROM_GROUP: &str = "remove_automation_from_group";
     pub const LIST_AUTOMATION_REVISIONS: &str = "list_automation_revisions";
     pub const GET_AUTOMATION_REVISION: &str = "get_automation_revision";
     pub const LIST_AVAILABLE_AUTOMATION_TOOLS: &str = "list_available_automation_tools";

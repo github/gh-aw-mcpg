@@ -314,6 +314,11 @@ pub fn apply_tool_labels(
         // === Copilot Automations (repo-scoped) ===
         tool_names::LIST_AUTOMATIONS
         | tool_names::GET_AUTOMATION
+        | tool_names::LIST_AUTOMATION_GROUPS
+        | tool_names::GET_AUTOMATION_GROUP
+        | tool_names::CREATE_AUTOMATION_GROUP
+        | tool_names::ADD_AUTOMATION_TO_GROUP
+        | tool_names::REMOVE_AUTOMATION_FROM_GROUP
         | tool_names::LIST_AUTOMATION_REVISIONS
         | tool_names::GET_AUTOMATION_REVISION
         | tool_names::LIST_AVAILABLE_AUTOMATION_TOOLS
@@ -324,10 +329,12 @@ pub fn apply_tool_labels(
         | tool_names::DELETE_AUTOMATION
         | tool_names::RUN_AUTOMATION => {
             secrecy = apply_repo_visibility_secrecy(owner, repo, repo_id, secrecy, ctx);
-            // These operations can return personal definitions, even in public repositories.
+            // These operations can return personal data, even in public repositories.
             if matches!(
                 tool_name,
                 tool_names::GET_AUTOMATION
+                    | tool_names::LIST_AUTOMATION_GROUPS
+                    | tool_names::GET_AUTOMATION_GROUP
                     | tool_names::LIST_AUTOMATION_REVISIONS
                     | tool_names::GET_AUTOMATION_REVISION
                     | tool_names::UPDATE_AUTOMATION
@@ -339,6 +346,9 @@ pub fn apply_tool_labels(
             integrity = if matches!(
                 tool_name,
                 tool_names::CREATE_AUTOMATION
+                    | tool_names::CREATE_AUTOMATION_GROUP
+                    | tool_names::ADD_AUTOMATION_TO_GROUP
+                    | tool_names::REMOVE_AUTOMATION_FROM_GROUP
                     | tool_names::UPDATE_AUTOMATION
                     | tool_names::DELETE_AUTOMATION
                     | tool_names::RUN_AUTOMATION
@@ -788,12 +798,10 @@ pub fn apply_tool_labels(
             }
         }
 
-        // === Gists (user-scoped) ===
-        tool_names::LIST_GISTS | tool_names::GET_GIST | "create_gist" | "update_gist" => {
-            // Gists are user content; secrecy depends on public/secret flag.
-            // Resource-level: conservative labeling; response labeling refines per-item.
-            // S = private:user (conservative — some gists may be secret)
-            // I = unapproved (user content, no repo-level trust signal)
+        // === User-scoped content without a repository trust signal ===
+        tool_names::LIST_GISTS | tool_names::GET_GIST | "create_gist" | "update_gist"
+        | tool_names::GET_COPILOT_TASK_STATUS => {
+            // Task status is private to the caller; gists may be secret.
             secrecy = private_user_label();
             baseline_scope = Cow::Borrowed(scope_names::USER);
             integrity = reader_integrity(scope_names::USER, ctx);
@@ -961,6 +969,7 @@ pub fn apply_tool_labels(
         | tool_names::UPDATE_ISSUE_LABELS
         | tool_names::UPDATE_ISSUE_MILESTONE
         | tool_names::UPDATE_ISSUE_STATE
+        | tool_names::UPDATE_ISSUE_STATUS
         | tool_names::UPDATE_ISSUE_TITLE
         | tool_names::UPDATE_ISSUE_TYPE
         | "set_issue_fields"
@@ -1422,9 +1431,14 @@ mod tests {
         let repo = "automation-repo";
         let repo_id = "automation-owner/automation-repo";
         let tools = [
-            // Tool, writer integrity, response may contain personal definitions.
+            // Tool, writer integrity, response may contain personal data.
             (tool_names::LIST_AUTOMATIONS, false, true),
             (tool_names::GET_AUTOMATION, false, true),
+            ("list_automation_groups", false, true),
+            ("get_automation_group", false, true),
+            ("create_automation_group", true, false),
+            ("add_automation_to_group", true, false),
+            ("remove_automation_from_group", true, false),
             (tool_names::LIST_AUTOMATION_REVISIONS, false, true),
             (tool_names::GET_AUTOMATION_REVISION, false, true),
             (tool_names::LIST_AVAILABLE_AUTOMATION_TOOLS, false, false),
@@ -2793,6 +2807,22 @@ mod tests {
             writer_integrity(repo_id, &ctx),
             "actions_get non-artifact method must produce writer-level integrity",
         );
+    }
+
+    #[test]
+    fn apply_tool_labels_copilot_task_status_is_user_private() {
+        let ctx = default_ctx();
+        let (secrecy, integrity, _) = apply_tool_labels(
+            "get_copilot_task_status",
+            &serde_json::json!({"task_id": "example-task"}),
+            "",
+            vec![],
+            vec![],
+            String::new(),
+            &ctx,
+        );
+        assert_eq!(secrecy, private_user_label());
+        assert_eq!(integrity, reader_integrity(scope_names::USER, &ctx));
     }
 
     #[test]

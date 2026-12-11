@@ -6835,6 +6835,7 @@ mod tests {
             "update_issue_labels",
             "update_issue_milestone",
             "update_issue_state",
+            "update_issue_status",
             "update_issue_title",
             "update_issue_type",
         ] {

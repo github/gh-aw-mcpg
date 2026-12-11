@@ -24,6 +24,7 @@ const WRITE_OPERATIONS: &[&str] = &[
     "assign_copilot_to_issue",
     "assign_copilot_to_issue_with_intent",
     tool_names::CREATE_AUTOMATION,
+    tool_names::CREATE_AUTOMATION_GROUP,
     tool_names::CREATE_BRANCH,
     "create_gist",
     "create_issue",
@@ -166,6 +167,7 @@ const DEPRECATED_WRITE_ALIASES: &[&str] = &[
 /// Upstream github-mcp-server read-write operations that both read and modify data.
 const READ_WRITE_OPERATIONS: &[&str] = &[
     // Keep sorted for binary_search correctness.
+    tool_names::ADD_AUTOMATION_TO_GROUP,
     "add_pull_request_review_comment", // POST /repos/.../pulls/{number}/comments
     "add_sub_issue",                   // POST  /repos/.../issues/{number}/sub_issues
     "create_pull_request_review",      // POST /repos/.../pulls/{number}/reviews
@@ -180,6 +182,7 @@ const READ_WRITE_OPERATIONS: &[&str] = &[
     "merge_pull_request",
     tool_names::PULL_REQUEST_ARTIFACT_WRITE, // upserts or deletes PR artifacts and returns untrusted content
     "pull_request_review_write",
+    tool_names::REMOVE_AUTOMATION_FROM_GROUP,
     "remove_sub_issue",               // DELETE/POST — remove sub-issue link
     "reprioritize_sub_issue",         // PATCH — reorder sub-issues
     "request_pull_request_reviewers", // POST /repos/.../pulls/{number}/requested_reviewers
@@ -196,6 +199,7 @@ const READ_WRITE_OPERATIONS: &[&str] = &[
     tool_names::UPDATE_ISSUE_LABELS,    // PATCH — modifies issue labels
     tool_names::UPDATE_ISSUE_MILESTONE, // PATCH — modifies issue milestone
     tool_names::UPDATE_ISSUE_STATE,     // PATCH — opens or closes an issue
+    tool_names::UPDATE_ISSUE_STATUS,    // PATCH — sets issue planning status
     tool_names::UPDATE_ISSUE_TITLE,     // PATCH — modifies issue title
     tool_names::UPDATE_ISSUE_TYPE,      // PATCH — modifies issue type
     "update_pull_request",
@@ -746,6 +750,7 @@ mod tests {
             "update_issue_labels",
             "update_issue_milestone",
             "update_issue_state",
+            "update_issue_status",
             "update_issue_title",
             "update_issue_type",
         ] {
@@ -847,6 +852,7 @@ mod tests {
     #[test]
     fn test_copilot_automation_mutation_classification() {
         for op in [
+            "create_automation_group",
             tool_names::CREATE_AUTOMATION,
             tool_names::DELETE_AUTOMATION,
             tool_names::RUN_AUTOMATION,
@@ -857,13 +863,21 @@ mod tests {
             );
             assert!(!is_read_write_operation(op), "{op}");
         }
-        assert!(is_read_write_operation(tool_names::UPDATE_AUTOMATION));
-        assert!(!is_write_operation(tool_names::UPDATE_AUTOMATION));
+        for op in [
+            tool_names::ADD_AUTOMATION_TO_GROUP,
+            tool_names::REMOVE_AUTOMATION_FROM_GROUP,
+            tool_names::UPDATE_AUTOMATION,
+        ] {
+            assert!(is_read_write_operation(op), "{op}");
+            assert!(!is_write_operation(op), "{op}");
+        }
     }
 
     #[test]
     fn test_copilot_automation_reads_are_not_write_operations() {
         for op in [
+            "list_automation_groups",
+            "get_automation_group",
             tool_names::LIST_AUTOMATIONS,
             tool_names::GET_AUTOMATION,
             tool_names::LIST_AUTOMATION_REVISIONS,
