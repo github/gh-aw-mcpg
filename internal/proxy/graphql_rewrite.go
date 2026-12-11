@@ -264,13 +264,21 @@ func injectPRGuardFieldsParsed(query string, parsed *graphQLParseCache) string {
 	for _, operation := range doc.Operations {
 		walk(operation.SelectionSet, "")
 	}
-	sort.Slice(insertions, func(i, j int) bool { return insertions[i].offset > insertions[j].offset })
+	if len(insertions) == 0 {
+		return query
+	}
+	sort.Slice(insertions, func(i, j int) bool { return insertions[i].offset < insertions[j].offset })
 	// gqlparser positions are rune offsets, not byte offsets.
 	source := []rune(query)
+	var rewritten strings.Builder
+	start := 0
 	for _, edit := range insertions {
-		source = append(source[:edit.offset], append([]rune(edit.text), source[edit.offset:]...)...)
+		rewritten.WriteString(string(source[start:edit.offset]))
+		rewritten.WriteString(edit.text)
+		start = edit.offset
 	}
-	return string(source)
+	rewritten.WriteString(string(source[start:]))
+	return rewritten.String()
 }
 
 // injectFieldsIntoQuery adds the given fields into the GraphQL query's node

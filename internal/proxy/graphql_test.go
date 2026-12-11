@@ -30,6 +30,55 @@ func TestMatchGraphQL_NoPatternMatch(t *testing.T) {
 	assert.Nil(t, result)
 }
 
+func TestMatchGraphQL_DescriptionsDoNotAffectRouting(t *testing.T) {
+	tests := []struct {
+		name      string
+		query     string
+		operation string
+		wantTool  string
+	}{
+		{
+			name:     "operation description",
+			query:    `"projectV2 😀" query Read { viewer { login } }`,
+			wantTool: "get_me",
+		},
+		{
+			name:     "fragment descriptions with nested spread",
+			query:    `query Read { ...A } """projectV2 organization(login:"x")""" fragment A on Query { ...B } "search(query:" fragment B on Query { viewer { login } }`,
+			wantTool: "get_me",
+		},
+		{
+			name:      "unselected definitions",
+			query:     `"profile" query Read { viewer { login } } "projectV2" query Other { user(login:"x") { projectV2(number:1) { title } } } fragment Unused on Query { user(login:"x") { projectV2(number:1) { title } } }`,
+			operation: "Read",
+			wantTool:  "get_me",
+		},
+		{
+			name:     "referenced fragment still matches",
+			query:    `"viewer { " query Read { ...A } "viewer { " fragment A on Query { ...B } "viewer { " fragment B on Query { user(login:"x") { projectV2(number:1) { title } } }`,
+			wantTool: "list_projects",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			body, err := json.Marshal(GraphQLRequest{Query: tt.query, OperationName: tt.operation})
+			require.NoError(t, err)
+			match := MatchGraphQL(body)
+			require.NotNil(t, match)
+			assert.Equal(t, tt.wantTool, match.ToolName)
+
+			selected, err := selectReadOnlyGraphQLOperation(body)
+			require.NoError(t, err)
+			var forwarded GraphQLRequest
+			require.NoError(t, json.Unmarshal(selected, &forwarded))
+			assert.Contains(t, forwarded.Query, `"`, "forwarded descriptions must be preserved")
+			match = MatchGraphQL(selected)
+			require.NotNil(t, match)
+			assert.Equal(t, tt.wantTool, match.ToolName)
+		})
+	}
+}
+
 // TestMatchGraphQL_Patterns exercises every graphqlPattern entry.
 func TestMatchGraphQL_Patterns(t *testing.T) {
 	// Ensure this table stays in sync with graphqlPatterns so adding a new pattern

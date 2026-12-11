@@ -13,7 +13,6 @@ import (
 	"github.com/github/gh-aw-mcpg/internal/logger"
 	"github.com/github/gh-aw-mcpg/internal/restroute"
 	"github.com/vektah/gqlparser/v2/ast"
-	"github.com/vektah/gqlparser/v2/lexer"
 )
 
 var logReadOnly = logger.ForFile()
@@ -178,86 +177,19 @@ func selectReadOnlyGraphQLOperationParsed(body []byte, parsed *graphQLParseCache
 		return nil, errReadOnlyDenied
 	}
 
-	// gqlparser positions are rune offsets, not byte offsets.
-	runes := []rune(request.Query)
-	definitionStarts := make(map[int]int, len(doc.Operations)+len(doc.Fragments))
-	for _, operation := range doc.Operations {
-		definitionStarts[operation.Position.Start] = operation.Position.Start
-	}
-	for _, fragment := range doc.Fragments {
-		definitionStarts[fragment.Position.Start] = fragment.Position.Start
-	}
-	tokens, err := graphQLTokens(request.Query)
-	if err != nil {
+	definitions, ok := graphqlDefinitionSources(request.Query, doc)
+	if !ok {
 		return nil, errReadOnlyDenied
 	}
-	var previousToken lexer.Token
-	orderedDefinitionPositions := make([]int, 0, len(definitionStarts))
-	// AST Description strings have no source span and cannot distinguish an
-	// empty description from no description, so track their tokens instead.
-	for _, token := range tokens {
-		if _, isDefinition := definitionStarts[token.Pos.Start]; isDefinition &&
-			(previousToken.Kind == lexer.String || previousToken.Kind == lexer.BlockString) {
-			definitionStarts[token.Pos.Start] = previousToken.Pos.Start
-		}
-		if _, isDefinition := definitionStarts[token.Pos.Start]; isDefinition {
-			orderedDefinitionPositions = append(orderedDefinitionPositions, token.Pos.Start)
-		}
-		previousToken = token
-	}
-
-	type definition struct {
-		start    int
-		end      int
-		fragment *ast.FragmentDefinition
-	}
-	definitionsByPosition := make(map[int]definition, len(doc.Operations)+len(doc.Fragments))
 	fragments := make(map[string]*ast.FragmentDefinition, len(doc.Fragments))
-	for _, operation := range doc.Operations {
-		definitionsByPosition[operation.Position.Start] = definition{start: definitionStarts[operation.Position.Start]}
-	}
 	for _, fragment := range doc.Fragments {
 		if _, duplicate := fragments[fragment.Name]; duplicate {
 			return nil, errReadOnlyDenied
 		}
 		fragments[fragment.Name] = fragment
-		definitionsByPosition[fragment.Position.Start] = definition{
-			start:    definitionStarts[fragment.Position.Start],
-			fragment: fragment,
-		}
-	}
-	definitions := make([]definition, 0, len(definitionsByPosition))
-	for _, position := range orderedDefinitionPositions {
-		item, ok := definitionsByPosition[position]
-		if !ok {
-			return nil, errReadOnlyDenied
-		}
-		definitions = append(definitions, item)
-	}
-	if len(definitions) != len(definitionsByPosition) {
-		return nil, errReadOnlyDenied
-	}
-
-	definitionEnds := make(map[int]int, len(definitions))
-	for i := range definitions {
-		definitions[i].end = len(runes)
-		if i+1 < len(definitions) {
-			definitions[i].end = definitions[i+1].start
-		}
-		definitionEnds[definitions[i].start] = definitions[i].end
-	}
-	definitionSource := func(start int) string {
-		end, ok := definitionEnds[start]
-		if !ok {
-			return ""
-		}
-		return strings.TrimSpace(string(runes[start:end]))
 	}
 	var selectedQuery strings.Builder
-	selectedQuery.WriteString(definitionSource(definitionStarts[selected.Position.Start]))
-	if selectedQuery.Len() == 0 {
-		return nil, errReadOnlyDenied
-	}
+	selectedQuery.WriteString(strings.TrimSpace(string(definitions[selected.Position.Start].full)))
 
 	referenced := make(map[string]bool)
 	visiting := make(map[string]bool)
@@ -293,10 +225,10 @@ func selectReadOnlyGraphQLOperationParsed(body []byte, parsed *graphQLParseCache
 		}
 	}
 
-	for _, item := range definitions {
-		if item.fragment != nil && referenced[item.fragment.Name] {
+	for _, fragment := range doc.Fragments {
+		if referenced[fragment.Name] {
 			selectedQuery.WriteByte('\n')
-			selectedQuery.WriteString(definitionSource(item.start))
+			selectedQuery.WriteString(strings.TrimSpace(string(definitions[fragment.Position.Start].full)))
 		}
 	}
 	if selectedQuery.Len() == 0 {

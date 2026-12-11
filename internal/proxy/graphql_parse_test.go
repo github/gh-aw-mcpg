@@ -83,6 +83,33 @@ func TestGraphQLParserNestingDepthLimit(t *testing.T) {
 	}
 }
 
+func TestGraphQLDefinitionPositionsFailClosed(t *testing.T) {
+	const query = `query Read { ...F } query Other { b } fragment F on Query { a }`
+	body, err := json.Marshal(GraphQLRequest{Query: query, OperationName: "Read"})
+	require.NoError(t, err)
+	for _, missing := range []string{"selected operation", "other operation", "fragment"} {
+		t.Run(missing, func(t *testing.T) {
+			parsed := &graphQLParseCache{}
+			doc, err := parsed.parse(query)
+			require.NoError(t, err)
+			switch missing {
+			case "selected operation":
+				doc.Operations[0].Position = nil
+			case "other operation":
+				doc.Operations[1].Position = nil
+			case "fragment":
+				doc.Fragments[0].Position = nil
+			}
+			selected, err := selectReadOnlyGraphQLOperationParsed(body, parsed)
+			require.ErrorIs(t, err, errReadOnlyDenied)
+			assert.Empty(t, selected)
+			text, ok := graphqlOperationText(query, doc.Operations[0], doc)
+			assert.False(t, ok)
+			assert.Empty(t, text)
+		})
+	}
+}
+
 func TestGraphQLParserBracedUnicodeEscapes(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
