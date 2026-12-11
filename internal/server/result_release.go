@@ -4,9 +4,12 @@ import (
 	"context"
 	"errors"
 
+	"github.com/github/gh-aw-mcpg/internal/logger"
 	"github.com/github/gh-aw-mcpg/internal/mcp"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
+
+var logResultRelease = logger.ForFile()
 
 type resultReleaseKey struct{}
 
@@ -21,10 +24,12 @@ type resultRelease struct {
 
 func (r *resultRelease) check(ctx context.Context, result *sdk.CallToolResult, data any, callErr error) (*sdk.CallToolResult, any, error) {
 	if r.checked {
+		logResultRelease.Print("Result release already checked, returning result unchanged")
 		return result, data, callErr
 	}
 	r.checked = true
 	if r.guardian != nil && r.guardian.attempted {
+		logResultRelease.Printf("Inspecting result with guardian: executed=%t, callFailed=%t", r.guardian.executed, callErr != nil)
 		inspection := map[string]any{
 			"isError":         callErr != nil || (result != nil && result.IsError),
 			"result":          result,
@@ -38,6 +43,7 @@ func (r *resultRelease) check(ctx context.Context, result *sdk.CallToolResult, d
 			credentials = r.credentials.Credentials()
 		}
 		if err := r.guardian.inspect(ctx, inspection, credentials...); err != nil {
+			logResultRelease.Printf("Guardian withheld result: executed=%t, error=%v", r.guardian.executed, err)
 			message := "Guardian withheld the response after backend execution; verify the operation state before retrying"
 			if !r.guardian.executed {
 				message = "Guardian withheld the response after backend execution was attempted; the operation outcome is unknown, so verify its state before retrying"
@@ -46,12 +52,14 @@ func (r *resultRelease) check(ctx context.Context, result *sdk.CallToolResult, d
 		}
 	}
 	if r.labels != nil {
+		logResultRelease.Print("Applying result labels")
 		r.labels()
 	}
 	return result, data, callErr
 }
 
 func (r *resultRelease) finish(ctx context.Context, result *sdk.CallToolResult, err error) {
+	logResultRelease.Printf("Finishing result release: hasGuardian=%t, success=%t", r.guardian != nil, result != nil && err == nil)
 	if r.guardian != nil {
 		r.guardian.finish(ctx, result != nil && err == nil)
 	}
