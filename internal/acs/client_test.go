@@ -713,6 +713,7 @@ func TestConfigurationCredentialsAndEndpointValidation(t *testing.T) {
 	}
 	_, err := NewClient(nil)
 	require.ErrorIs(t, err, ErrConfig)
+	assert.False(t, safeEndpoint(nil))
 	for _, value := range []string{"", "not-base64", base64.StdEncoding.EncodeToString([]byte("short"))} {
 		t.Run("secret/"+value, func(t *testing.T) {
 			cfg := testConfig(t, "http://127.0.0.1:1")
