@@ -703,6 +703,7 @@ func TestInvalidOriginalArgumentsAndState(t *testing.T) {
 
 func TestConfigurationCredentialsAndEndpointValidation(t *testing.T) {
 	for _, endpoint := range []string{
+		"https://guardian..example.com/acs", "https://example.com/acs#",
 		"http://example.com/acs", "http://localhost/acs",
 		"https://bad_host.example/acs", "https://example.com/acs#",
 		"******example.com/acs", "https://example.com?token=x",

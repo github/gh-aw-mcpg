@@ -36,6 +36,21 @@ func TestSensitiveFieldNames(t *testing.T) {
 	assert.JSONEq(t, `{"token_count":"sample"}`, SanitizeString(`{"token_count":"sample"}`))
 }
 
+func TestIsSensitiveFieldName(t *testing.T) {
+	for _, name := range sensitiveFieldNames {
+		t.Run(name, func(t *testing.T) {
+			key := strings.ToUpper(name)
+			assert.True(t, IsSensitiveFieldName(key))
+			requireContainsRedacted(t, SanitizeString(fmt.Sprintf(`{"%s":"example"}`, key)), "example")
+		})
+	}
+	for _, key := range []string{"", "my_token", "password_hint", " api-key"} {
+		assert.False(t, IsSensitiveFieldName(key))
+		input := fmt.Sprintf(`{"%s":"example"}`, key)
+		assert.Equal(t, input, SanitizeString(input))
+	}
+}
+
 func TestIsAuditHash(t *testing.T) {
 	hash := util.HashForLog("abc", util.AuditHashHexLength, "")
 	tests := []struct {

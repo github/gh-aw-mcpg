@@ -339,7 +339,7 @@ func validateGuardianStdinForwarding(cfg *StdinConfig) error {
 	})
 }
 
-// ValidateGuardianEndpoint checks whether the endpoint is safe for Guardian requests.
+// ValidateGuardianEndpoint requires HTTPS or literal-loopback HTTP, without userinfo, query, or fragment.
 func ValidateGuardianEndpoint(endpoint string) error {
 	u, err := url.Parse(endpoint)
 	if err != nil || u.Host == "" || u.Opaque != "" {

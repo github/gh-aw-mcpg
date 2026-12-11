@@ -56,6 +56,14 @@ func IsSensitiveFieldName(name string) bool {
 	})
 }
 
+func jsonFieldPattern() *regexp.Regexp {
+	names := make([]string, len(sensitiveFieldNames))
+	for i, name := range sensitiveFieldNames {
+		names[i] = regexp.QuoteMeta(name)
+	}
+	return regexp.MustCompile(`(?i)"(` + strings.Join(names, "|") + `)"\s*:\s*"[^"]{1,}"`)
+}
+
 // SecretPatterns contains regex patterns for detecting potential secrets
 var SecretPatterns = []*regexp.Regexp{
 	regexp.MustCompile(`(?i)(token|key|secret|password|auth)[=:]\s*[^\s]{8,}`),
@@ -68,7 +76,7 @@ var SecretPatterns = []*regexp.Regexp{
 	regexp.MustCompile(`(?i)(client_secret|client_id)[=:]\s*[^\s]{8,}`),         // OAuth secrets
 	regexp.MustCompile(`[a-zA-Z0-9_-]{20,}\.eyJ[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+`), // JWT tokens
 	// JSON-specific patterns for field:value pairs
-	regexp.MustCompile(`(?i)"(` + strings.Join(sensitiveFieldNames, "|") + `)"\s*:\s*"[^"]{1,}"`),
+	jsonFieldPattern(),
 }
 
 // separatorRe matches the key/value separator (= or :) with optional trailing spaces.
@@ -118,9 +126,23 @@ var secretPrefilters = map[*regexp.Regexp]func(s, lower string) bool{
 	SecretPatterns[8]: func(s, _ string) bool { return strings.Contains(s, ".eyJ") },
 	SecretPatterns[9]: func(s, lower string) bool { // "<sensitive-field>"\s*:\s*"..."
 		return strings.Contains(s, `"`) && strings.Contains(s, ":") &&
-			containsAny(lower, sensitiveFieldNames...)
+			containsAny(lower, sensitiveFieldPrefilterTerms...)
 	},
 }
+
+// A shorter listed name also covers every longer name containing it.
+// Derive the prefilter terms once so new sensitive names remain covered.
+var sensitiveFieldPrefilterTerms = func() []string {
+	var terms []string
+	for _, name := range sensitiveFieldNames {
+		if !slices.ContainsFunc(sensitiveFieldNames, func(other string) bool {
+			return other != name && strings.Contains(name, other)
+		}) {
+			terms = append(terms, name)
+		}
+	}
+	return terms
+}()
 
 func hasSeparator(s string) bool {
 	return strings.ContainsAny(s, "=:")
