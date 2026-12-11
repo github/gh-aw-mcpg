@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/github/gh-aw-mcpg/internal/config"
+	"github.com/github/gh-aw-mcpg/internal/proxy"
 	"github.com/gowebpki/jcs"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -906,6 +907,17 @@ func TestReplayAndSessionSubstitution(t *testing.T) {
 	// Even replacing the captured ids cannot reuse a MAC in another session.
 	rebound := bytes.ReplaceAll(captured, []byte(first.ID()), []byte(second.ID()))
 	assert.ErrorIs(t, verifyEnvelope(rebound, "result", client.keyID, second.key), ErrSignature)
+}
+
+func TestNewClientRejectsNonCACertificate(t *testing.T) {
+	certs, err := proxy.GenerateSelfSignedTLS(t.TempDir())
+	require.NoError(t, err)
+	cfg := testConfig(t, "https://guardian.example")
+	cfg.CACertFile = certs.CertPath
+	client, err := NewClient(cfg)
+	require.ErrorIs(t, err, ErrConfig)
+	assert.ErrorContains(t, err, "guardian.caCertFile")
+	assert.Nil(t, client)
 }
 
 func TestHTTPSSystemTrustAndAdditionalCA(t *testing.T) {

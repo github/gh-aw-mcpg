@@ -164,16 +164,16 @@ func NewClient(cfg *config.GuardianConfig) (*Client, error) {
 	tlsConfig := httputil.NewClientTLSConfig()
 	if copyCfg.CACertFile != "" {
 		logClient.Print("Loading custom CA certificate for ACS client")
-		pemBytes, err := os.ReadFile(copyCfg.CACertFile)
+		certs, err := httputil.ParseCAFile(copyCfg.CACertFile)
 		if err != nil {
-			return nil, configError("guardian.caCertFile could not be read")
+			return nil, configError("guardian.caCertFile could not be loaded as a CA bundle")
 		}
 		roots, err := x509.SystemCertPool()
 		if err != nil || roots == nil {
 			return nil, configError("system certificate pool unavailable")
 		}
-		if !roots.AppendCertsFromPEM(pemBytes) {
-			return nil, configError("guardian.caCertFile contains no valid certificates")
+		for _, cert := range certs {
+			roots.AddCert(cert)
 		}
 		tlsConfig.RootCAs = roots
 	}

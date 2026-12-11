@@ -16,8 +16,10 @@
 package httputil
 
 import (
+	"bytes"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/pem"
 	"fmt"
 	"os"
 	"strings"
@@ -56,6 +58,37 @@ func NewServerTLSConfig(cert tls.Certificate) *tls.Config {
 // enforcing the gateway-wide minimum TLS version.
 func NewClientTLSConfig() *tls.Config {
 	return &tls.Config{MinVersion: MinTLSVersion}
+}
+
+// ParseCAFile reads a PEM bundle containing one or more CA certificates.
+func ParseCAFile(path string) ([]*x509.Certificate, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("unable to read custom CA certificate file: %w", err)
+	}
+
+	var certs []*x509.Certificate
+	for remaining := bytes.TrimSpace(data); len(remaining) > 0; {
+		block, rest := pem.Decode(remaining)
+		// Decode can skip junk or a malformed block before finding a valid one.
+		consumed := remaining[:len(remaining)-len(rest)]
+		if block == nil || !bytes.HasPrefix(consumed, []byte("-----BEGIN ")) || bytes.Contains(consumed, []byte("\n-----BEGIN ")) {
+			return nil, fmt.Errorf("custom CA certificate file contains invalid PEM data")
+		}
+		if block.Type != "CERTIFICATE" {
+			return nil, fmt.Errorf("custom CA certificate file contains a non-certificate PEM block")
+		}
+		cert, err := x509.ParseCertificate(block.Bytes)
+		if err != nil || !cert.IsCA {
+			return nil, fmt.Errorf("custom CA certificate file contains an invalid CA certificate")
+		}
+		certs = append(certs, cert)
+		remaining = bytes.TrimSpace(rest)
+	}
+	if len(certs) == 0 {
+		return nil, fmt.Errorf("custom CA certificate file contains no valid CA certificates")
+	}
+	return certs, nil
 }
 
 // ConfigureTLSTrustEnvironment sets all trust-environment variables to
@@ -103,14 +136,14 @@ func LoadGatewayTLS(certPath, keyPath, caPath string) (*tls.Config, error) {
 	cfg := NewServerTLSConfig(serverCert)
 
 	if caPath != "" {
-		caPEM, err := os.ReadFile(caPath)
+		certs, err := ParseCAFile(caPath)
 		if err != nil {
-			return nil, fmt.Errorf("failed to read CA certificate: %w", err)
+			return nil, fmt.Errorf("gateway client CA: %w", err)
 		}
 
 		caPool := x509.NewCertPool()
-		if !caPool.AppendCertsFromPEM(caPEM) {
-			return nil, fmt.Errorf("failed to parse CA certificate from %s", caPath)
+		for _, cert := range certs {
+			caPool.AddCert(cert)
 		}
 		logTLS.Printf("CA certificate pool built: ca=%s", caPath)
 
