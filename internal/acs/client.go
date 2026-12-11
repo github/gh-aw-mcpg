@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"crypto/rand"
 	"crypto/sha256"
-	"crypto/x509"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -138,7 +137,7 @@ func NewClient(cfg *config.GuardianConfig) (*Client, error) {
 		return nil, ErrConfig
 	}
 	u, err := url.Parse(copyCfg.Endpoint)
-	if err != nil || !safeEndpoint(u) {
+	if err != nil {
 		return nil, configError("invalid guardian.endpoint")
 	}
 	encoded, present := os.LookupEnv(copyCfg.SecretEnv)
@@ -164,16 +163,9 @@ func NewClient(cfg *config.GuardianConfig) (*Client, error) {
 	tlsConfig := httputil.NewClientTLSConfig()
 	if copyCfg.CACertFile != "" {
 		logClient.Print("Loading custom CA certificate for ACS client")
-		pemBytes, err := os.ReadFile(copyCfg.CACertFile)
+		roots, err := httputil.LoadSystemCARoots(copyCfg.CACertFile)
 		if err != nil {
-			return nil, configError("guardian.caCertFile could not be read")
-		}
-		roots, err := x509.SystemCertPool()
-		if err != nil || roots == nil {
-			return nil, configError("system certificate pool unavailable")
-		}
-		if !roots.AppendCertsFromPEM(pemBytes) {
-			return nil, configError("guardian.caCertFile contains no valid certificates")
+			return nil, configError("guardian.caCertFile could not be loaded")
 		}
 		tlsConfig.RootCAs = roots
 	}
@@ -221,15 +213,6 @@ func NewClient(cfg *config.GuardianConfig) (*Client, error) {
 
 func configError(detail string) error {
 	return fmt.Errorf("%w: %s", ErrConfig, detail)
-}
-
-func safeEndpoint(u *url.URL) bool {
-	if u == nil || u.Host == "" || u.User != nil || u.Opaque != "" ||
-		u.RawQuery != "" || u.ForceQuery || u.Fragment != "" {
-		return false
-	}
-	ip := net.ParseIP(u.Hostname())
-	return u.Scheme == "https" || (u.Scheme == "http" && ip != nil && ip.IsLoopback())
 }
 
 func validBearerToken(token string) bool {

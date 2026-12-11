@@ -281,7 +281,7 @@ func TestLoadGatewayTLS_InvalidCAPath(t *testing.T) {
 	cfg, err := httputil.LoadGatewayTLS(tlsCfg.CertPath, tlsCfg.KeyPath, "/nonexistent/ca.pem")
 	require.Error(t, err)
 	assert.Nil(t, cfg)
-	assert.ErrorContains(t, err, "failed to read CA certificate")
+	assert.ErrorContains(t, err, "unable to read custom CA certificate file")
 }
 
 func TestLoadGatewayTLS_MalformedCA(t *testing.T) {
@@ -306,7 +306,7 @@ func TestLoadGatewayTLS_MalformedCA(t *testing.T) {
 			cfg, err := httputil.LoadGatewayTLS(tlsCfg.CertPath, tlsCfg.KeyPath, badCA)
 			require.Error(t, err)
 			assert.Nil(t, cfg)
-			assert.ErrorContains(t, err, "failed to parse CA certificate")
+			assert.ErrorContains(t, err, "custom CA certificate file contains")
 		})
 	}
 }

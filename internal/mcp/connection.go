@@ -7,12 +7,10 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
-	"encoding/pem"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
-	"os"
 	"os/exec"
 	"strings"
 	"sync"
@@ -312,42 +310,9 @@ func loadServerCARoots(serverID, caCertFile string) (*x509.CertPool, error) {
 		return nil, nil
 	}
 
-	certificatePEM, err := os.ReadFile(caCertFile)
+	roots, err := httputil.LoadSystemCARoots(caCertFile)
 	if err != nil {
-		return nil, fmt.Errorf("server %q: unable to read custom CA certificate file: %w", serverID, err)
-	}
-
-	roots, err := x509.SystemCertPool()
-	if err != nil {
-		return nil, fmt.Errorf("server %q: unable to load system CA certificates: %w", serverID, err)
-	}
-	if roots == nil {
-		return nil, fmt.Errorf("server %q: system CA certificate pool is unavailable", serverID)
-	}
-
-	remaining := certificatePEM
-	certificateCount := 0
-	for len(remaining) > 0 {
-		block, rest := pem.Decode(remaining)
-		if block == nil {
-			if strings.TrimSpace(string(remaining)) != "" {
-				return nil, fmt.Errorf("server %q: custom CA certificate file contains invalid PEM data", serverID)
-			}
-			break
-		}
-		remaining = rest
-		if block.Type != "CERTIFICATE" {
-			return nil, fmt.Errorf("server %q: custom CA certificate file contains a non-certificate PEM block", serverID)
-		}
-		certificate, err := x509.ParseCertificate(block.Bytes)
-		if err != nil || !certificate.IsCA {
-			return nil, fmt.Errorf("server %q: custom CA certificate file contains an invalid CA certificate", serverID)
-		}
-		roots.AddCert(certificate)
-		certificateCount++
-	}
-	if certificateCount == 0 {
-		return nil, fmt.Errorf("server %q: custom CA certificate file contains no valid CA certificates", serverID)
+		return nil, fmt.Errorf("server %q: %w", serverID, err)
 	}
 
 	return roots, nil

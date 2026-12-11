@@ -136,7 +136,7 @@ release. Guards for other servers retain the default output behavior.
 | `servers` | `servers` | Empty/omitted means all configured servers. Otherwise exact configured server IDs only; duplicates and wildcards are rejected. |
 | `inspect_results` | `inspectResults` | Inspect tool results as well as calls; defaults to `true`. |
 | `include_payloads` | `includePayloads` | Defaults to `false`: only metadata and SHA-256 digests are sent. Set to `true` only when sending full payloads to Guardian is authorized. |
-| `ca_cert_file` | `caCertFile` | Optional absolute path to a trusted CA PEM file for Guardian TLS. |
+| `ca_cert_file` | `caCertFile` | Optional absolute path to a PEM bundle that adds trusted CAs for Guardian TLS. Every certificate must be a CA; leaf certificates are rejected. |
 
 ```toml
 [guardian]

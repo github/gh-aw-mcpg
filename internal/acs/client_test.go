@@ -5,7 +5,9 @@ import (
 	"context"
 	"crypto/hkdf"
 	"crypto/hmac"
+	"crypto/rand"
 	"crypto/sha256"
+	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
@@ -702,6 +704,7 @@ func TestInvalidOriginalArgumentsAndState(t *testing.T) {
 func TestConfigurationCredentialsAndEndpointValidation(t *testing.T) {
 	for _, endpoint := range []string{
 		"http://example.com/acs", "http://localhost/acs",
+		"https://bad_host.example/acs", "https://example.com/acs#",
 		"******example.com/acs", "https://example.com?token=x",
 		"https://example.com/#secret", "file:///acs", "https://example.com:99999",
 	} {
@@ -713,7 +716,6 @@ func TestConfigurationCredentialsAndEndpointValidation(t *testing.T) {
 	}
 	_, err := NewClient(nil)
 	require.ErrorIs(t, err, ErrConfig)
-	assert.False(t, safeEndpoint(nil))
 	for _, value := range []string{"", "not-base64", base64.StdEncoding.EncodeToString([]byte("short"))} {
 		t.Run("secret/"+value, func(t *testing.T) {
 			cfg := testConfig(t, "http://127.0.0.1:1")
@@ -941,6 +943,16 @@ func TestHTTPSSystemTrustAndAdditionalCA(t *testing.T) {
 	_, err = invocation.Authorize(context.Background())
 	require.ErrorIs(t, err, ErrTransport) // Trusted TLS succeeds; HTTP 503 still fails closed.
 	assert.EqualValues(t, 1, contacted.Load())
+	ca := server.Certificate()
+	leaf := *ca
+	leaf.IsCA = false
+	der, err := x509.CreateCertificate(rand.Reader, &leaf, ca, ca.PublicKey, server.TLS.Certificates[0].PrivateKey)
+	require.NoError(t, err)
+	bundle := append(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: ca.Raw}),
+		pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})...)
+	require.NoError(t, os.WriteFile(filename, bundle, 0600))
+	_, err = NewClient(cfg)
+	require.ErrorIs(t, err, ErrConfig)
 	require.NoError(t, os.WriteFile(filename, []byte("invalid PEM"), 0600))
 	_, err = NewClient(cfg)
 	assert.ErrorIs(t, err, ErrConfig)

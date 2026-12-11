@@ -16,8 +16,10 @@
 package httputil
 
 import (
+	"bytes"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/pem"
 	"fmt"
 	"os"
 	"strings"
@@ -56,6 +58,55 @@ func NewServerTLSConfig(cert tls.Certificate) *tls.Config {
 // enforcing the gateway-wide minimum TLS version.
 func NewClientTLSConfig() *tls.Config {
 	return &tls.Config{MinVersion: MinTLSVersion}
+}
+
+// LoadSystemCARoots adds the configured CA certificates to the system trust
+// roots for an outbound client.
+func LoadSystemCARoots(path string) (*x509.CertPool, error) {
+	roots, err := x509.SystemCertPool()
+	if err != nil {
+		return nil, fmt.Errorf("unable to load system CA certificates: %w", err)
+	}
+	if roots == nil {
+		return nil, fmt.Errorf("system CA certificate pool is unavailable")
+	}
+	if err := addCAFile(roots, path); err != nil {
+		return nil, err
+	}
+	return roots, nil
+}
+
+func addCAFile(pool *x509.CertPool, path string) error {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return fmt.Errorf("unable to read custom CA certificate file: %w", err)
+	}
+	data = bytes.TrimSpace(data)
+	if len(data) == 0 {
+		return fmt.Errorf("custom CA certificate file contains no valid CA certificates")
+	}
+	for len(data) > 0 {
+		// Decode one block at a time: pem.Decode otherwise skips malformed
+		// blocks and leading garbage when a valid block follows.
+		current := data
+		data = nil
+		if i := bytes.Index(current, []byte("\n-----BEGIN ")); i >= 0 {
+			current, data = current[:i], current[i+1:]
+		}
+		block, rest := pem.Decode(current)
+		if !bytes.HasPrefix(current, []byte("-----BEGIN ")) || block == nil || len(bytes.TrimSpace(rest)) != 0 {
+			return fmt.Errorf("custom CA certificate file contains invalid PEM data")
+		}
+		if block.Type != "CERTIFICATE" {
+			return fmt.Errorf("custom CA certificate file contains a non-certificate PEM block")
+		}
+		cert, err := x509.ParseCertificate(block.Bytes)
+		if err != nil || !cert.IsCA {
+			return fmt.Errorf("custom CA certificate file contains an invalid CA certificate")
+		}
+		pool.AddCert(cert)
+	}
+	return nil
 }
 
 // ConfigureTLSTrustEnvironment sets all trust-environment variables to
@@ -103,14 +154,9 @@ func LoadGatewayTLS(certPath, keyPath, caPath string) (*tls.Config, error) {
 	cfg := NewServerTLSConfig(serverCert)
 
 	if caPath != "" {
-		caPEM, err := os.ReadFile(caPath)
-		if err != nil {
-			return nil, fmt.Errorf("failed to read CA certificate: %w", err)
-		}
-
 		caPool := x509.NewCertPool()
-		if !caPool.AppendCertsFromPEM(caPEM) {
-			return nil, fmt.Errorf("failed to parse CA certificate from %s", caPath)
+		if err := addCAFile(caPool, caPath); err != nil {
+			return nil, fmt.Errorf("failed to load CA certificate from %s: %w", caPath, err)
 		}
 		logTLS.Printf("CA certificate pool built: ca=%s", caPath)
 

@@ -34,11 +34,26 @@ import (
 	"bytes"
 	"encoding/json"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/github/gh-aw-mcpg/internal/util"
 )
+
+var sensitiveFieldNames = []string{
+	"token", "password", "passwd", "pwd", "apikey", "api_key", "api-key",
+	"secret", "client_secret", "api_secret", "authorization", "auth", "key",
+	"private_key", "public_key", "credentials", "credential", "access_token",
+	"refresh_token", "bearer_token",
+}
+
+// IsSensitiveFieldName reports whether the entire field name denotes a secret.
+func IsSensitiveFieldName(name string) bool {
+	return slices.ContainsFunc(sensitiveFieldNames, func(field string) bool {
+		return strings.EqualFold(name, field)
+	})
+}
 
 // SecretPatterns contains regex patterns for detecting potential secrets
 var SecretPatterns = []*regexp.Regexp{
@@ -52,7 +67,7 @@ var SecretPatterns = []*regexp.Regexp{
 	regexp.MustCompile(`(?i)(client_secret|client_id)[=:]\s*[^\s]{8,}`),         // OAuth secrets
 	regexp.MustCompile(`[a-zA-Z0-9_-]{20,}\.eyJ[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+`), // JWT tokens
 	// JSON-specific patterns for field:value pairs
-	regexp.MustCompile(`(?i)"(token|password|passwd|pwd|apikey|api_key|api-key|secret|client_secret|api_secret|authorization|auth|key|private_key|public_key|credentials|credential|access_token|refresh_token|bearer_token)"\s*:\s*"[^"]{1,}"`),
+	regexp.MustCompile(`(?i)"(` + strings.Join(sensitiveFieldNames, "|") + `)"\s*:\s*"[^"]{1,}"`),
 }
 
 // separatorRe matches the key/value separator (= or :) with optional trailing spaces.
@@ -102,7 +117,7 @@ var secretPrefilters = map[*regexp.Regexp]func(s, lower string) bool{
 	SecretPatterns[8]: func(s, _ string) bool { return strings.Contains(s, ".eyJ") },
 	SecretPatterns[9]: func(s, lower string) bool { // "<sensitive-field>"\s*:\s*"..."
 		return strings.Contains(s, `"`) && strings.Contains(s, ":") &&
-			containsAny(lower, "token", "passw", "pwd", "key", "secret", "auth", "credential")
+			containsAny(lower, sensitiveFieldNames...)
 	},
 }
 

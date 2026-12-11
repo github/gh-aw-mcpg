@@ -22,6 +22,18 @@ func requireContainsRedacted(t *testing.T, result, mustNotContain string) {
 	}
 }
 
+func TestSensitiveFieldNames(t *testing.T) {
+	for _, field := range sensitiveFieldNames {
+		t.Run(field, func(t *testing.T) {
+			name := strings.ToUpper(field)
+			assert.True(t, IsSensitiveFieldName(name))
+			requireContainsRedacted(t, SanitizeString(fmt.Sprintf(`{"%s":"sample"}`, name)), "sample")
+		})
+	}
+	assert.False(t, IsSensitiveFieldName("token_count"))
+	assert.Equal(t, `{"token_count":"sample"}`, SanitizeString(`{"token_count":"sample"}`))
+}
+
 func TestIsAuditHash(t *testing.T) {
 	hash := util.HashForLog("abc", util.AuditHashHexLength, "")
 	tests := []struct {

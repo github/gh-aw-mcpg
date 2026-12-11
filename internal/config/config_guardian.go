@@ -101,7 +101,7 @@ func (g *GuardianConfig) Validate() error {
 	}
 	g.applyDefaults()
 	logGuardianCfg.Printf("Validating guardian config: timeoutMs=%d, scopedServers=%d", g.TimeoutMS, len(g.Servers))
-	if err := validateGuardianEndpoint(g.Endpoint); err != nil {
+	if err := ValidateGuardianEndpoint(g.Endpoint); err != nil {
 		logGuardianCfg.Print("Guardian endpoint validation failed")
 		return err
 	}
@@ -339,7 +339,8 @@ func validateGuardianStdinForwarding(cfg *StdinConfig) error {
 	})
 }
 
-func validateGuardianEndpoint(endpoint string) error {
+// ValidateGuardianEndpoint checks whether the endpoint is safe for Guardian requests.
+func ValidateGuardianEndpoint(endpoint string) error {
 	u, err := url.Parse(endpoint)
 	if err != nil || u.Host == "" || u.Opaque != "" {
 		return errors.New("guardian.endpoint must be a valid absolute HTTP(S) URL")

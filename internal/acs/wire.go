@@ -11,7 +11,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"net/url"
 	"slices"
 	"time"
 
@@ -201,12 +200,8 @@ func (i *Invocation) exchange(ctx context.Context, method, id string, payload ma
 		logWire.Printf("ACS request envelope too large: method=%s, size=%d, max=%d", method, len(raw), maxEnvelopeBytes)
 		return nil, ErrSize
 	}
-	u, err := url.Parse(i.client.endpoint)
-	if err != nil || !safeEndpoint(u) || u.Scheme != i.client.scheme {
-		return nil, ErrConfig
-	}
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, i.client.endpoint, bytes.NewReader(raw))
-	if err != nil {
+	if err != nil || request.URL.Scheme != i.client.scheme {
 		return nil, ErrConfig
 	}
 	request.Header.Set("Content-Type", "application/json")

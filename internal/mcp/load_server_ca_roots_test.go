@@ -56,6 +56,7 @@ func TestLoadServerCARoots(t *testing.T) {
 		{"valid CA", validCA, ""},
 		{"multiple CAs with trailing whitespace", append(append([]byte{}, validCA...), append(generateTestCertPEM(t, true), []byte("\n  \n")...)...), ""},
 		{"invalid PEM data", []byte("garbage"), "invalid PEM data"},
+		{"malformed block before valid CA", append([]byte("-----BEGIN CERTIFICATE-----\ninvalid\n"), validCA...), "invalid PEM data"},
 		{"non-certificate block", keyPEM, "non-certificate PEM block"},
 		{"unparseable certificate", badCert, "invalid CA certificate"},
 		{"non-CA certificate", nonCA, "invalid CA certificate"},
