@@ -25,6 +25,18 @@ func analyzeRegistry(goProg *goProgram, rustProg *rustProgram) []Candidate {
 	for _, fn := range rustProg.Fns {
 		cands = append(cands, rustRegistryCandidates(fn)...)
 	}
+	counts := make(map[string]int)
+	for _, c := range cands {
+		counts[c.Key]++
+	}
+	ordinals := make(map[string]int)
+	for i := range cands {
+		key := cands[i].Key
+		if counts[key] > 1 {
+			ordinals[key]++
+			cands[i].Key = fmt.Sprintf("%s:%d", key, ordinals[key])
+		}
+	}
 	return cands
 }
 

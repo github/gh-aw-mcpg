@@ -190,3 +190,92 @@ func TestRunValidatesFlagsAndWritesBothFormats(t *testing.T) {
 	assert.Contains(t, string(md), "## Limitations")
 	assert.Contains(t, string(md), "never semantic proof")
 }
+
+func TestGoFileGraphDoesNotResolveAmbiguousOwners(t *testing.T) {
+	pkg := &goPackage{Files: []*goFile{
+		{Methods: map[string]bool{"Shutdown": true}, Uses: map[string]int{".Shutdown": 1}},
+		{Methods: map[string]bool{"Shutdown": true}, Uses: map[string]int{".Shutdown": 1}},
+		{Uses: map[string]int{".Shutdown": 1}},
+	}}
+	graph := buildGoFileGraph(pkg)
+	for _, refs := range graph.refs {
+		assert.Empty(t, refs)
+	}
+}
+
+func TestGoImportMajorVersionAndAlias(t *testing.T) {
+	root := t.TempDir()
+	src := `package example
+import (
+  "example.com/jsonschema/v6"
+  alias "example.com/other/v2"
+)
+func use() { jsonschema.Compile(); alias.Call() }
+`
+	require.NoError(t, os.WriteFile(filepath.Join(root, "example.go"), []byte(src), 0o644))
+	prog := loadGo(root, []string{"example.go"})
+	require.Empty(t, prog.Errors)
+	require.Len(t, prog.Files, 1)
+	assert.Equal(t, "example.com/jsonschema/v6", prog.Files[0].Imports["jsonschema"])
+	assert.Equal(t, "example.com/other/v2", prog.Files[0].Imports["alias"])
+	assert.NotContains(t, prog.Files[0].Imports, "v6")
+}
+
+func TestRustTestItemsAndAdjacentCharacters(t *testing.T) {
+	src := `fn first() { let _ = '\''; let _ = '}'; }
+fn second() {}
+#[cfg(test)]
+struct Testing { only_struct: Hidden }
+#[cfg(test)]
+enum TestingEnum { Variant(Hidden) }
+#[cfg(test)]
+union TestingUnion { field: Hidden }
+#[cfg(test)]
+const VALUE: Hidden = Hidden;
+#[cfg(test)]
+static STATIC: Hidden = Hidden;
+#[cfg(test)]
+type Alias = Hidden;
+`
+	rf := parseRustFile("crate/src/lib.rs", src)
+	require.Len(t, rf.Fns, 2)
+	assert.Equal(t, "second", rf.Fns[1].Name)
+	assert.NotContains(t, rf.Refs, "Hidden")
+	assert.Empty(t, rf.Items[2:])
+	assert.Equal(t, 6, rf.CfgTestItems)
+	assert.Less(t, rf.CodeLines, 10)
+}
+
+func TestRegistryKeysDisambiguateRepeatedConstructs(t *testing.T) {
+	root := t.TempDir()
+	src := `package example
+func dispatch(x int) {
+ switch x { case 1: f(1); case 2: f(2); case 3: f(3); case 4: f(4); case 5: f(5); case 6: f(6) }
+ switch x { case 1: f(1); case 2: f(2); case 3: f(3); case 4: f(4); case 5: f(5); case 6: f(6) }
+}
+`
+	require.NoError(t, os.WriteFile(filepath.Join(root, "example.go"), []byte(src), 0o644))
+	prog := loadGo(root, []string{"example.go"})
+	require.Empty(t, prog.Errors)
+	candidates := analyzeRegistry(prog, &rustProgram{})
+	require.Len(t, candidates, 2)
+	assert.NotEqual(t, candidates[0].Key, candidates[1].Key)
+	require.NoError(t, os.WriteFile(filepath.Join(root, "example.go"), []byte("\n\n"+src), 0o644))
+	shifted := analyzeRegistry(loadGo(root, []string{"example.go"}), &rustProgram{})
+	require.Len(t, shifted, 2)
+	assert.Equal(t, candidates[0].Key, shifted[0].Key)
+	assert.Equal(t, candidates[1].Key, shifted[1].Key)
+}
+
+func TestUtilityDuplicateIdentitiesHaveDeterministicOrder(t *testing.T) {
+	helpers := []helper{
+		{Lang: "rust", Ident: "crate::normalize", Path: "a/src/lib.rs", Name: "normalize"},
+		{Lang: "rust", Ident: "crate::normalize", Path: "b/src/lib.rs", Name: "normalize"},
+	}
+	edges := []helperEdge{{A: 0, B: 1, Score: 1}}
+	first := helperCandidate(helpers, edges, "")
+	for range 100 {
+		assert.Equal(t, first, helperCandidate(helpers, edges, ""))
+	}
+	assert.Equal(t, []string{"a/src/lib.rs", "b/src/lib.rs"}, locationPaths(first))
+}

@@ -156,6 +156,11 @@ func indexGoFile(gf *goFile) {
 	for _, imp := range gf.AST.Imports {
 		importPath, _ := strconv.Unquote(imp.Path.Value)
 		name := path.Base(importPath)
+		if len(name) > 1 && name[0] == 'v' {
+			if version, err := strconv.Atoi(name[1:]); err == nil && version >= 2 && strconv.Itoa(version) == name[1:] {
+				name = path.Base(path.Dir(importPath))
+			}
+		}
 		if imp.Name != nil {
 			name = imp.Name.Name
 		}

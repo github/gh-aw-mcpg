@@ -51,22 +51,22 @@ func buildGoFileGraph(pkg *goPackage) *goFileGraph {
 				method := name[1:]
 				var matches []int
 				for _, j := range methodOwners[method] {
-					if j != i && pkg.Files[j].Constraint == f.Constraint {
+					if pkg.Files[j].Constraint == f.Constraint {
 						matches = append(matches, j)
 					}
 				}
-				if len(matches) == 1 && len(method) >= 4 && !methodNameStoplist[method] {
+				if len(matches) == 1 && matches[0] != i && len(method) >= 4 && !methodNameStoplist[method] {
 					g.refs[i][matches[0]] = append(g.refs[i][matches[0]], method+"()")
 				}
 				continue
 			}
 			var matches []int
 			for _, j := range declOwner[name] {
-				if j != i && pkg.Files[j].Constraint == f.Constraint {
+				if pkg.Files[j].Constraint == f.Constraint {
 					matches = append(matches, j)
 				}
 			}
-			if len(matches) == 1 {
+			if len(matches) == 1 && matches[0] != i {
 				g.refs[i][matches[0]] = append(g.refs[i][matches[0]], name)
 			}
 		}

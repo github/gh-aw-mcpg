@@ -179,7 +179,7 @@ func charLiteral(src string, j int) (int, bool) {
 		return 0, false
 	}
 	if src[j+1] == '\\' {
-		k := j + 2
+		k := j + 3
 		for k < n && src[k] != '\'' && src[k] != '\n' {
 			k++
 		}
@@ -396,6 +396,7 @@ func (p *rustScanner) skipStatement(i, end int) int {
 
 func (p *rustScanner) items(i, end int, impl string) {
 	cfgTest := false
+	testStart := -1
 	pub := false
 	for i < end {
 		t := p.toks[i]
@@ -409,6 +410,7 @@ func (p *rustScanner) items(i, end int, impl string) {
 				close := p.match(j, end)
 				if attrIsCfgTest(p.toks[j:close]) {
 					cfgTest = true
+					testStart = i
 				}
 				i = close
 				continue
@@ -438,7 +440,7 @@ func (p *rustScanner) items(i, end int, impl string) {
 		case p.is(i, "fn"):
 			next, fn := p.fn(i, end, impl, pub, !cfgTest)
 			if cfgTest {
-				p.skipTestItem(i, next)
+				p.skipTestItem(testStart, next)
 			} else if fn != nil {
 				p.file.Fns = append(p.file.Fns, fn)
 				if impl == "" {
@@ -461,7 +463,7 @@ func (p *rustScanner) items(i, end int, impl string) {
 			} else if p.is(j, "{") {
 				close := p.match(j, end)
 				if cfgTest {
-					p.skipTestItem(i, close)
+					p.skipTestItem(testStart, close)
 				} else {
 					p.items(j+1, close-1, impl)
 				}
@@ -482,7 +484,7 @@ func (p *rustScanner) items(i, end int, impl string) {
 			if p.is(j, "{") {
 				close := p.match(j, end)
 				if cfgTest {
-					p.skipTestItem(i, close)
+					p.skipTestItem(testStart, close)
 				} else {
 					p.items(j+1, close-1, name)
 				}
@@ -503,11 +505,16 @@ func (p *rustScanner) items(i, end int, impl string) {
 			i = p.skipItem(i, end)
 			cfgTest, pub = false, false
 		case p.is(i, "struct") || p.is(i, "enum") || p.is(i, "union"):
+			next := p.skipItem(i, end)
 			if i+1 < end && !cfgTest {
 				p.file.Items = append(p.file.Items, rustItem{p.toks[i+1].Text, t.Text, pub, t.Line})
 			}
-			p.countRefs(i+2, p.skipItem(i, end))
-			i = p.skipItem(i, end)
+			if cfgTest {
+				p.skipTestItem(testStart, next)
+			} else {
+				p.countRefs(i+2, next)
+			}
+			i = next
 			cfgTest, pub = false, false
 		case p.is(i, "const") || p.is(i, "static") || p.is(i, "type"):
 			j := i + 1
@@ -518,7 +525,11 @@ func (p *rustScanner) items(i, end int, impl string) {
 				p.file.Items = append(p.file.Items, rustItem{p.toks[j].Text, t.Text, pub, t.Line})
 			}
 			next := p.skipStatement(i, end)
-			p.countRefs(j+1, next)
+			if cfgTest {
+				p.skipTestItem(testStart, next)
+			} else {
+				p.countRefs(j+1, next)
+			}
 			i = next
 			cfgTest, pub = false, false
 		default:

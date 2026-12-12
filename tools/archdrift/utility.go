@@ -155,7 +155,19 @@ func helperCandidate(helpers []helper, edges []helperEdge, sharedHint string) Ca
 	for m := range memberSet {
 		members = append(members, m)
 	}
-	sort.Slice(members, func(i, j int) bool { return helpers[members[i]].Ident < helpers[members[j]].Ident })
+	sort.Slice(members, func(i, j int) bool {
+		a, b := helpers[members[i]], helpers[members[j]]
+		if a.Ident != b.Ident {
+			return a.Ident < b.Ident
+		}
+		if a.Path != b.Path {
+			return a.Path < b.Path
+		}
+		if a.Scope != b.Scope {
+			return a.Scope < b.Scope
+		}
+		return a.Line < b.Line
+	})
 
 	units := map[string]bool{}
 	idents := make([]string, 0, len(members))
