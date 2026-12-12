@@ -456,7 +456,9 @@ func (p *rustScanner) items(i, end int, impl string) {
 			}
 			j := i + 2
 			if p.is(j, ";") {
-				if !cfgTest {
+				if cfgTest {
+					p.skipTestItem(testStart, j+1)
+				} else {
 					p.file.ModDecls = append(p.file.ModDecls, name)
 				}
 				i = j + 1
@@ -495,14 +497,21 @@ func (p *rustScanner) items(i, end int, impl string) {
 			cfgTest, pub = false, false
 		case p.is(i, "use"):
 			j := p.skipStatement(i, end)
-			if !cfgTest {
+			if cfgTest {
+				p.skipTestItem(testStart, j)
+			} else {
 				p.file.Uses = append(p.file.Uses, joinRust(p.toks[i+1:j-1]))
 			}
 			i = j
 			cfgTest, pub = false, false
 		case p.is(i, "macro_rules"):
-			p.file.MacroRules++
-			i = p.skipItem(i, end)
+			next := p.skipItem(i, end)
+			if cfgTest {
+				p.skipTestItem(testStart, next)
+			} else {
+				p.file.MacroRules++
+			}
+			i = next
 			cfgTest, pub = false, false
 		case p.is(i, "struct") || p.is(i, "enum") || p.is(i, "union"):
 			next := p.skipItem(i, end)

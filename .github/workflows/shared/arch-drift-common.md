@@ -61,11 +61,17 @@ safe-outputs:
       run: |
         set -euo pipefail
         mkdir -p /tmp/gh-aw/agent
-        gh pr list --repo "$REPOSITORY" --state open --draft --json number,title,body --limit 1000 \
+        gh pr list --repo "$REPOSITORY" --state open --draft --json number,body,author,headRefName,headRepository,headRepositoryOwner,isCrossRepository --limit 1000 \
           > /tmp/gh-aw/agent/arch-drift-draft-prs.json
-        jq -e 'type == "array" and length < 1000' /tmp/gh-aw/agent/arch-drift-draft-prs.json >/dev/null
-        if jq -e '
+        jq -e 'type == "array" and length < 1000 and all(.[];
+          (.author.login | type == "string") and (.headRefName | type == "string")
+          and (.headRepository.name | type == "string") and (.headRepositoryOwner.login | type == "string")
+          and (.isCrossRepository | type == "boolean"))' /tmp/gh-aw/agent/arch-drift-draft-prs.json >/dev/null
+        if jq -e --arg repo "$REPOSITORY" '
           any(.[];
+            select(.author.login == "github-actions[bot]" and .isCrossRepository == false
+              and ((.headRepositoryOwner.login + "/" + .headRepository.name) | ascii_downcase) == ($repo | ascii_downcase)
+              and (.headRefName | startswith("arch-drift/"))) |
             (.body // "") as $body |
             any(["weekly-small-utility-consolidator",
                  "weekly-package-boundary-extractor",
@@ -101,4 +107,4 @@ Run the relevant existing formatter, build, lint, tests, and applicable feature/
 
 If work is justified and all required checks pass, create one draft PR through `create_pull_request`. Explain the stable candidate key, before/after evidence, behavior and contracts preserved, changed files, and exact validation commands/results. Do not push branches directly, enable auto-merge, approve PRs, dispatch CI, or weaken security policy.
 
-For Go changes, format changed files, run focused package tests and `go vet`, then run `make agent-finished` and `go test -tags tty_stub ./...`. For Rust changes, run `cargo fmt --manifest-path guards/github-guard/rust-guard/Cargo.toml -- --check`, focused tests, `cargo test --manifest-path guards/github-guard/rust-guard/Cargo.toml --all-features`, `cargo test --manifest-path guards/github-guard/rust-guard/Cargo.toml --no-default-features`, and `make -C guards/github-guard build`; also run `make agent-finished`. Do not propose a PR unless all applicable commands pass.
+For Go changes, format changed files, run focused package tests and `go vet`, then run `make agent-finished` and `go test -tags tty_stub ./...` with `GITHUB_TOKEN`, `GH_TOKEN`, and `GITHUB_PERSONAL_ACCESS_TOKEN` unset and `GH_CONFIG_DIR` set to a new empty directory. This prevents the live GitHub proxy tests inside both commands from using ambient credentials; it does not replace them. For Rust changes, run `cargo fmt --manifest-path guards/github-guard/rust-guard/Cargo.toml -- --check`, focused tests, `cargo test --manifest-path guards/github-guard/rust-guard/Cargo.toml --all-features`, `cargo test --manifest-path guards/github-guard/rust-guard/Cargo.toml --no-default-features`, and `make -C guards/github-guard build`; also run `make agent-finished` with the same credential isolation. Do not propose a PR unless all applicable commands pass and an independently approved network-enabled integration check has verified the live GitHub tests for the same changes. If that check is unavailable, use `report_incomplete`; never dispatch it yourself.

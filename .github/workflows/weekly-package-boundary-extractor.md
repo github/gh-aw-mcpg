@@ -16,11 +16,17 @@ on:
       run: |
         set -euo pipefail
         mkdir -p /tmp/gh-aw/agent
-        gh pr list --repo "$REPOSITORY" --state open --draft --json number,title,body --limit 1000 \
+        gh pr list --repo "$REPOSITORY" --state open --draft --json number,body,author,headRefName,headRepository,headRepositoryOwner,isCrossRepository --limit 1000 \
           > /tmp/gh-aw/agent/arch-drift-draft-prs.json
-        jq -e 'type == "array" and length < 1000' /tmp/gh-aw/agent/arch-drift-draft-prs.json >/dev/null
-        if jq -e '
+        jq -e 'type == "array" and length < 1000 and all(.[];
+          (.author.login | type == "string") and (.headRefName | type == "string")
+          and (.headRepository.name | type == "string") and (.headRepositoryOwner.login | type == "string")
+          and (.isCrossRepository | type == "boolean"))' /tmp/gh-aw/agent/arch-drift-draft-prs.json >/dev/null
+        if jq -e --arg repo "$REPOSITORY" '
           any(.[];
+            select(.author.login == "github-actions[bot]" and .isCrossRepository == false
+              and ((.headRepositoryOwner.login + "/" + .headRepository.name) | ascii_downcase) == ($repo | ascii_downcase)
+              and (.headRefName | startswith("arch-drift/"))) |
             (.body // "") as $body |
             any(["weekly-small-utility-consolidator",
                  "weekly-package-boundary-extractor",
@@ -55,6 +61,18 @@ imports:
         - "internal/**/*.go"
         - "guards/github-guard/rust-guard/src/**/*.rs"
 timeout-minutes: 45
+safe-outputs:
+  github-token: ${{ secrets.GITHUB_TOKEN }}
+  create-pull-request:
+    title-prefix: "[package-boundary] "
+    labels: [refactoring, code-quality, automated-analysis]
+    draft: true
+    branch-prefix: "arch-drift/"
+    max: 1
+    max-patch-files: 12
+    allowed-files: ["*.go", "*_test.go", "internal/**/*.go", "guards/github-guard/rust-guard/src/**/*.rs"]
+    base-branch: ${{ github.event.repository.default_branch }}
+  concurrency-group: arch-drift-publish-${{ github.repository }}
 strict: true
 ---
 

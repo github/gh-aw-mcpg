@@ -236,14 +236,23 @@ const VALUE: Hidden = Hidden;
 static STATIC: Hidden = Hidden;
 #[cfg(test)]
 type Alias = Hidden;
+#[cfg(test)]
+mod tests;
+#[cfg(test)]
+use test_only::Hidden;
+#[cfg(test)]
+macro_rules! hidden { () => {} }
 `
 	rf := parseRustFile("crate/src/lib.rs", src)
 	require.Len(t, rf.Fns, 2)
 	assert.Equal(t, "second", rf.Fns[1].Name)
 	assert.NotContains(t, rf.Refs, "Hidden")
 	assert.Empty(t, rf.Items[2:])
-	assert.Equal(t, 6, rf.CfgTestItems)
-	assert.Less(t, rf.CodeLines, 10)
+	assert.Equal(t, 9, rf.CfgTestItems)
+	assert.Equal(t, 2, rf.CodeLines)
+	assert.Empty(t, rf.ModDecls)
+	assert.Empty(t, rf.Uses)
+	assert.Zero(t, rf.MacroRules)
 }
 
 func TestRegistryKeysDisambiguateRepeatedConstructs(t *testing.T) {
