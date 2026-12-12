@@ -1,4 +1,7 @@
 ---
+permissions:
+  pull-requests: read
+  issues: read
 import-schema:
   family:
     type: choice
