@@ -153,6 +153,7 @@ test-ci:
 	@echo "Running unit tests with coverage and JSON output..."
 	@go mod tidy
 	@go test -v -parallel=8 -timeout=3m -coverprofile=coverage.out -json ./internal/... | tee test-result-unit.json
+	@go test -count=1 ./tools/archdrift/
 	@echo "Test results saved to test-result-unit.json"
 	@echo "Coverage profile saved to coverage.out"
 

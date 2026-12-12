@@ -7,10 +7,10 @@
 # This script patches the compiled .lock.yml files to:
 #
 #   1. Build a Docker image from the current checkout (with WASM guard)
-#   2. Tag it as ghcr.io/github/gh-aw-mcpg:latest (overwriting the pulled image)
+#   2. Point runtime consumers at a dedicated local image
 #
-# The build step is injected AFTER the "Download container images" step
-# so our locally-built image overwrites whatever was pulled from the registry.
+# The build step is injected before each job's local image is needed.
+# Workflows that deliberately pin a release are not modified.
 #
 # Usage:
 #   gh aw compile smoke-copilot && scripts/patch-smoke-local-build.sh
@@ -37,16 +37,14 @@ for lockfile in .github/workflows/smoke-*.lock.yml; do
     fi
 
     # Skip if no mcpg image reference
-    if ! grep -q "gh-aw-mcpg" "$lockfile" 2>/dev/null; then
-        echo "SKIP $lockfile (no mcpg reference)"
+    if ! grep -qE 'ghcr.io/github/gh-aw-mcpg:latest@sha256:[0-9a-f]{64}' "$lockfile" 2>/dev/null; then
+        echo "SKIP $lockfile (no latest mcpg reference)"
         SKIPPED=$((SKIPPED + 1))
         continue
     fi
 
     # Use Python for reliable multi-line insertion with correct indentation.
-    python3 "$REPO_ROOT/scripts/_inject_local_build.py" "$lockfile"
-
-    if [ $? -eq 0 ]; then
+    if python3 "$REPO_ROOT/scripts/_inject_local_build.py" "$lockfile"; then
         echo "PATCHED $lockfile"
         PATCHED=$((PATCHED + 1))
     else
