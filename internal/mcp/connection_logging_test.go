@@ -66,6 +66,8 @@ func TestLogInboundRPCResponseFromResult_AllowsNilResult(t *testing.T) {
 }
 
 func TestBackendResponseLoggingSuppressed(t *testing.T) {
+	type testContextKey struct{}
+
 	background := context.Background()
 	suppressed := WithSuppressedBackendResponseLogging(background)
 
@@ -76,7 +78,7 @@ func TestBackendResponseLoggingSuppressed(t *testing.T) {
 	}{
 		{name: "background context is not suppressed", ctx: background, want: false},
 		{name: "marked context is suppressed", ctx: suppressed, want: true},
-		{name: "marking survives derived child contexts", ctx: context.WithValue(suppressed, struct{}{}, "other"), want: true},
+		{name: "marking survives derived child contexts", ctx: context.WithValue(suppressed, testContextKey{}, "other"), want: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
