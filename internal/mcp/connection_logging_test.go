@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"errors"
 	"os"
@@ -62,4 +63,28 @@ func TestLogInboundRPCResponseFromResult_AllowsNilResult(t *testing.T) {
 
 	assert.Nil(result)
 	assert.NoError(err)
+}
+
+func TestBackendResponseLoggingSuppressed(t *testing.T) {
+	type testContextKey struct{}
+
+	background := context.Background()
+	suppressed := WithSuppressedBackendResponseLogging(background)
+
+	tests := []struct {
+		name string
+		ctx  context.Context
+		want bool
+	}{
+		{name: "background context is not suppressed", ctx: background, want: false},
+		{name: "marked context is suppressed", ctx: suppressed, want: true},
+		{name: "marking survives derived child contexts", ctx: context.WithValue(suppressed, testContextKey{}, "other"), want: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, BackendResponseLoggingSuppressed(tt.ctx))
+		})
+	}
+
+	assert.False(t, BackendResponseLoggingSuppressed(background), "marking must not mutate the parent context")
 }
