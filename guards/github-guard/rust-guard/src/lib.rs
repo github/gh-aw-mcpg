@@ -475,10 +475,12 @@ fn apply_singleton_fallback_if_needed(
 
     // Log bytes are content even when their shape resembles a server message
     // or an empty search result; the wrapper does not establish endorsement.
-    let is_server_metadata = input.tool_name != labels::constants::tool_names::GET_JOB_LOGS
-        && (labels::is_mcp_text_wrapper(&actual_response)
-            || (labels::is_search_result_wrapper(&actual_response)
-                && labels::search_result_total_count(&actual_response) == Some(0)));
+    let is_server_metadata = !matches!(
+        input.tool_name.as_str(),
+        tool_names::GET_JOB_LOGS | tool_names::ACTIONS_GET_JOB_LOGS
+    ) && (labels::is_mcp_text_wrapper(&actual_response)
+        || (labels::is_search_result_wrapper(&actual_response)
+            && labels::search_result_total_count(&actual_response) == Some(0)));
 
     if is_server_metadata {
         let scope = if baseline_scope.is_empty() {
@@ -1680,6 +1682,12 @@ mod tests {
 
     #[test]
     fn job_log_fallback_never_endorses_content_as_metadata() {
+        for tool in ["get_job_logs", "actions_get_job_logs"] {
+            assert_job_log_fallback(tool);
+        }
+    }
+
+    fn assert_job_log_fallback(tool: &str) {
         let ctx = PolicyContext::default();
         let repo_id = "org/log-fallback";
         for private in [false, true] {
@@ -1696,7 +1704,7 @@ mod tests {
                 }),
             ] {
                 let input = LabelResponseInput {
-                    tool_name: labels::constants::tool_names::GET_JOB_LOGS.to_string(),
+                    tool_name: tool.to_string(),
                     tool_args: json!({"owner": "org", "repo": "log-fallback", "job_id": 1}),
                     tool_result,
                 };

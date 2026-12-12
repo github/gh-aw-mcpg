@@ -82,7 +82,8 @@ Resource labels are coarse pre-check labels by tool call.
 | Tool / Resource Type | Private Repo | Public Repo |
 |---|---|---|
 | Repo-scoped read tools (`get_issue`, `list_issues`, `get_pull_request`, `list_pull_requests`, `get_commit`, `list_commits`, `get_file_contents`, `list_branches`, `list_tags`, `get_tag`, `list_releases`, `get_latest_release`, `get_release_by_tag`, `get_label`, `list_label`, `actions_get`, `actions_list`, `search_code`, `get_repository`, `get_repository_tree`, `list_discussions`, `get_discussion`, `get_discussion_comments`, `list_discussion_categories`) | `private:<owner>`, `private:<owner>/<repo>` | `[]` |
-| Job logs (`get_job_logs`) | `private:<owner>/<repo>` | `[]` |
+| Label toolset aliases (`get_label_for_labels_toolset`, `list_labels`) | `private:<owner>`, `private:<owner>/<repo>` | `[]` |
+| Job logs (`get_job_logs`, `actions_get_job_logs`) | `private:<owner>/<repo>` | `[]` |
 | Secret scanning alerts (`list_secret_scanning_alerts`, `get_secret_scanning_alert`) | `private:<owner>/<repo>` | `private:<owner>/<repo>` |
 | Artifact downloads (`actions_get` with method `download_workflow_run_artifact`) | `private:<owner>/<repo>` | `[]` |
 | Code scanning & Dependabot alerts (`list_code_scanning_alerts`, `get_code_scanning_alert`, `list_dependabot_alerts`, `get_dependabot_alert`) | `private:<owner>`, `private:<owner>/<repo>` | `private:<owner>`, `private:<owner>/<repo>` |
@@ -121,7 +122,7 @@ Response labels are fine-grained per item and should be treated as authoritative
 | File content item (`get_file_contents`) | `private:<owner>`, `private:<owner>/<repo>` | `[]` |
 | Branch/tag/release metadata item | `private:<owner>`, `private:<owner>/<repo>` | `[]` |
 | GitHub Actions workflow/artifact metadata | `private:<owner>`, `private:<owner>/<repo>` | `[]` |
-| Job logs (`get_job_logs`) | `private:<owner>/<repo>` | `[]` |
+| Job logs (`get_job_logs`, `actions_get_job_logs`) | `private:<owner>/<repo>` | `[]` |
 | Security alert item | `private:<owner>`, `private:<owner>/<repo>` (or stricter tool-specific secrecy where configured) | `[]` (or stricter tool-specific secrecy where configured) |
 | Global security advisory | `[]` (public CVE data) | `[]` (public CVE data) |
 | Repo/org security advisory | `private:<owner>`, `private:<owner>/<repo>` | `private:<owner>`, `private:<owner>/<repo>` |

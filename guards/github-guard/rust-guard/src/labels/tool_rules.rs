@@ -672,7 +672,7 @@ pub fn apply_tool_labels(
 
         // Job logs can embed outsider-authored text, build output, and workflow inputs.
         // Repository visibility controls secrecy, not endorsement of those bytes.
-        tool_names::GET_JOB_LOGS => {
+        tool_names::GET_JOB_LOGS | tool_names::ACTIONS_GET_JOB_LOGS => {
             secrecy = apply_repo_visibility_secrecy(owner, repo, repo_id, secrecy, ctx);
             integrity = vec![];
         }
@@ -683,11 +683,13 @@ pub fn apply_tool_labels(
         | tool_names::ACTIONS_GET
         | "get_code_quality_finding"
         | tool_names::GET_LABEL
+        | tool_names::GET_LABEL_FOR_LABELS_TOOLSET
         | "get_repository"
         | "get_tag"
         | "list_branches"
         | tool_names::LIST_DISCUSSION_CATEGORIES
         | tool_names::LIST_LABEL
+        | tool_names::LIST_LABELS
         | tool_names::LIST_RELEASES
         | tool_names::LIST_RELEASES_FF_FIELDS_PARAM
         | tool_names::GET_LATEST_RELEASE
@@ -2858,7 +2860,9 @@ mod tests {
             for tool in [
                 tool_names::GET_REPOSITORY_TREE,
                 tool_names::GET_LABEL,
+                "get_label_for_labels_toolset",
                 tool_names::LIST_LABEL,
+                "list_labels",
             ] {
                 let (secrecy, integrity, desc) = super::apply_tool_labels(
                     tool,

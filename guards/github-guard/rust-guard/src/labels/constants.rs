@@ -510,7 +510,9 @@ pub mod tool_names {
     pub const GET_FILE_BLAME: &str = "get_file_blame";
     pub const GET_REPOSITORY_TREE: &str = "get_repository_tree";
     pub const GET_LABEL: &str = "get_label";
+    pub const GET_LABEL_FOR_LABELS_TOOLSET: &str = "get_label_for_labels_toolset";
     pub const LIST_LABEL: &str = "list_label";
+    pub const LIST_LABELS: &str = "list_labels";
     pub const GET_COPILOT_SPACE: &str = "get_copilot_space";
     pub const GET_COPILOT_TASK_STATUS: &str = "get_copilot_task_status";
     pub const LIST_STARRED_REPOSITORIES: &str = "list_starred_repositories";
@@ -604,6 +606,7 @@ pub mod tool_names {
     pub const RENAME_REPOSITORY: &str = "rename_repository";
     pub const TRANSFER_REPOSITORY: &str = "transfer_repository";
     pub const GET_JOB_LOGS: &str = "get_job_logs";
+    pub const ACTIONS_GET_JOB_LOGS: &str = "actions_get_job_logs";
     pub const STAR_REPOSITORY: &str = "star_repository";
     pub const UNSTAR_REPOSITORY: &str = "unstar_repository";
     pub const CREATE_REPOSITORY: &str = "create_repository";
