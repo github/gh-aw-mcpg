@@ -1,0 +1,1 @@
+{"2026-12-12":"Tasks 3+4+11: Task 4 PR repo-assist/eng-bump-deps-20261212 (gqlparser, x/*, grpc, otlp proto; agent-finished pass). Task 3: #18429 guard-coverage report is mostly stale/false positive (names are Go funcs; reaction/automation/advisory already covered). Monthly #17780 updated. Remaining un-bumped: jwt, go-jose, x/crypto, go-sdk 1.9.x."}
