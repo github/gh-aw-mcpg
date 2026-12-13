@@ -76,44 +76,38 @@ func effectiveContainerRuntimeName(configRuntime string) string {
 	return runtime
 }
 
-// trimmedContainerRuntimeCommand returns strings.TrimSpace of gateway.ContainerRuntimeCommand,
-// or "" when gateway is nil.
-func trimmedContainerRuntimeCommand(gateway *GatewayConfig) string {
-	if gateway == nil {
-		return ""
-	}
-	return strings.TrimSpace(gateway.ContainerRuntimeCommand)
-}
-
-func effectiveContainerRuntimeCommand(gateway *GatewayConfig) string {
-	if gateway != nil && gateway.Dockerless {
-		if cmd := trimmedContainerRuntimeCommand(gateway); cmd != "" {
+func containerRuntimeCommand(gateway *GatewayConfig, runtime string) string {
+	if gateway != nil {
+		if cmd := strings.TrimSpace(gateway.ContainerRuntimeCommand); cmd != "" {
+			logConfig.Printf("Container runtime command overridden by gateway config: %q", cmd)
 			return cmd
 		}
-		return containerRuntimePodman
+	}
+	return runtimeCommandForName(runtime)
+}
+
+// effectiveContainerRuntimeCommand applies the environment override unless Dockerless selects Podman.
+func effectiveContainerRuntimeCommand(gateway *GatewayConfig) string {
+	if gateway != nil && gateway.Dockerless {
+		return containerRuntimeCommand(gateway, containerRuntimePodman)
 	}
 
 	runtime := DefaultContainerRuntime
 	if gateway != nil {
 		runtime = gateway.ContainerRuntime
 	}
-	command := runtimeCommandForName(effectiveContainerRuntimeName(runtime))
-	if cmd := trimmedContainerRuntimeCommand(gateway); cmd != "" {
-		logConfig.Printf("Container runtime command overridden by gateway config: %q", cmd)
-		command = cmd
-	}
+	command := containerRuntimeCommand(gateway, effectiveContainerRuntimeName(runtime))
 	logConfig.Printf("Effective container runtime command: %q", command)
 	return command
 }
 
+// configuredContainerRuntimeCommand resolves the configured command without consulting the environment.
 func configuredContainerRuntimeCommand(gateway *GatewayConfig) string {
-	command := runtimeCommandForName(DefaultContainerRuntime)
+	runtime := DefaultContainerRuntime
 	if gateway != nil {
-		command = runtimeCommandForName(configuredContainerRuntimeName(gateway.ContainerRuntime))
+		runtime = configuredContainerRuntimeName(gateway.ContainerRuntime)
 	}
-	if cmd := trimmedContainerRuntimeCommand(gateway); cmd != "" {
-		command = cmd
-	}
+	command := containerRuntimeCommand(gateway, runtime)
 	logConfig.Printf("Configured container runtime command: %q", command)
 	return command
 }
