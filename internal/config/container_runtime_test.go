@@ -60,6 +60,18 @@ func TestEffectiveContainerRuntimeArgs(t *testing.T) {
 	}
 }
 
+func TestContainerRuntimeCommandPrecedence(t *testing.T) {
+	t.Setenv("MCP_GATEWAY_CONTAINER_RUNTIME", "podman")
+	assert := assert.New(t)
+	gateway := &GatewayConfig{ContainerRuntime: "docker", ContainerRuntimeCommand: "  "}
+	assert.Equal("docker", configuredContainerRuntimeCommand(gateway))
+	assert.Equal("podman", effectiveContainerRuntimeCommand(gateway))
+
+	gateway.ContainerRuntimeCommand = "  /opt/bin/runtime  "
+	assert.Equal("/opt/bin/runtime", configuredContainerRuntimeCommand(gateway))
+	assert.Equal("/opt/bin/runtime", effectiveContainerRuntimeCommand(gateway))
+}
+
 func TestEffectiveContainerRuntimeCommand_Dockerless(t *testing.T) {
 	t.Run("uses podman regardless of environment override", func(t *testing.T) {
 		t.Setenv("MCP_GATEWAY_CONTAINER_RUNTIME", "docker")

@@ -360,7 +360,10 @@ func TestJSONLLoggerNotInitialized(t *testing.T) {
 	// Should not panic when logging without initialization
 	requestPayload := []byte(`{"jsonrpc":"2.0","id":1,"method":"test"}`)
 	LogRPCMessageJSONL(RPCDirectionOutbound, RPCMessageRequest, "github", "test", requestPayload, nil)
-	// Test passes if no panic occurs
+	writeJSONLRPCEntry(func() *JSONLRPCMessage {
+		assert.Fail(t, "uninitialized logger should not build an RPC entry")
+		return nil
+	})
 }
 
 func TestJSONLLoggerLogEntryWithoutInitializationLogsWarning(t *testing.T) {

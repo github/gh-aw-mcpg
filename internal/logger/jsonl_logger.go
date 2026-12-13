@@ -127,18 +127,23 @@ func LogRPCMessageJSONLWithTags(direction RPCMessageDirection, messageType RPCMe
 	logRPCMessageJSONLWithTagsAndSanitized(direction, messageType, serverID, method, sanitize.SanitizeJSON(payloadBytes), err, agentSecrecy, agentIntegrity)
 }
 
+// writeJSONLRPCEntry builds entries only when JSONL logging is enabled.
+func writeJSONLRPCEntry(build func() *JSONLRPCMessage) {
+	withGlobalLogger(&globalJSONLMu, &globalJSONLLogger, func(logger *JSONLLogger) {
+		// Best effort logging - don't fail if JSONL logging fails
+		_ = logger.LogMessage(build())
+	})
+}
+
 // logRPCMessageJSONLWithTagsAndSanitized is the internal variant that accepts a pre-sanitized
 // payload to avoid redundant regex passes when the caller already holds a sanitized copy.
 func logRPCMessageJSONLWithTagsAndSanitized(direction RPCMessageDirection, messageType RPCMessageType, serverID, method string, sanitizedPayload json.RawMessage, err error, agentSecrecy, agentIntegrity []string) {
-	withGlobalLogger(&globalJSONLMu, &globalJSONLLogger, func(logger *JSONLLogger) {
+	writeJSONLRPCEntry(func() *JSONLRPCMessage {
 		entry := newJSONLRPCMessage(direction, messageType, serverID, method, sanitizedPayload, agentSecrecy, agentIntegrity)
-
 		if err != nil {
 			entry.Error = err.Error()
 		}
-
-		// Best effort logging - don't fail if JSONL logging fails
-		_ = logger.LogMessage(entry)
+		return entry
 	})
 }
 
@@ -146,15 +151,13 @@ func logRPCMessageJSONLWithTagsAndSanitized(direction RPCMessageDirection, messa
 // been reduced to metadata. The entry records direction, server, method, tool name, size, DIFC
 // tags, and a sanitized error category, but never the payload content.
 func logRPCMessageJSONLRedacted(direction RPCMessageDirection, messageType RPCMessageType, serverID, method, toolName string, payloadSize int, redactedPayload json.RawMessage, errCategory string, agentSecrecy, agentIntegrity []string) {
-	withGlobalLogger(&globalJSONLMu, &globalJSONLLogger, func(logger *JSONLLogger) {
+	writeJSONLRPCEntry(func() *JSONLRPCMessage {
 		entry := newJSONLRPCMessage(direction, messageType, serverID, method, redactedPayload, agentSecrecy, agentIntegrity)
 		entry.ToolName = toolName
 		entry.Redacted = true
 		entry.PayloadSize = payloadSize
 		entry.Error = errCategory
-
-		// Best effort logging - don't fail if JSONL logging fails
-		_ = logger.LogMessage(entry)
+		return entry
 	})
 }
 

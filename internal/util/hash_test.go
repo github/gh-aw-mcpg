@@ -6,6 +6,16 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
+func TestIsLowerHex(t *testing.T) {
+	assert := assert.New(t)
+	assert.True(IsLowerHex(""))
+	assert.True(IsLowerHex("0123456789abcdef"))
+	assert.True(IsLowerHex("abc"))
+	for _, s := range []string{"0/", "0:", "`a", "fg", "aF", "a b", "０"} {
+		assert.False(IsLowerHex(s), "input %q", s)
+	}
+}
+
 func TestHashForLog_SharedLengths(t *testing.T) {
 	tests := []struct {
 		name   string
