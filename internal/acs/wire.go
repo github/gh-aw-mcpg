@@ -17,6 +17,7 @@ import (
 	"github.com/github/gh-aw-mcpg/internal/hmacutil"
 	"github.com/github/gh-aw-mcpg/internal/httputil"
 	"github.com/github/gh-aw-mcpg/internal/logger"
+	"github.com/github/gh-aw-mcpg/internal/util"
 	"github.com/gowebpki/jcs"
 )
 
@@ -482,13 +483,5 @@ func (i *Invocation) decide(ctx context.Context, method, id string, payload map[
 }
 
 func validHash(value string) bool {
-	if len(value) != sha256.Size*2 {
-		return false
-	}
-	for _, c := range value {
-		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
-			return false
-		}
-	}
-	return true
+	return len(value) == sha256.Size*2 && util.IsLowerHex(value)
 }

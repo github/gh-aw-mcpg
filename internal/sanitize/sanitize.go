@@ -162,7 +162,7 @@ func hasHexRun(s string, n int) bool {
 	run := 0
 	for i := 0; i < len(s); i++ {
 		c := s[i]
-		if (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') {
+		if util.IsLowerHexDigit(c) {
 			run++
 			if run >= n {
 				return true
@@ -227,16 +227,7 @@ func SanitizeStringWithAuditHashes(message string, auditHashes ...string) string
 }
 
 func isAuditHash(value string) bool {
-	if len(value) != util.AuditHashHexLength {
-		return false
-	}
-	for i := 0; i < len(value); i++ {
-		c := value[i]
-		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
-			return false
-		}
-	}
-	return true
+	return len(value) == util.AuditHashHexLength && util.IsLowerHex(value)
 }
 
 // SanitizeJSON sanitizes a JSON payload by applying regex patterns to the entire string

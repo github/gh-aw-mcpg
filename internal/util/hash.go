@@ -14,6 +14,22 @@ const (
 
 const identifierHashHexLength = 12
 
+// IsLowerHexDigit reports whether c is an ASCII digit or a lowercase a-f.
+func IsLowerHexDigit(c byte) bool {
+	return ('0' <= c && c <= '9') || ('a' <= c && c <= 'f')
+}
+
+// IsLowerHex reports whether every byte in s is a lowercase hex digit.
+// Callers enforce the required length.
+func IsLowerHex(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if !IsLowerHexDigit(s[i]) {
+			return false
+		}
+	}
+	return true
+}
+
 // HashIdentifierForLog returns a stable, non-reversible attribution token for a
 // sensitive identifier (such as an authenticated agent ID or session token) that
 // is safe to write to logs, traces, and error messages. Empty identifiers render
