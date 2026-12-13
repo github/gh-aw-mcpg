@@ -7,14 +7,14 @@ import (
 
 	"github.com/github/gh-aw-mcpg/internal/logger"
 	"github.com/github/gh-aw-mcpg/internal/sanitize"
+	"github.com/github/gh-aw-mcpg/internal/util"
 )
 
 var logValidationTracing = logger.ForFile()
 
-// W3C trace context patterns (spec §4.1.3.6)
+// W3C trace context patterns (spec §4.1.3.6). Format is checked with a length
+// check plus util.IsLowerHex.
 var (
-	traceIDPattern = regexp.MustCompile(`^[0-9a-f]{32}$`)
-	spanIDPattern  = regexp.MustCompile(`^[0-9a-f]{16}$`)
 	// W3C Trace Context forbids all-zero trace/span IDs.
 	allZeroTraceID = regexp.MustCompile(`^0{32}$`)
 	allZeroSpanID  = regexp.MustCompile(`^0{16}$`)
@@ -52,13 +52,13 @@ func validateOpenTelemetryConfig(cfg *TracingConfig, enforceHTTPS bool) error {
 
 	// Validate traceId: must be a 32-char lowercase hex string, not all-zero
 	if err := validateW3CHexID(cfg.TraceID, "traceId", "gateway.opentelemetry.traceId",
-		traceIDPattern, allZeroTraceID, 32, "4bf92f3577b34da6a3ce929d0e0e4736"); err != nil {
+		allZeroTraceID, 32, "4bf92f3577b34da6a3ce929d0e0e4736"); err != nil {
 		return err
 	}
 
 	// Validate spanId: must be a 16-char lowercase hex string, not all-zero
 	if err := validateW3CHexID(cfg.SpanID, "spanId", "gateway.opentelemetry.spanId",
-		spanIDPattern, allZeroSpanID, 16, "00f067aa0ba902b7"); err != nil {
+		allZeroSpanID, 16, "00f067aa0ba902b7"); err != nil {
 		return err
 	}
 
@@ -77,7 +77,7 @@ func validateOpenTelemetryConfig(cfg *TracingConfig, enforceHTTPS bool) error {
 // and example is a sample valid value used in suggestion text.
 func validateW3CHexID(
 	value, fieldName, jsonPath string,
-	formatPattern, allZeroPattern *regexp.Regexp,
+	allZeroPattern *regexp.Regexp,
 	hexLen int,
 	example string,
 ) error {
@@ -87,7 +87,7 @@ func validateW3CHexID(
 	w3cName := strings.Replace(fieldName, "Id", " ID", 1)
 	w3cHyphenName := strings.Replace(fieldName, "Id", "-id", 1)
 
-	if !formatPattern.MatchString(value) {
+	if len(value) != hexLen || !util.IsLowerHex(value) {
 		logValidationTracing.Printf("Invalid %s format: %s", fieldName, value)
 		return InvalidValue(fieldName,
 			fmt.Sprintf("%s must be a %d-character lowercase hexadecimal string, got '%s'", fieldName, hexLen, value),

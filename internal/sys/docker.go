@@ -7,7 +7,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"time"
 
@@ -26,9 +25,11 @@ var containerRuntimeCommandTimeout = 15 * time.Second
 // maxRuntimeInfoStderrBytes caps runtime stderr included in error messages.
 const maxRuntimeInfoStderrBytes = 512
 
-// containerIDPattern validates that a container ID only contains valid characters (hex digits).
 // Container IDs are 64 character hex strings, but short form (12 chars) is also valid.
-var containerIDPattern = regexp.MustCompile(`^[a-f0-9]{12,64}$`)
+const (
+	minContainerIDLen = 12
+	maxContainerIDLen = 64
+)
 
 // DockerAccessError reports why the Docker daemon is not accessible, or nil if it is.
 func DockerAccessError() error {
@@ -103,7 +104,7 @@ func ValidateContainerID(containerID string) error {
 	if containerID == "" {
 		return fmt.Errorf("container ID is empty")
 	}
-	if !containerIDPattern.MatchString(containerID) {
+	if n := len(containerID); n < minContainerIDLen || n > maxContainerIDLen || !util.IsLowerHex(containerID) {
 		return fmt.Errorf("container ID contains invalid characters: must be 12-64 hex characters")
 	}
 	return nil
