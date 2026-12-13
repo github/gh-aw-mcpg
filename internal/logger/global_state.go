@@ -5,7 +5,6 @@ import (
 	"os"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/github/gh-aw-mcpg/internal/sanitize"
 )
@@ -376,7 +375,7 @@ func formatLogLine(level LogLevel, category, format string, args ...interface{})
 }
 
 func formatLogLineWithAuditHashes(level LogLevel, category, format string, auditHashes []string, args ...interface{}) string {
-	timestamp := time.Now().UTC().Format(jsonTimestampLayout)
+	timestamp := jsonlTimestamp()
 
 	sb := logLinePool.Get().(*strings.Builder)
 	sb.Reset()
