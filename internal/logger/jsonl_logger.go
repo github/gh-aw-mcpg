@@ -33,6 +33,10 @@ const (
 	difcEventSchemaV1   = "difc-event/v1"
 )
 
+func jsonlTimestamp() string {
+	return time.Now().UTC().Format(jsonTimestampLayout)
+}
+
 // JSONLRPCMessage represents a single RPC message log entry in JSONL format
 type JSONLRPCMessage struct {
 	Timestamp      string          `json:"timestamp"`
@@ -52,7 +56,7 @@ type JSONLRPCMessage struct {
 
 func newJSONLRPCMessage(direction RPCMessageDirection, messageType RPCMessageType, serverID, method string, payload json.RawMessage, agentSecrecy, agentIntegrity []string) *JSONLRPCMessage {
 	entry := &JSONLRPCMessage{
-		Timestamp: time.Now().UTC().Format(jsonTimestampLayout),
+		Timestamp: jsonlTimestamp(),
 		Event:     messageType.JSONLEvent(),
 		Schema:    rpcMessageSchemaV2,
 		Direction: string(direction),
@@ -127,12 +131,16 @@ func LogRPCMessageJSONLWithTags(direction RPCMessageDirection, messageType RPCMe
 	logRPCMessageJSONLWithTagsAndSanitized(direction, messageType, serverID, method, sanitize.SanitizeJSON(payloadBytes), err, agentSecrecy, agentIntegrity)
 }
 
-// writeJSONLRPCEntry builds entries only when JSONL logging is enabled.
-func writeJSONLRPCEntry(build func() *JSONLRPCMessage) {
+// writeJSONLEntry builds and writes entries only when JSONL logging is enabled.
+func writeJSONLEntry(build func() any) {
 	withGlobalLogger(&globalJSONLMu, &globalJSONLLogger, func(logger *JSONLLogger) {
 		// Best effort logging - don't fail if JSONL logging fails
-		_ = logger.LogMessage(build())
+		_ = logger.logEntry(build())
 	})
+}
+
+func writeJSONLRPCEntry(build func() *JSONLRPCMessage) {
+	writeJSONLEntry(func() any { return build() })
 }
 
 // logRPCMessageJSONLWithTagsAndSanitized is the internal variant that accepts a pre-sanitized
@@ -271,11 +279,11 @@ func LogDifcFilteredItem(entry *JSONLFilteredItem) {
 		return
 	}
 
-	entry.Timestamp = time.Now().UTC().Format(jsonTimestampLayout)
-	entry.Event = "difc_filtered"
-	entry.Schema = difcSchemaV2
-	withGlobalLogger(&globalJSONLMu, &globalJSONLLogger, func(logger *JSONLLogger) {
-		_ = logger.logEntry(entry)
+	writeJSONLEntry(func() any {
+		entry.Timestamp = jsonlTimestamp()
+		entry.Event = "difc_filtered"
+		entry.Schema = difcSchemaV2
+		return entry
 	})
 }
 
@@ -283,7 +291,7 @@ func LogDifcFilteredItem(entry *JSONLFilteredItem) {
 // passthrough event to the standard text log, markdown artifact log, and JSONL log.
 func LogUnrecognizedEndpointPassthrough(method, path string) {
 	entry := &JSONLUnrecognizedEndpointPassthrough{
-		Timestamp: time.Now().UTC().Format(jsonTimestampLayout),
+		Timestamp: jsonlTimestamp(),
 		Event:     "unrecognized_endpoint_passthrough",
 		Schema:    difcEventSchemaV1,
 		Method:    method,
@@ -295,7 +303,5 @@ func LogUnrecognizedEndpointPassthrough(method, path string) {
 	b, _ := json.Marshal(entry)
 	LogWarnToMarkdown("proxy", "[UNRECOGNIZED-ENDPOINT] %s", string(b))
 
-	withGlobalLogger(&globalJSONLMu, &globalJSONLLogger, func(logger *JSONLLogger) {
-		_ = logger.logEntry(entry)
-	})
+	writeJSONLEntry(func() any { return entry })
 }

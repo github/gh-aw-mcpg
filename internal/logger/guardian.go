@@ -2,7 +2,6 @@ package logger
 
 import (
 	"encoding/json"
-	"time"
 
 	"github.com/github/gh-aw-mcpg/internal/sanitize"
 	"github.com/github/gh-aw-mcpg/internal/util"
@@ -30,7 +29,7 @@ type GuardianEvent struct {
 
 // LogGuardianEvent writes metadata-only authorization events to existing sinks.
 func LogGuardianEvent(entry GuardianEvent) {
-	entry.Timestamp = time.Now().UTC().Format(jsonTimestampLayout)
+	entry.Timestamp = jsonlTimestamp()
 	entry.Event = "guardian_enforcement"
 	entry.Schema = "guardian-enforcement/v1"
 	entry.SessionID = util.HashIdentifierForLog(entry.SessionID)
@@ -45,7 +44,5 @@ func LogGuardianEvent(entry GuardianEvent) {
 	entry.PolicyIDs = policies
 	b, _ := json.Marshal(entry)
 	LogInfo("guardian", "%s", b)
-	withGlobalLogger(&globalJSONLMu, &globalJSONLLogger, func(logger *JSONLLogger) {
-		_ = logger.logEntry(entry)
-	})
+	writeJSONLEntry(func() any { return entry })
 }

@@ -1114,9 +1114,11 @@ func TestLogDifcFilteredItem_NoLogger(t *testing.T) {
 		},
 	}
 
+	before := *entry
 	assert.NotPanics(t, func() {
 		LogDifcFilteredItem(entry)
 	}, "LogDifcFilteredItem must not panic when no logger is initialised")
+	assert.Equal(t, before, *entry, "disabled logging should not populate JSONL metadata")
 }
 
 // TestLogUnrecognizedEndpointPassthrough_NoLogger verifies that
