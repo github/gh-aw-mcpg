@@ -71,7 +71,7 @@ func TestPortfolioGuardProvenance(t *testing.T) {
 	}
 }
 
-func TestSmokeLocalImageConsumers(t *testing.T) {
+func TestSmokeGatewayImageConsumers(t *testing.T) {
 	files, err := filepath.Glob(filepath.Join("..", "..", ".github", "workflows", "smoke-*.lock.yml"))
 	require.NoError(t, err)
 	require.NotEmpty(t, files)
@@ -86,17 +86,16 @@ func TestSmokeLocalImageConsumers(t *testing.T) {
 		if !strings.Contains(lock, "gh-aw-mcpg:latest@sha256:") {
 			continue
 		}
-		builds := 0
+		assert.NotContains(t, lock, "Build MCP Gateway from source (local)", file)
+		consumers := 0
 		for _, line := range strings.Split(lock, "\n") {
-			if strings.Contains(line, "- name: Build MCP Gateway from source (local)") {
-				builds++
-			}
 			if strings.Contains(line, "MCP_GATEWAY_DOCKER_COMMAND=") ||
 				strings.Contains(line, "CLI_PROXY_IMAGE:") || strings.Contains(line, "DIFC_PROXY_IMAGE:") {
-				assert.Positive(t, builds, file)
-				assert.Contains(t, line, "awmg-smoke-local:latest", file)
+				consumers++
+				assert.Contains(t, line, "ghcr.io/github/gh-aw-mcpg:latest@sha256:", file)
 			}
 		}
+		assert.Positive(t, consumers, file)
 	}
 }
 func TestWorkflowPublicationPolicy(t *testing.T) {
