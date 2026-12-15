@@ -11,11 +11,18 @@ import (
 	"github.com/github/gh-aw-mcpg/internal/config"
 )
 
+func mockBackendConfig(t *testing.T) *config.ServerConfig {
+	t.Helper()
+	backend := newMockBackend(t, "mock", nil)
+	t.Cleanup(backend.Close)
+	return &config.ServerConfig{Type: "http", URL: backend.URL}
+}
+
 func TestUnifiedServer_GetServerIDs(t *testing.T) {
 	cfg := &config.Config{
 		Servers: map[string]*config.ServerConfig{
-			"github": {Command: "docker", Args: []string{}},
-			"fetch":  {Command: "docker", Args: []string{}},
+			"github": mockBackendConfig(t),
+			"fetch":  mockBackendConfig(t),
 		},
 	}
 

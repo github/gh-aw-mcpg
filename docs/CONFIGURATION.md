@@ -468,11 +468,14 @@ Non-absolute entries and the filesystem root (`/`) are ignored. When the resulti
   - Example (stdin JSON): `"toolTimeout": 600` on an HTTP MCP server that may take up to 10 minutes
   - Example (TOML): `tool_timeout = 600` under a `[servers.my-server]` section
 
+- **`required`** (boolean, default `true`): An HTTP or stdio server that cannot connect blocks startup unless you set `"required": false` in its JSON object or `required = false` in its TOML server table. Optional connection failures produce warnings. All required servers and at least one configured backend must connect, even when every server is optional. Configuration and policy validation still apply.
+
 ### Late-starting HTTP backends
 
 Routed mode supports HTTP MCP servers that are configured before their upstream process
-starts. A failed startup connection does not fail gateway startup or remove
-`/mcp/<server-id>`. Before creating a routed MCP session, the gateway retries backend
+starts. Mark the late-starting server optional and ensure another backend connects
+at startup. The gateway keeps `/mcp/<server-id>` available for retries.
+Before creating a routed MCP session, the gateway retries backend
 initialization and `tools/list`. Until discovery succeeds, the route returns HTTP 503 with
 `backend_unavailable`; callers should retry the `initialize` handshake. Failed discovery
 attempts are coalesced per backend and rate-limited to one attempt per second.

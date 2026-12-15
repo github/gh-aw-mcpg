@@ -19,7 +19,7 @@ import (
 func TestToolNamePreservation_RoutedMode(t *testing.T) {
 	cfg := &config.Config{
 		Servers: map[string]*config.ServerConfig{
-			"testbackend": {Command: "echo", Args: []string{}},
+			"testbackend": mockBackendConfig(t),
 		},
 	}
 
@@ -118,8 +118,8 @@ func TestToolNamePreservation_RoutedMode(t *testing.T) {
 func TestToolNameWithPrefix_UnifiedMode(t *testing.T) {
 	cfg := &config.Config{
 		Servers: map[string]*config.ServerConfig{
-			"backend1": {Command: "echo", Args: []string{}},
-			"backend2": {Command: "echo", Args: []string{}},
+			"backend1": mockBackendConfig(t),
+			"backend2": mockBackendConfig(t),
 		},
 	}
 
@@ -177,7 +177,7 @@ func TestToolNameWithPrefix_UnifiedMode(t *testing.T) {
 func TestCreateFilteredServer_ToolNamesExactlyMatchBackend(t *testing.T) {
 	cfg := &config.Config{
 		Servers: map[string]*config.ServerConfig{
-			"github": {Command: "echo", Args: []string{}},
+			"github": mockBackendConfig(t),
 		},
 	}
 
@@ -225,7 +225,7 @@ func TestCreateFilteredServer_ToolNamesExactlyMatchBackend(t *testing.T) {
 func TestToolNamePreservation_SpecialCharacters(t *testing.T) {
 	cfg := &config.Config{
 		Servers: map[string]*config.ServerConfig{
-			"special": {Command: "echo", Args: []string{}},
+			"special": mockBackendConfig(t),
 		},
 	}
 
@@ -276,7 +276,7 @@ func TestToolNamePreservation_SpecialCharacters(t *testing.T) {
 func TestToolNamePreservation_HandlerIntegration(t *testing.T) {
 	cfg := &config.Config{
 		Servers: map[string]*config.ServerConfig{
-			"handler-test": {Command: "echo", Args: []string{}},
+			"handler-test": mockBackendConfig(t),
 		},
 	}
 
@@ -331,7 +331,7 @@ func getToolNames(tools []ToolInfo) []string {
 func TestToolNameJSON_Serialization(t *testing.T) {
 	cfg := &config.Config{
 		Servers: map[string]*config.ServerConfig{
-			"json-test": {Command: "echo", Args: []string{}},
+			"json-test": mockBackendConfig(t),
 		},
 	}
 

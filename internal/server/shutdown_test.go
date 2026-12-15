@@ -58,10 +58,7 @@ func TestShutdownBehavior_RoutedMode(t *testing.T) {
 			// Create config with a test server
 			cfg := &config.Config{
 				Servers: map[string]*config.ServerConfig{
-					"testserver": {
-						Command: "echo",
-						Args:    []string{},
-					},
+					"testserver": mockBackendConfig(t),
 				},
 			}
 
@@ -201,10 +198,7 @@ func TestShutdownBehavior_WithAuth(t *testing.T) {
 	// Create config
 	cfg := &config.Config{
 		Servers: map[string]*config.ServerConfig{
-			"testserver": {
-				Command: "echo",
-				Args:    []string{},
-			},
+			"testserver": mockBackendConfig(t),
 		},
 	}
 
@@ -253,10 +247,7 @@ func TestShutdownBehavior_BeforeShutdown(t *testing.T) {
 	// Create config
 	cfg := &config.Config{
 		Servers: map[string]*config.ServerConfig{
-			"testserver": {
-				Command: "echo",
-				Args:    []string{},
-			},
+			"testserver": mockBackendConfig(t),
 		},
 	}
 

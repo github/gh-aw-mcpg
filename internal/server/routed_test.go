@@ -20,8 +20,8 @@ import (
 func TestCloseEndpoint_Success(t *testing.T) {
 	cfg := &config.Config{
 		Servers: map[string]*config.ServerConfig{
-			"github": {Command: "docker", Args: []string{}},
-			"fetch":  {Command: "docker", Args: []string{}},
+			"github": mockBackendConfig(t),
+			"fetch":  mockBackendConfig(t),
 		},
 	}
 
@@ -66,7 +66,7 @@ func TestCloseEndpoint_Success(t *testing.T) {
 func TestCloseEndpoint_Idempotency(t *testing.T) {
 	cfg := &config.Config{
 		Servers: map[string]*config.ServerConfig{
-			"github": {Command: "docker", Args: []string{}},
+			"github": mockBackendConfig(t),
 		},
 	}
 
@@ -317,8 +317,8 @@ func TestGetToolHandler(t *testing.T) {
 func TestCreateHTTPServerForRoutedMode_ServerIDs(t *testing.T) {
 	cfg := &config.Config{
 		Servers: map[string]*config.ServerConfig{
-			"github": {Command: "docker", Args: []string{}},
-			"fetch":  {Command: "docker", Args: []string{}},
+			"github": mockBackendConfig(t),
+			"fetch":  mockBackendConfig(t),
 		},
 	}
 
@@ -343,7 +343,7 @@ func TestRoutedMode_SysToolsBackend_DIFCDisabled(t *testing.T) {
 	// When DIFC is disabled (default), sys tools should NOT be registered
 	cfg := &config.Config{
 		Servers: map[string]*config.ServerConfig{
-			"github": {Command: "docker", Args: []string{}},
+			"github": mockBackendConfig(t),
 		},
 	}
 
@@ -361,7 +361,7 @@ func TestRoutedMode_SysToolsBackend_DIFCEnabled(t *testing.T) {
 	// When a guard policy is set, DIFC is auto-enabled and sys tools SHOULD be registered
 	cfg := &config.Config{
 		Servers: map[string]*config.ServerConfig{
-			"github": {Command: "docker", Args: []string{}},
+			"github": mockBackendConfig(t),
 		},
 		GuardPolicy: &config.GuardPolicy{
 			AllowOnly: &config.AllowOnlyPolicy{Repos: "public", MinIntegrity: "none"},
@@ -398,7 +398,7 @@ func TestRoutedMode_SysRouteNotExposed_DIFCDisabled(t *testing.T) {
 	// /mcp/sys route is never registered — sys tools are deprecated and not exposed to agents
 	cfg := &config.Config{
 		Servers: map[string]*config.ServerConfig{
-			"github": {Command: "docker", Args: []string{}},
+			"github": mockBackendConfig(t),
 		},
 	}
 
@@ -426,7 +426,7 @@ func TestRoutedMode_SysRouteNotExposed_DIFCEnabled(t *testing.T) {
 	// even when DIFC is enabled via guard policy
 	cfg := &config.Config{
 		Servers: map[string]*config.ServerConfig{
-			"github": {Command: "docker", Args: []string{}},
+			"github": mockBackendConfig(t),
 		},
 		GuardPolicy: &config.GuardPolicy{
 			AllowOnly: &config.AllowOnlyPolicy{Repos: "public", MinIntegrity: "none"},
@@ -516,7 +516,7 @@ func TestCloseEndpoint_EdgeCases(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			cfg := &config.Config{
 				Servers: map[string]*config.ServerConfig{
-					"github": {Command: "docker", Args: []string{}},
+					"github": mockBackendConfig(t),
 				},
 			}
 

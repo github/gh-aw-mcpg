@@ -359,14 +359,8 @@ func TestHealthEndpoint_MultipleServers(t *testing.T) {
 	// Create config with multiple servers
 	cfg := &config.Config{
 		Servers: map[string]*config.ServerConfig{
-			"server1": {
-				Command: "echo",
-				Args:    []string{"server1"},
-			},
-			"server2": {
-				Command: "echo",
-				Args:    []string{"server2"},
-			},
+			"server1": mockBackendConfig(t),
+			"server2": mockBackendConfig(t),
 		},
 	}
 
@@ -470,7 +464,8 @@ func TestGetServerStatus_ErrorOnFailedLaunch(t *testing.T) {
 
 	cfg := &config.Config{
 		Servers: map[string]*config.ServerConfig{
-			"server-a": {Type: "stdio", Command: "docker", Args: []string{"run", "test"}},
+			"server-a": {Type: "stdio", Command: "docker", Args: []string{"run", "test"}, Required: new(false)},
+			"ready":    mockBackendConfig(t),
 		},
 	}
 
@@ -492,7 +487,8 @@ func TestBuildHealthResponse_UnhealthyOnError(t *testing.T) {
 
 	cfg := &config.Config{
 		Servers: map[string]*config.ServerConfig{
-			"server-a": {Type: "stdio", Command: "docker", Args: []string{"run", "test"}},
+			"server-a": {Type: "stdio", Command: "docker", Args: []string{"run", "test"}, Required: new(false)},
+			"ready":    mockBackendConfig(t),
 		},
 	}
 

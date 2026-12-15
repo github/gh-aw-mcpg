@@ -25,7 +25,7 @@ func TestNonExistentToolCallLogging_RoutedMode(t *testing.T) {
 
 	cfg := &config.Config{
 		Servers: map[string]*config.ServerConfig{
-			"safeoutputs": {Command: "echo", Args: []string{}},
+			"safeoutputs": mockBackendConfig(t),
 		},
 	}
 
@@ -128,7 +128,7 @@ func TestNonExistentToolCallLogging_UnifiedMode(t *testing.T) {
 
 	cfg := &config.Config{
 		Servers: map[string]*config.ServerConfig{
-			"safeoutputs": {Command: "echo", Args: []string{}},
+			"safeoutputs": mockBackendConfig(t),
 		},
 	}
 

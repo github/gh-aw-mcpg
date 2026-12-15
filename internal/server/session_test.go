@@ -455,7 +455,7 @@ func TestGetSessionKeys(t *testing.T) {
 func TestSysInitHandler(t *testing.T) {
 	cfg := &config.Config{
 		Servers: map[string]*config.ServerConfig{
-			"github": {Type: "http", URL: "http://127.0.0.1:1"},
+			"github": mockBackendConfig(t),
 		},
 	}
 	us, err := NewUnified(context.Background(), cfg)
@@ -488,8 +488,8 @@ func TestSysInitHandler(t *testing.T) {
 func TestSysListServersHandler(t *testing.T) {
 	cfg := &config.Config{
 		Servers: map[string]*config.ServerConfig{
-			"github": {Type: "http", URL: "http://127.0.0.1:1"},
-			"slack":  {Type: "http", URL: "http://127.0.0.1:1"},
+			"github": mockBackendConfig(t),
+			"slack":  mockBackendConfig(t),
 		},
 	}
 	us, err := NewUnified(context.Background(), cfg)
@@ -518,7 +518,7 @@ func TestSysInitHandler_Branches(t *testing.T) {
 		t.Helper()
 		cfg := &config.Config{
 			Servers: map[string]*config.ServerConfig{
-				"github": {Type: "http", URL: "http://127.0.0.1:1"},
+				"github": mockBackendConfig(t),
 			},
 		}
 		us, err := NewUnified(context.Background(), cfg)

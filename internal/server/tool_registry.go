@@ -19,6 +19,8 @@ import (
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
+var errBackendConnect = errors.New("failed to connect")
+
 type agentPolicyToolValidationError struct {
 	message string
 }
@@ -68,18 +70,14 @@ func (us *UnifiedServer) registerAllToolsSequential(serverIDs []string) error {
 	for _, serverID := range serverIDs {
 		logUnified.Printf("Registering tools from backend: %s", serverID)
 		if err := us.ensureToolsRegistered(us.ctx, serverID); err != nil {
-			logger.LogError("backend", "Failed to register tools from %s: %v", serverID, err)
-			var validationErr *agentPolicyToolValidationError
-			if errors.As(err, &validationErr) {
+			if err := errs.record(serverID, err); err != nil {
 				return err
 			}
-			errs.record(serverID)
 		}
 	}
 
-	errs.finish()
 	logUnified.Printf("Tool registration complete: total tools=%d", len(us.tools))
-	return nil
+	return errs.finish()
 }
 
 // registerAllToolsParallel registers tools from backend servers in parallel
@@ -117,11 +115,8 @@ func (us *UnifiedServer) registerAllToolsParallel(serverIDs []string) error {
 	errs := &registrationErrors{total: len(serverIDs)}
 	for result := range results {
 		if result.err != nil {
-			logger.LogErrorToServer(result.serverID, "backend", "Failed to register tools from %s (took %v): %v", result.serverID, result.duration, result.err)
-			errs.record(result.serverID)
-			var validationErr *agentPolicyToolValidationError
-			if errors.As(result.err, &validationErr) {
-				fatalErrs = append(fatalErrs, result.err)
+			if err := errs.record(result.serverID, result.err); err != nil {
+				fatalErrs = append(fatalErrs, err)
 			}
 		} else {
 			logUnified.Printf("Successfully registered tools from %s (took %v)", result.serverID, result.duration)
@@ -130,13 +125,12 @@ func (us *UnifiedServer) registerAllToolsParallel(serverIDs []string) error {
 		}
 	}
 
-	errs.finish()
 	if len(fatalErrs) > 0 {
 		return errors.Join(fatalErrs...)
 	}
 
 	logger.LogInfo("backend", "Tool registration complete: %d succeeded, %d failed, total tools=%d", successCount, len(errs.failed), len(us.tools))
-	return nil
+	return errs.finish()
 }
 
 // ensureToolsRegistered serializes discovery for a backend and remembers successful
@@ -194,7 +188,7 @@ func (us *UnifiedServer) registerToolsFromBackendContext(ctx context.Context, se
 	// Get connection to backend
 	conn, err := launcher.GetOrLaunch(us.launcher, serverID)
 	if err != nil {
-		return fmt.Errorf("failed to connect: %w", err)
+		return fmt.Errorf("%w: %w", errBackendConnect, err)
 	}
 
 	// Surface backend server info from the MCP initialize handshake for diagnostics.

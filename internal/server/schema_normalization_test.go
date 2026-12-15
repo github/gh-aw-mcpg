@@ -19,10 +19,7 @@ func TestSchemaNormalization_Integration(t *testing.T) {
 	// Create a minimal config
 	cfg := &config.Config{
 		Servers: map[string]*config.ServerConfig{
-			"test": {
-				Command: "echo", // Dummy command
-				Args:    []string{},
-			},
+			"test": mockBackendConfig(t),
 		},
 	}
 
