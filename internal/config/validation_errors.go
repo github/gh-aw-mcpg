@@ -12,7 +12,7 @@ var logValidationErrors = logger.ForFile()
 // Documentation URL constants
 const (
 	ConfigSpecURL = "https://github.com/github/gh-aw/blob/main/docs/src/content/docs/reference/mcp-gateway.md"
-	SchemaURL     = "https://raw.githubusercontent.com/github/gh-aw-mcpg/349d25a3c537a7326ea7cacd837b50f587552c3d/internal/config/schema/mcp-gateway-config.schema.json"
+	SchemaURL     = "https://raw.githubusercontent.com/github/gh-aw-mcpg/ac49a37a01bf6e1901e9b33b5227ee352aaa4f59/internal/config/schema/mcp-gateway-config.schema.json"
 )
 
 // ValidationError represents a configuration validation error with context.

@@ -894,9 +894,19 @@ func TestSchemaConfiguration(t *testing.T) {
 }
 
 func TestEmbeddedSchemaReference(t *testing.T) {
-	assert.Equal(t, "https://raw.githubusercontent.com/github/gh-aw-mcpg/349d25a3c537a7326ea7cacd837b50f587552c3d/internal/config/schema/mcp-gateway-config.schema.json", SchemaURL)
-	assert.Equal(t, "8f525f98362028747cfc6ceb82bdca348eb92e690710b4477afd24a8366dd93a", fmt.Sprintf("%x", sha256.Sum256(embeddedSchemaBytes)),
+	assert.Equal(t, "https://raw.githubusercontent.com/github/gh-aw-mcpg/ac49a37a01bf6e1901e9b33b5227ee352aaa4f59/internal/config/schema/mcp-gateway-config.schema.json", SchemaURL)
+	assert.Equal(t, "a9acbc10b34047b49217b6fde884145d1781ab93fda7b7f27d95da96ebafc0d8", fmt.Sprintf("%x", sha256.Sum256(embeddedSchemaBytes)),
 		"update the pinned reference and digest when changing the embedded schema")
+}
+
+func TestServerRequiredMustBeBoolean(t *testing.T) {
+	for _, server := range []string{
+		`{"type":"http","url":"http://localhost:8080","required":"false"}`,
+		`{"container":"test/image","required":null}`,
+	} {
+		input := `{"gateway":{"port":3000,"domain":"localhost","agentId":"test-agent"},"mcpServers":{"test":` + server + `}}`
+		require.Error(t, validateJSONSchema([]byte(input)))
+	}
 }
 
 // TestFixSchemaBytes_keepaliveInterval verifies that keepaliveInterval is accepted by
