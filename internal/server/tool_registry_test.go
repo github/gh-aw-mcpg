@@ -703,6 +703,8 @@ func TestRegisterAllTools_StartupRequirements(t *testing.T) {
 			{"default", &config.ServerConfig{Type: "http", URL: "http://127.0.0.1:1"}, false, `failed to start backend "bad"`},
 			{"required", &config.ServerConfig{Command: "/nonexistent/mcp", Required: new(true)}, false, `failed to start backend "bad"`},
 			{"invalid optional CA", &config.ServerConfig{Type: "http", URL: ready.URL, CACertFile: "/nonexistent/ca.pem", Required: new(false)}, false, `failed to start backend "bad"`},
+			{"invalid optional header name", &config.ServerConfig{Type: "http", URL: ready.URL, Headers: map[string]string{"Bad Name": "value"}, Required: new(false)}, false, `failed to start backend "bad"`},
+			{"invalid optional header value", &config.ServerConfig{Type: "http", URL: ready.URL, Headers: map[string]string{"Authorization": "secret\nvalue"}, Required: new(false)}, false, `failed to start backend "bad"`},
 			{"all optional unavailable", &config.ServerConfig{Type: "http", URL: "http://127.0.0.1:1", Required: new(false)}, true, "no backend connected"},
 		} {
 			t.Run(fmt.Sprintf("%s/sequential=%v", tc.name, sequential), func(t *testing.T) {
