@@ -187,16 +187,20 @@ func newGuardianCredentialPolicy(g *GuardianConfig) guardianCredentialPolicy {
 	return policy
 }
 
+// resolveGuardianEnvRefs resolves aliases without logging or requiring their existence.
+func resolveGuardianEnvRefs(s string) string {
+	return varExprPattern.ReplaceAllStringFunc(s, func(ref string) string {
+		return os.Getenv(ref[2 : len(ref)-1])
+	})
+}
+
 func (p guardianCredentialPolicy) containsCredential(value string) bool {
 	for _, ref := range varExprPattern.FindAllStringSubmatch(value, -1) {
 		if p.names[ref[1]] {
 			return true
 		}
 	}
-	// Resolve other variable aliases without logging or requiring their existence.
-	expanded := varExprPattern.ReplaceAllStringFunc(value, func(ref string) string {
-		return os.Getenv(ref[2 : len(ref)-1])
-	})
+	expanded := resolveGuardianEnvRefs(value)
 	for _, credential := range p.values {
 		if strings.Contains(value, credential) || strings.Contains(expanded, credential) {
 			return true
@@ -246,13 +250,7 @@ func (p guardianCredentialPolicy) headerForwardsCredentials(name, header string)
 	if p.containsCredential(name) || p.containsCredential(header) {
 		return true
 	}
-	name = varExprPattern.ReplaceAllStringFunc(name, func(ref string) string {
-		return os.Getenv(ref[2 : len(ref)-1])
-	})
-	expanded := varExprPattern.ReplaceAllStringFunc(header, func(ref string) string {
-		return os.Getenv(ref[2 : len(ref)-1])
-	})
-	scheme, value, ok := SplitAuthorizationHeader(name, expanded)
+	scheme, value, ok := SplitAuthorizationHeader(resolveGuardianEnvRefs(name), resolveGuardianEnvRefs(header))
 	if !ok {
 		return false
 	}
