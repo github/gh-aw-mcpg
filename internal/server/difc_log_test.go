@@ -85,8 +85,9 @@ func readLogLines(t *testing.T, path, needle string) []string {
 
 func TestLogCoarseDIFCDenial_EmitsAuditEntry(t *testing.T) {
 	tmpDir := t.TempDir()
+	cleanup := initTestLoggers(t, tmpDir)
+	defer cleanup()
 	require.NoError(t, logger.InitJSONLLogger(tmpDir, "rpc-messages.jsonl"))
-	defer logger.CloseAllLoggers()
 
 	resource := difc.NewLabeledResource("safeoutputs:create_issue")
 	resource.Secrecy.Label.Add("private:github/gh-aw")
@@ -99,7 +100,7 @@ func TestLogCoarseDIFCDenial_EmitsAuditEntry(t *testing.T) {
 		EvalResult: &difc.EvaluationResult{Reason: "integrity too low"},
 	})
 
-	logger.CloseAllLoggers()
+	cleanup()
 	content, err := os.ReadFile(filepath.Join(tmpDir, "rpc-messages.jsonl"))
 	require.NoError(t, err)
 	var entry logger.JSONLFilteredItem
@@ -110,6 +111,14 @@ func TestLogCoarseDIFCDenial_EmitsAuditEntry(t *testing.T) {
 	assert.Equal(t, "integrity too low", entry.Reason)
 	assert.Equal(t, []string{"none:public"}, entry.AgentIntegrityTags)
 	assert.Equal(t, []string{"none:public"}, entry.IntegrityTags)
+
+	lines := readLogLines(t, filepath.Join(tmpDir, "safeoutputs.log"), "[DIFC-DENIED]")
+	require.Len(t, lines, 1)
+	assert.Contains(t, lines[0], "[WARN] [difc] [DIFC-DENIED]")
+	_, payload, _ := strings.Cut(lines[0], "[DIFC-DENIED] ")
+	var textEntry logger.FilteredItemLogEntry
+	require.NoError(t, json.Unmarshal([]byte(payload), &textEntry))
+	assert.Equal(t, entry.FilteredItemLogEntry, textEntry)
 }
 
 // extractJSONFromDIFCLine extracts the JSON payload from a [DIFC-FILTERED] log line.
@@ -129,6 +138,7 @@ func TestLogFilteredItems_EmitsValidJSONWithExpectedFields(t *testing.T) {
 	tmpDir := t.TempDir()
 	cleanup := initTestLoggers(t, tmpDir)
 	defer cleanup()
+	require.NoError(t, logger.InitJSONLLogger(tmpDir, "rpc-messages.jsonl"))
 
 	item := newTestFilteredItem(
 		map[string]interface{}{
@@ -156,6 +166,7 @@ func TestLogFilteredItems_EmitsValidJSONWithExpectedFields(t *testing.T) {
 	// --- unified log ---
 	unifiedLines := readLogLines(t, filepath.Join(tmpDir, "mcp-gateway.log"), "[DIFC-FILTERED]")
 	require.Len(t, unifiedLines, 1, "unified log should have exactly one DIFC-FILTERED entry")
+	assert.Contains(t, unifiedLines[0], "[INFO] [difc] [github] [DIFC-FILTERED]")
 
 	jsonStr := extractJSONFromDIFCLine(t, unifiedLines[0])
 	var entry logger.FilteredItemLogEntry
@@ -180,6 +191,13 @@ func TestLogFilteredItems_EmitsValidJSONWithExpectedFields(t *testing.T) {
 	var serverEntry logger.FilteredItemLogEntry
 	require.NoError(t, json.Unmarshal([]byte(serverJSONStr), &serverEntry), "server log entry must be valid JSON")
 	assert.Equal(t, entry, serverEntry, "server log entry should match unified log entry")
+
+	content, err := os.ReadFile(filepath.Join(tmpDir, "rpc-messages.jsonl"))
+	require.NoError(t, err)
+	var auditEntry logger.JSONLFilteredItem
+	require.NoError(t, json.Unmarshal(content, &auditEntry))
+	assert.Equal(t, "difc_filtered", auditEntry.Event)
+	assert.Equal(t, entry, auditEntry.FilteredItemLogEntry)
 }
 
 // TestLogFilteredItems_MultipleItems verifies that each filtered item produces a separate
