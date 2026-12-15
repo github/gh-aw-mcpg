@@ -140,6 +140,44 @@ func TestMACBase64IsStandardAndPadded(t *testing.T) {
 	assert.Len(t, decoded, 32)
 }
 
+func TestSigningRejectsMalformedEnvelopes(t *testing.T) {
+	key := make([]byte, 32)
+	tests := []struct {
+		name      string
+		envelope  map[string]any
+		container string
+		wantErr   error
+	}{
+		{
+			name:      "missing container is not an object",
+			envelope:  map[string]any{"jsonrpc": "2.0", "id": "id"},
+			container: "result",
+			wantErr:   ErrProtocol,
+		},
+		{
+			name:      "container that is not an object",
+			envelope:  map[string]any{"jsonrpc": "2.0", "id": "id", "result": "allow"},
+			container: "result",
+			wantErr:   ErrProtocol,
+		},
+		{
+			name:      "container with non-object body",
+			envelope:  map[string]any{"jsonrpc": "2.0", "id": "id", "result": []any{1}},
+			container: "result",
+			wantErr:   ErrProtocol,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			raw := mustJSON(t, tt.envelope)
+			_, err := signingInput(raw, tt.container)
+			require.ErrorIs(t, err, tt.wantErr)
+			_, err = signEnvelope(tt.envelope, tt.container, "test-key", key)
+			assert.ErrorIs(t, err, tt.wantErr)
+		})
+	}
+}
+
 func TestStringsFieldRejectsMissingAndMalformedValues(t *testing.T) {
 	for _, tt := range []struct {
 		name   string
