@@ -171,7 +171,7 @@ func TestSigningRejectsMalformedEnvelopes(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			raw := mustJSON(t, tt.envelope)
 			_, err := signingInput(raw, tt.container)
-			assert.ErrorIs(t, err, tt.wantErr)
+			require.ErrorIs(t, err, tt.wantErr)
 			_, err = signEnvelope(tt.envelope, tt.container, "test-key", key)
 			assert.ErrorIs(t, err, tt.wantErr)
 		})
