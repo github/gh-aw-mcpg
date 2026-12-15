@@ -37,15 +37,21 @@ func logFilteredItems(ctx context.Context, serverID, toolName string, filtered *
 			entry.IntegrityTags = nil
 			entry.AuthorAssociation = ""
 		}
-		b, err := json.Marshal(entry)
-		if err != nil {
+		if err := logDIFCEntry(entry, "[DIFC-FILTERED]", logger.LogInfoToServer); err != nil {
 			logger.LogInfoToServer(serverID, "difc", "Failed to marshal filtered item log entry: %v", err)
 			continue
 		}
-		jsonStr := string(b)
-		logger.LogInfoToServer(serverID, "difc", "[DIFC-FILTERED] %s", jsonStr)
-		logger.LogDifcFilteredItem(&logger.JSONLFilteredItem{FilteredItemLogEntry: entry})
 	}
+}
+
+func logDIFCEntry(entry logger.FilteredItemLogEntry, prefix string, logText func(string, string, string, ...any)) error {
+	b, err := json.Marshal(entry)
+	if err != nil {
+		return err
+	}
+	logText(entry.ServerID, "difc", "%s %s", prefix, string(b))
+	logger.LogDifcFilteredItem(&logger.JSONLFilteredItem{FilteredItemLogEntry: entry})
+	return nil
 }
 
 // buildFilteredItemLogEntry constructs a logger.FilteredItemLogEntry from a filtered item.
@@ -116,13 +122,10 @@ func logCoarseDIFCDenial(ctx context.Context, serverID, toolName string, denied 
 		logDifcLog.Printf("Redacting coarse DIFC denial entry for enclave session: serverID=%s", serverID)
 		entry = entry.RedactForEnclave()
 	}
-	b, err := json.Marshal(entry)
-	if err != nil {
+	if err := logDIFCEntry(entry, "[DIFC-DENIED]", logger.LogWarnToServer); err != nil {
 		logger.LogWarnToServer(serverID, "difc", "Failed to marshal coarse DIFC denial: %v", err)
 		return
 	}
-	logger.LogWarnToServer(serverID, "difc", "[DIFC-DENIED] %s", string(b))
-	logger.LogDifcFilteredItem(&logger.JSONLFilteredItem{FilteredItemLogEntry: entry})
 }
 
 // maxFilteredItemsInNotice is the maximum number of individual item descriptions
