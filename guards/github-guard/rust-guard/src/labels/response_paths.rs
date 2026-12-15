@@ -2337,6 +2337,20 @@ mod tests {
     }
 
     #[test]
+    fn list_project_items_unrecognised_type_is_lowercased_in_description() {
+        let tool_args = json!({"owner": "octocat"});
+        let response = json!({"items": [{"type": "SOME_NEW_TYPE"}]});
+
+        let result = label_response_paths("list_project_items", &tool_args, &response, &ctx())
+            .expect("list_project_items should produce path labels");
+
+        assert_eq!(
+            result.labeled_paths[0].labels.description,
+            "project-item:some_new_type"
+        );
+    }
+
+    #[test]
     fn get_file_contents_default_branch_gets_merged_integrity() {
         let tool_args = json!({"owner": "octocat", "repo": "hello", "ref": "main"});
         let items = json!([{"name": "README.md", "content": "aGVsbG8="}]);
