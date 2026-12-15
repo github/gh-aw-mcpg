@@ -695,23 +695,25 @@ func TestRegisterAllTools_StartupRequirements(t *testing.T) {
 	defer ready.Close()
 	for _, sequential := range []bool{true, false} {
 		for _, tc := range []struct {
-			name     string
-			required *bool
-			wantErr  string
+			name    string
+			bad     *config.ServerConfig
+			offline bool
+			wantErr string
 		}{
-			{"default", nil, `required backend "bad"`},
-			{"required", new(true), `required backend "bad"`},
-			{"all optional unavailable", new(false), "no backend connected"},
+			{"default", &config.ServerConfig{Type: "http", URL: "http://127.0.0.1:1"}, false, `failed to start backend "bad"`},
+			{"required", &config.ServerConfig{Command: "/nonexistent/mcp", Required: new(true)}, false, `failed to start backend "bad"`},
+			{"invalid optional CA", &config.ServerConfig{Type: "http", URL: ready.URL, CACertFile: "/nonexistent/ca.pem", Required: new(false)}, false, `failed to start backend "bad"`},
+			{"all optional unavailable", &config.ServerConfig{Type: "http", URL: "http://127.0.0.1:1", Required: new(false)}, true, "no backend connected"},
 		} {
 			t.Run(fmt.Sprintf("%s/sequential=%v", tc.name, sequential), func(t *testing.T) {
 				cfg := &config.Config{
 					SequentialLaunch: sequential,
 					Servers: map[string]*config.ServerConfig{
-						"bad":   {Type: "http", URL: "http://127.0.0.1:1", Required: tc.required},
+						"bad":   tc.bad,
 						"other": {Type: "http", URL: ready.URL, Required: new(false)},
 					},
 				}
-				if !cfg.Servers["bad"].IsRequired() {
+				if tc.offline {
 					cfg.Servers["other"] = &config.ServerConfig{Command: "/nonexistent/mcp", Required: new(false)}
 				}
 				us, err := NewUnified(context.Background(), cfg)

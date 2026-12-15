@@ -13,18 +13,15 @@ import (
 	"testing"
 	"time"
 
+	"github.com/github/gh-aw-mcpg/internal/testutil/mcptest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-// startMockBackend starts a simple HTTP server that returns 500 for all requests.
-// This allows the gateway to start without needing Docker.
+// startMockBackend provides a reachable MCP backend without Docker.
 func startMockBackend(t *testing.T) *httptest.Server {
 	t.Helper()
-	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusInternalServerError)
-		w.Write([]byte(`{"error":"mock backend"}`))
-	}))
+	return mcptest.NewHTTPBackend(nil)
 }
 
 // startMockGitHubAPI starts a mock GitHub API that returns the specified visibility.

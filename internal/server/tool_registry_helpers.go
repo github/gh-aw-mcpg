@@ -13,7 +13,6 @@ import (
 	"github.com/github/gh-aw-mcpg/internal/launcher"
 	"github.com/github/gh-aw-mcpg/internal/logger"
 	"github.com/github/gh-aw-mcpg/internal/mcp"
-	"github.com/github/gh-aw-mcpg/internal/sanitize"
 	"github.com/github/gh-aw-mcpg/internal/util"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -172,12 +171,12 @@ func (e *registrationErrors) record(serverID string, err error) error {
 	e.failed = append(e.failed, serverID)
 	if errors.Is(err, launcher.ErrOptionalUnavailable) {
 		e.unavailable++
-		logger.StartupWarn("Optional backend %q unavailable: %s", serverID, sanitize.SanitizeString(err.Error()))
+		logger.StartupWarn("Optional backend %q unavailable at startup", serverID)
 		return nil
 	}
 	logger.LogErrorToServer(serverID, "backend", "Failed to register tools from %s: %v", serverID, err)
 	if errors.Is(err, errBackendConnect) {
-		return fmt.Errorf("required backend %q: %s", serverID, sanitize.SanitizeString(err.Error()))
+		return fmt.Errorf("failed to start backend %q", serverID)
 	}
 	var validationErr *agentPolicyToolValidationError
 	if errors.As(err, &validationErr) {

@@ -183,6 +183,8 @@ func TestDIFCEnvironmentVariables(t *testing.T) {
 
 // TestDIFCConfigWithGuards tests the full JSON config schema with guards
 func TestDIFCConfigWithGuards(t *testing.T) {
+	ready := startMockBackend(t)
+	defer ready.Close()
 	binary := binaryPath(t)
 	port := getFreePort(t)
 	logDir := t.TempDir()
@@ -199,8 +201,10 @@ func TestDIFCConfigWithGuards(t *testing.T) {
 
 	config := fmt.Sprintf(`{
 		"mcpServers": {
+			"ready": {"type": "http", "url": "%s"},
 			"github": {
 				"type": "stdio",
+				"required": false,
 				"container": "${GITHUB_MCP_IMAGE}",
 				"env": {
 					"GITHUB_PERSONAL_ACCESS_TOKEN": "${GITHUB_TOKEN}"
@@ -209,6 +213,7 @@ func TestDIFCConfigWithGuards(t *testing.T) {
 			},
 			"playwright": {
 				"type": "stdio",
+				"required": false,
 				"container": "${PLAYWRIGHT_MCP_IMAGE}",
 				"env": {
 					"PLAYWRIGHT_MCP_HEADLESS": "true"
@@ -226,7 +231,7 @@ func TestDIFCConfigWithGuards(t *testing.T) {
 			"domain": "localhost",
 			"agentId": "test-api-key"
 		}
-	}`, port)
+	}`, ready.URL, port)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
@@ -409,17 +414,20 @@ func TestFullDIFCConfigFromJSON(t *testing.T) {
 	failServerAddr := ln.Addr().String()
 	go failServer.Serve(ln)
 	defer failServer.Close()
+	ready := createMinimalMockMCPBackend(t)
+	defer ready.Close()
 
 	config := fmt.Sprintf(`{
 		"mcpServers": {
 			"server1": {
 				"type": "http",
 				"url": "http://%s",
+				"required": false,
 				"guard": "guard1"
 			},
 			"server2": {
 				"type": "http",
-				"url": "http://%s",
+				"url": "%s/mcp",
 				"guard": "guard2"
 			}
 		},
@@ -437,7 +445,7 @@ func TestFullDIFCConfigFromJSON(t *testing.T) {
 			"domain": "localhost",
 			"agentId": "test-key"
 		}
-	}`, failServerAddr, failServerAddr, port)
+	}`, failServerAddr, ready.URL, port)
 
 	ctx5, cancel5 := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel5()
@@ -473,7 +481,7 @@ func TestFullDIFCConfigFromJSON(t *testing.T) {
 	t.Logf("LOG: %s", logContent)
 
 	// Verify configuration was loaded — WASM guard fails to load (no file), all servers get noop
-	assert.Contains(t, stderrStr, "server1", "Should contain server1")
+	assert.Contains(t, stderrStr, `Warning: Optional backend "server1" unavailable`)
 	assert.Contains(t, stderrStr, "server2", "Should contain server2")
 	assert.Contains(t, logContent, "Registered guard 'noop'", "Noop guard should be registered when all guards fall back to noop")
 	t.Log("✓ Full guards configuration loaded successfully")

@@ -217,7 +217,7 @@ func getOrLaunchWithConfig(l *Launcher, serverID string, serverCfg *config.Serve
 			conn, err := newHTTPConnectionWithCA(l.ctx, serverID, serverCfg.URL, serverCfg.Headers, oidcProvider, oidcAudience, l.config.Gateway.HTTPKeepaliveInterval(), serverCfg.HTTPConnectTimeout(), serverCfg.CACertFile)
 			if err != nil {
 				l.recordError(serverID, err.Error())
-				if !serverCfg.IsRequired() {
+				if !serverCfg.IsRequired() && errors.Is(err, mcp.ErrHTTPTransportsFailed) {
 					return nil, fmt.Errorf("%w: %w", ErrOptionalUnavailable, err)
 				}
 				log.Printf("FAILED to create HTTP connection for server %q: %v", serverID, err)

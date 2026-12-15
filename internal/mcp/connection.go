@@ -7,6 +7,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -26,6 +27,9 @@ import (
 )
 
 var logConn = logger.ForFile()
+
+// ErrHTTPTransportsFailed distinguishes exhausted connection attempts from local setup errors.
+var ErrHTTPTransportsFailed = errors.New("failed to connect using any HTTP transport")
 
 // defaultConnectTimeout is the fallback connect timeout used when the configured timeout
 // is non-positive or otherwise invalid.
@@ -301,8 +305,7 @@ func NewHTTPConnectionWithCA(ctx context.Context, serverID, url string, headers 
 
 	// All transports failed
 	cancel()
-	logger.LogError("backend", "All HTTP transports failed for url=%s", url)
-	return nil, fmt.Errorf("failed to connect using any HTTP transport (tried streamable, SSE, and plain JSON-RPC): last error: %w", err)
+	return nil, fmt.Errorf("%w (tried streamable, SSE, and plain JSON-RPC): last error: %w", ErrHTTPTransportsFailed, err)
 }
 
 func loadServerCARoots(serverID, caCertFile string) (*x509.CertPool, error) {
