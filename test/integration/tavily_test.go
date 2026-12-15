@@ -271,22 +271,10 @@ func TestTavilyAuthFailure(t *testing.T) {
 		cmd.Stdout = &stdout
 		cmd.Stderr = &stderr
 
-		err := cmd.Start()
-		require.NoError(t, err, "Failed to start gateway")
-		defer cmd.Process.Kill()
-
-		// Wait for gateway to start
-		gatewayURL := "http://127.0.0.1:13098"
-		if !waitForServer(t, gatewayURL+"/health", 15*time.Second) {
-			t.Logf("Gateway stderr: %s", stderr.String())
-			t.Fatal("Gateway did not start in time")
-		}
-
-		t.Logf("✓ Gateway started without Tavily API key")
-
-		// Check gateway logs for clear authentication error message
-		time.Sleep(1 * time.Second) // Give time for logs to be written
+		require.Error(t, cmd.Run())
+		require.NoError(t, ctx.Err())
 		stderrOutput := stderr.String()
+		assert.Contains(t, stderrOutput, `failed to start backend "tavily"`)
 		t.Logf("Gateway stderr output:\n%s", stderrOutput)
 
 		// Verify error message clearly indicates authentication/API key issue
@@ -339,22 +327,10 @@ func TestTavilyAuthFailure(t *testing.T) {
 		cmd.Stdout = &stdout
 		cmd.Stderr = &stderr
 
-		err := cmd.Start()
-		require.NoError(t, err, "Failed to start gateway")
-		defer cmd.Process.Kill()
-
-		// Wait for gateway to start
-		gatewayURL := "http://127.0.0.1:13097"
-		if !waitForServer(t, gatewayURL+"/health", 15*time.Second) {
-			t.Logf("Gateway stderr: %s", stderr.String())
-			t.Fatal("Gateway did not start in time")
-		}
-
-		t.Logf("✓ Gateway started with invalid Tavily API key")
-
-		// Check gateway logs for clear authentication error message
-		time.Sleep(1 * time.Second) // Give time for logs to be written
+		require.Error(t, cmd.Run())
+		require.NoError(t, ctx.Err())
 		stderrOutput := stderr.String()
+		assert.Contains(t, stderrOutput, `failed to start backend "tavily"`)
 		t.Logf("Gateway stderr output:\n%s", stderrOutput)
 
 		// Verify error message clearly indicates invalid API key issue
