@@ -19,14 +19,14 @@ func SplitAuthorizationHeader(name, header string) (scheme, value string, ok boo
 		logAuthorization.Printf("Ignoring %s header: expected 2 fields, got %d", name, len(fields))
 		return "", "", false
 	}
-	logAuthorization.Printf("Split %s header: scheme=%s", name, fields[0])
+	logAuthorization.Printf("Split %s header", name)
 	return fields[0], fields[1], true
 }
 
 // DecodeBasicCredential decodes the value of a Basic authorization scheme.
 func DecodeBasicCredential(scheme, value string) (string, bool) {
 	if !strings.EqualFold(scheme, "Basic") {
-		logAuthorization.Printf("Skipping basic credential decode: scheme=%s", scheme)
+		logAuthorization.Print("Skipping basic credential decode: non-Basic scheme")
 		return "", false
 	}
 	decoded, err := base64.StdEncoding.DecodeString(value)
