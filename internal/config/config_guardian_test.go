@@ -3,6 +3,7 @@ package config
 import (
 	"encoding/base64"
 	"encoding/json"
+	"os"
 	"strings"
 	"testing"
 
@@ -24,6 +25,8 @@ func TestGuardianHeaderForwardsCredentials(t *testing.T) {
 	noPassword := base64.StdEncoding.EncodeToString([]byte(secret))
 	t.Setenv("GUARDIAN_HEADER_NAME", "Proxy-Authorization")
 	t.Setenv("GUARDIAN_HEADER_VALUE", encoded)
+	t.Setenv("GUARDIAN_MISSING_ALIAS", "")
+	require.NoError(t, os.Unsetenv("GUARDIAN_MISSING_ALIAS"))
 	policy := guardianCredentialPolicy{values: []string{secret}}
 	tests := []struct {
 		name    string
@@ -35,6 +38,7 @@ func TestGuardianHeaderForwardsCredentials(t *testing.T) {
 		{"proxy and whitespace", "proxy-authorization", "\tbAsIc  " + encoded + " \t", true},
 		{"no password", "Authorization", "Basic " + noPassword, true},
 		{"expanded name and value", "${GUARDIAN_HEADER_NAME}", "Basic ${GUARDIAN_HEADER_VALUE}", true},
+		{"missing alias resolves to empty", "Authorization", "Basic ${GUARDIAN_MISSING_ALIAS}${GUARDIAN_HEADER_VALUE}", true},
 		{"direct bearer", "Authorization", "Bearer " + secret, true},
 		{"direct other header", "X-Custom", secret, true},
 		{"other scheme", "Authorization", "Bearer " + encoded, false},

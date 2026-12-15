@@ -891,6 +891,27 @@ func TestGetAgentIDs_PluralReturnsAllConfiguredIDs(t *testing.T) {
 	assert.Equal(t, []string{"primary-agent", "enclave-agent"}, cfg.GetAgentIDs())
 }
 
+func TestLoadFromFile_AuthUndefinedVariableRejected(t *testing.T) {
+	for _, name := range []string{"GH_AW_TEST_MISSING_HOST", "GH_AW_TEST_MISSING_PATH"} {
+		t.Setenv(name, "")
+		require.NoError(t, os.Unsetenv(name))
+	}
+
+	path := writeTempTOML(t, `
+[servers.secure]
+type = "http"
+url = "https://example.com/mcp"
+
+[servers.secure.auth]
+type = "github-oidc"
+audience = "https://${GH_AW_TEST_MISSING_HOST}/${GH_AW_TEST_MISSING_PATH}"
+`)
+	cfg, err := LoadFromFile(path)
+	require.Error(t, err)
+	assert.Nil(t, cfg)
+	assert.Equal(t, UndefinedVariable("GH_AW_TEST_MISSING_HOST", "servers.secure.auth.audience"), err)
+}
+
 // TestLoadFromFile_OIDCAuthMissingEnvVar verifies that LoadFromFile returns an error
 // when a server uses github-oidc auth but ACTIONS_ID_TOKEN_REQUEST_URL is not set.
 // This ensures parity with the JSON stdin config path (Spec §9 Fail-Fast Startup).
@@ -1454,7 +1475,7 @@ args = ["run", "--rm", "-i", "ghcr.io/github/github-mcp-server:latest"]
 	cfg, err := LoadFromFile(path)
 	require.Error(t, err)
 	assert.Nil(t, cfg)
-	assert.ErrorContains(t, err, undefinedVarName)
+	assert.Equal(t, UndefinedVariable(undefinedVarName, "gateway.opentelemetry.endpoint"), err)
 }
 
 // TestLoadFromFile_OpenTelemetryMissingEndpointRejected verifies that
