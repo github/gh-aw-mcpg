@@ -142,6 +142,15 @@ mod tests {
     fn method_and_issue_mutation_constants_match_canonical_values() {
         assert_eq!(method_values::GET, "get");
         assert_eq!(method_values::GET_COMMENTS, "get_comments");
+        assert_eq!(method_values::GET_REVIEWS, "get_reviews");
+        assert_eq!(method_values::GET_REVIEW_COMMENTS, "get_review_comments");
+        assert_eq!(method_values::GET_COMMITS, "get_commits");
+        assert_eq!(method_values::GET_FILES, "get_files");
+        assert_eq!(method_values::GET_DIFF, "get_diff");
+        assert_eq!(method_values::GET_CHECK_RUNS, "get_check_runs");
+        assert_eq!(method_values::GET_STATUS, "get_status");
+        assert_eq!(method_values::GET_LABELS, "get_labels");
+        assert_eq!(method_values::GET_SUB_ISSUES, "get_sub_issues");
         assert_eq!(tool_names::CLOSE_ISSUE, "close_issue");
         assert_eq!(tool_names::REOPEN_ISSUE, "reopen_issue");
         assert_eq!(tool_names::LOCK_ISSUE, "lock_issue");
@@ -382,6 +391,15 @@ pub mod field_names {
 pub mod method_values {
     pub const GET: &str = "get";
     pub const GET_COMMENTS: &str = "get_comments";
+    pub const GET_REVIEWS: &str = "get_reviews";
+    pub const GET_REVIEW_COMMENTS: &str = "get_review_comments";
+    pub const GET_COMMITS: &str = "get_commits";
+    pub const GET_FILES: &str = "get_files";
+    pub const GET_DIFF: &str = "get_diff";
+    pub const GET_CHECK_RUNS: &str = "get_check_runs";
+    pub const GET_STATUS: &str = "get_status";
+    pub const GET_LABELS: &str = "get_labels";
+    pub const GET_SUB_ISSUES: &str = "get_sub_issues";
 }
 
 /// Fallback identifier used in labels when a response item lacks an expected field.

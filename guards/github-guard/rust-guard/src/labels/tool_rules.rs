@@ -645,10 +645,7 @@ pub fn apply_tool_labels(
         // Mirrors existing rules for list_label, list_branches, list_issue_types,
         // list_issue_fields, and list_repository_collaborators.
         tool_names::UI_GET => {
-            let method = tool_args
-                .get(field_names::METHOD)
-                .and_then(|v| v.as_str())
-                .unwrap_or("");
+            let method = get_str_or(tool_args, field_names::METHOD, "");
             match method {
                 // Repo-scoped metadata: labels, milestones, branches
                 // S = S(repo); I = writer
@@ -1106,10 +1103,7 @@ pub fn apply_tool_labels(
         }
 
         tool_names::DISCUSSION_COMMENT_WRITE => {
-            let method = tool_args
-                .get(field_names::METHOD)
-                .and_then(|v| v.as_str())
-                .unwrap_or("");
+            let method = get_str_or(tool_args, field_names::METHOD, "");
             if matches!(method, "mark_answer" | "unmark_answer") {
                 if repo_id.is_empty() {
                     baseline_scope = Cow::Owned(format!(
