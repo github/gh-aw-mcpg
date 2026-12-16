@@ -228,6 +228,13 @@ func TestExtractURLDomains(t *testing.T) {
 			input: "https://valid.com/path https://example.com/%ZZ",
 			want:  []string{"valid.com"},
 		},
+		{
+			// Contains "://" (passes the cheap precheck) but no http(s) URL, so the
+			// regex finds no candidates.
+			name:  "separator without http scheme returns nil",
+			input: "see ftp://files.example.com",
+			want:  nil,
+		},
 	}
 
 	for _, tt := range tests {
