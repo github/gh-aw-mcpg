@@ -166,6 +166,10 @@ func TestGuardianScopeValidation(t *testing.T) {
 
 	cfg.Guardian.Servers = []string{"github", "memory"}
 	require.NoError(t, cfg.ValidateGuardian())
+	cfg.Guardian.Servers = []string{"github", "github", "*"}
+	require.ErrorContains(t, cfg.ValidateGuardian(), "duplicate server IDs")
+	cfg.Guardian.Servers = []string{"*", "github", "github"}
+	require.ErrorContains(t, cfg.ValidateGuardian(), "without wildcards")
 	cfg.Guardian.Servers = []string{"unknown"}
 	require.ErrorContains(t, cfg.ValidateGuardian(), "configured server IDs")
 	cfg.Servers["unknown"] = nil
