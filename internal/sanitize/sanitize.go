@@ -38,6 +38,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/github/gh-aw-mcpg/internal/containerargs"
 	"github.com/github/gh-aw-mcpg/internal/util"
 )
 
@@ -265,19 +266,11 @@ func SanitizeArgs(args []string) []string {
 		return args
 	}
 
-	sanitized := make([]string, len(args))
-	for i := 0; i < len(args); i++ {
-		arg := args[i]
-
-		// Check if this is an environment variable value after a -e flag.
-		// Format: -e VAR=VALUE
-		if i > 0 && args[i-1] == "-e" {
-			if varName, varValue, ok := strings.Cut(arg, "="); ok {
-				sanitized[i] = varName + "=" + RedactSecret(varValue)
-				continue
-			}
+	sanitized := slices.Clone(args)
+	containerargs.WalkEnv(args, func(_, index int, assignment string) {
+		if _, value, ok := strings.Cut(assignment, "="); ok {
+			sanitized[index] = strings.TrimSuffix(args[index], value) + RedactSecret(value)
 		}
-		sanitized[i] = arg
-	}
+	})
 	return sanitized
 }

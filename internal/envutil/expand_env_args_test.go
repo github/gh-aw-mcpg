@@ -151,6 +151,44 @@ func TestExpandEnvArgs_OutputIsIndependentOfInput(t *testing.T) {
 	assert.Equal(t, "run", args[0], "Modifying result should not affect original slice")
 }
 
+func TestDockerEnvFlagForms(t *testing.T) {
+	t.Setenv("WALK_VAR", "a=b")
+	for _, tt := range []struct {
+		name  string
+		args  []string
+		index int
+	}{
+		{"short", []string{"-e", "WALK_VAR"}, 1},
+		{"long", []string{"--env", "WALK_VAR"}, 1},
+		{"long attached", []string{"--env=WALK_VAR"}, 0},
+		{"short attached", []string{"-eWALK_VAR"}, 0},
+		{"cluster", []string{"-ite=WALK_VAR"}, 0},
+		{"cluster separate", []string{"-ie", "WALK_VAR"}, 1},
+		{"explicit", []string{"--env=WALK_VAR=literal"}, -1},
+		{"file", []string{"--env-file", "--env=WALK_VAR"}, -1},
+		{"host", []string{"--env-host", "--env-host=false"}, -1},
+		{"wildcard", []string{"--env=WALK_*"}, -1},
+		{"option value", []string{"--label", "--env=WALK_VAR"}, -1},
+		{"terminator", []string{"--", "--env=WALK_VAR"}, -1},
+		{"image", []string{"run", "image", "-e", "WALK_VAR"}, -1},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			want := append([]string{}, tt.args...)
+			var names []string
+			WalkDockerEnvArgs(tt.args, func(_ int, name, _ string, _ bool) {
+				names = append(names, name)
+			})
+			if tt.index >= 0 {
+				want[tt.index] += "=a=b"
+				assert.Equal(t, []string{"WALK_VAR"}, names)
+			} else {
+				assert.Empty(t, names)
+			}
+			assert.Equal(t, want, ExpandEnvArgs(tt.args))
+		})
+	}
+}
+
 func TestWalkDockerEnvArgs(t *testing.T) {
 	t.Setenv("SET_VAR", "value")
 	t.Setenv("EMPTY_VAR", "")
