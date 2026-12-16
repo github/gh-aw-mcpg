@@ -274,7 +274,7 @@ func TestLauncher_LogEnvPassthrough(t *testing.T) {
 			tt.setupEnv(t)
 
 			output := captureLogOutput(t, func() {
-				launcher.logEnvPassthrough(tt.args)
+				launcher.logEnvPassthrough(tt.args, nil)
 			})
 
 			if len(tt.wantInLog) == 0 {
@@ -287,6 +287,20 @@ func TestLauncher_LogEnvPassthrough(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestLauncher_LogEnvPassthroughServerOverrides(t *testing.T) {
+	t.Setenv("DIAGNOSTIC_OVERRIDE", "host-value")
+	output := captureLogOutput(t, func() {
+		(&Launcher{}).logEnvPassthrough(
+			[]string{"run", "--pull", "always", "--env", "DIAGNOSTIC_OVERRIDE", "image"},
+			map[string]string{"DIAGNOSTIC_OVERRIDE": "backend-value"},
+		)
+	})
+	assert.Contains(t, output, "DIAGNOSTIC_OVERRIDE=back...")
+	assert.Contains(t, output, "from server configuration")
+	assert.NotContains(t, output, "host-value")
+	assert.NotContains(t, output, "backend-value")
 }
 
 func TestLauncher_LogLaunchError(t *testing.T) {
@@ -506,7 +520,7 @@ func TestLogHelpersIntegration(t *testing.T) {
 	// Capture all log calls in sequence
 	output := captureLogOutput(t, func() {
 		launcher.logLaunchStart(serverID, sessionID, serverCfg, false)
-		launcher.logEnvPassthrough(serverCfg.Args)
+		launcher.logEnvPassthrough(serverCfg.Args, serverCfg.Env)
 	})
 	allOutput.WriteString(output)
 

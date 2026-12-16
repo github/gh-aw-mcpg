@@ -136,10 +136,18 @@ func (l *Launcher) logLaunchStart(serverID, sessionID string, serverCfg *config.
 }
 
 // logEnvPassthrough checks and logs environment variable passthrough status
-func (l *Launcher) logEnvPassthrough(args []string) {
-	envutil.WalkDockerEnvArgs(args, func(_ int, varName, value string, found bool) {
+func (l *Launcher) logEnvPassthrough(args []string, overrides map[string]string) {
+	envutil.WalkDockerEnvArgsWithEnv(args, overrides, func(_ int, varName, value string, found bool) {
 		if !found {
 			log.Printf("[LAUNCHER] ✗ WARNING: Env passthrough for %s requested but NOT FOUND in MCPG process", varName)
+			return
+		}
+		if _, ok := overrides[varName]; ok {
+			if value == "" {
+				log.Printf("[LAUNCHER] ⚠️  Env passthrough for %s is empty in server configuration", varName)
+			} else {
+				log.Printf("[LAUNCHER] ✓ Env passthrough: %s=%s (from server configuration)", varName, sanitize.RedactSecret(value))
+			}
 			return
 		}
 		if value != "" {

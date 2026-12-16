@@ -694,6 +694,21 @@ func TestSanitizeArgs(t *testing.T) {
 			expected: []string{"run", "--rm", "-i", "image:latest"},
 		},
 		{
+			name:     "container command env values after option terminator",
+			input:    []string{"run", "--", "image", "-e", "A=abcdefgh", "--env=B=abcdefgh"},
+			expected: []string{"run", "--", "image", "-e", "A=abcd...", "--env=B=abcd..."},
+		},
+		{
+			name:     "long and clustered env flags",
+			input:    []string{"--env", "A=abcdefgh", "--env=B=abcdef=gh", "-ieC=abcdefgh", "-ie", "D=abcdefgh"},
+			expected: []string{"--env", "A=abcd...", "--env=B=abcd...", "-ieC=abcd...", "-ie", "D=abcd..."},
+		},
+		{
+			name:     "flag-shaped option value before env flag",
+			input:    []string{"run", "--entrypoint", "-e", "-e", "TOKEN=abcdefgh", "image"},
+			expected: []string{"run", "--entrypoint", "-e", "-e", "TOKEN=abcd...", "image"},
+		},
+		{
 			name:     "single env var with long token",
 			input:    []string{"run", "-e", "GITHUB_PERSONAL_ACCESS_TOKEN=ghp_1234567890123456789012345678901234567890"},
 			expected: []string{"run", "-e", "GITHUB_PERSONAL_ACCESS_TOKEN=ghp_..."},

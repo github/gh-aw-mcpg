@@ -53,6 +53,12 @@ func DecodeStrictJSON(r io.Reader, value any) error {
 	if err := decoder.Decode(value); err != nil {
 		return err
 	}
+	return EnsureJSONEOF(decoder)
+}
+
+// EnsureJSONEOF returns ErrTrailingJSON if anything but whitespace follows
+// the decoded value. Malformed data also wraps ErrMalformedTrailingJSON.
+func EnsureJSONEOF(decoder *json.Decoder) error {
 	var extra json.RawMessage
 	if err := decoder.Decode(&extra); !errors.Is(err, io.EOF) {
 		if err != nil {

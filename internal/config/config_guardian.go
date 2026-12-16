@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw-mcpg/internal/logger"
+	"github.com/github/gh-aw-mcpg/internal/util"
 )
 
 var logGuardianCfg = logger.ForFile()
@@ -123,17 +124,14 @@ func (g *GuardianConfig) Validate() error {
 	if g.CACertFile != "" && !filepath.IsAbs(g.CACertFile) {
 		return errors.New("guardian.caCertFile must be an absolute path")
 	}
-	seen := make(map[string]bool, len(g.Servers))
-	for _, server := range g.Servers {
+	return util.ValidateUnique(g.Servers, func(server string) error {
 		if strings.TrimSpace(server) == "" || strings.ContainsAny(server, "*?[]") {
 			return errors.New("guardian.servers must contain explicit server IDs without wildcards")
 		}
-		if seen[server] {
-			return errors.New("guardian.servers must not contain duplicate server IDs")
-		}
-		seen[server] = true
-	}
-	return nil
+		return nil
+	}, func(server string) string { return server }, func(string) error {
+		return errors.New("guardian.servers must not contain duplicate server IDs")
+	})
 }
 
 // ValidateGuardian validates optional Guardian configuration against configured servers.
