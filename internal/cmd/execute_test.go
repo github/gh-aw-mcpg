@@ -49,12 +49,12 @@ func TestExecute(t *testing.T) {
 	t.Run("unknown flag prints error and exits with status 1", func(t *testing.T) {
 		cmd := exec.Command(os.Args[0], "-test.run=^TestExecute$", "--", "--no-such-flag")
 		cmd.Env = append(os.Environ(), "GO_WANT_EXECUTE_SUBPROCESS=1")
-		out, err := cmd.CombinedOutput()
+		out, err := cmd.Output()
 
 		var exitErr *exec.ExitError
-		require.ErrorAs(t, err, &exitErr, "subprocess output:\n%s", out)
+		require.ErrorAs(t, err, &exitErr)
 		assert.Equal(t, 1, exitErr.ExitCode())
-		assert.Contains(t, string(out), "unknown flag")
-		assert.Contains(t, string(out), "--help")
+		assert.Empty(t, out)
+		assert.Equal(t, "unknown flag: --no-such-flag\nSee 'awmg --help' for usage\n", string(exitErr.Stderr))
 	})
 }

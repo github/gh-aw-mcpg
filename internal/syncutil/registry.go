@@ -1,9 +1,9 @@
 package syncutil
 
 import (
-	"maps"
-	"slices"
 	"sync"
+
+	"github.com/github/gh-aw-mcpg/internal/util"
 )
 
 // Registry is a thread-safe key-value registry.
@@ -64,7 +64,7 @@ func (r *Registry[K, V]) Keys() []K {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 
-	return slices.Collect(maps.Keys(r.entries))
+	return util.MapKeysSnapshot(r.entries)
 }
 
 // Range calls fn for each registered entry. Iteration stops when fn returns false.

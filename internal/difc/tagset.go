@@ -4,6 +4,7 @@ import (
 	"sync"
 
 	"github.com/github/gh-aw-mcpg/internal/logger"
+	"github.com/github/gh-aw-mcpg/internal/util"
 )
 
 var logTagSet = logger.ForFile()
@@ -61,11 +62,7 @@ func (ts *tagSet) contains(tag Tag) bool {
 func (ts *tagSet) getAll() []Tag {
 	ts.mu.RLock()
 	defer ts.mu.RUnlock()
-	tags := make([]Tag, 0, len(ts.tags))
-	for tag := range ts.tags {
-		tags = append(tags, tag)
-	}
-	return tags
+	return util.MapKeysSnapshot(ts.tags)
 }
 
 func (ts *tagSet) clear() {

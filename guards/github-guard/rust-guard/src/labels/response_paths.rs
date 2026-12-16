@@ -9,8 +9,8 @@
 
 use super::apply_tool_labels;
 use super::constants::{
-    desc_default, desc_prefix, desc_pull_request, field_names, scope_names, tool_names,
-    MAX_ITEMS_PER_RESPONSE, UNKNOWN_LABEL_FALLBACK,
+    desc_default, desc_prefix, desc_pull_request, field_names, method_values, scope_names,
+    tool_names, MAX_ITEMS_PER_RESPONSE, UNKNOWN_LABEL_FALLBACK,
 };
 use super::extract_mcp_response;
 use super::helpers::*;
@@ -50,10 +50,7 @@ fn commit_repo_visibility(
 }
 
 fn dispatched_method(tool_args: &Value) -> &str {
-    tool_args
-        .get(field_names::METHOD)
-        .and_then(Value::as_str)
-        .unwrap_or("")
+    get_str_or(tool_args, field_names::METHOD, "")
 }
 
 fn repo_default_labels(
@@ -105,7 +102,7 @@ fn label_author_items(
     ctx: &PolicyContext,
 ) -> Option<PathLabelResult> {
     if tool_name == tool_names::PULL_REQUEST_READ
-        && dispatched_method(tool_args) == "get_review_comments"
+        && dispatched_method(tool_args) == method_values::GET_REVIEW_COMMENTS
     {
         if let Some(threads) = actual_response
             .get("review_threads")
@@ -836,11 +833,15 @@ pub fn label_response_paths(
             if tool_name == tool_names::PULL_REQUEST_READ
                 && matches!(
                     method,
-                    "get_comments" | "get_reviews" | "get_review_comments"
+                    method_values::GET_COMMENTS
+                        | method_values::GET_REVIEWS
+                        | method_values::GET_REVIEW_COMMENTS
                 )
             {
                 return label_author_items(tool_name, tool_args, &actual_response, method, ctx);
-            } else if tool_name == tool_names::PULL_REQUEST_READ && method == "get_commits" {
+            } else if tool_name == tool_names::PULL_REQUEST_READ
+                && method == method_values::GET_COMMITS
+            {
                 let (items, items_path) = extract_items_array(&actual_response);
                 if let Some(items) = items {
                     let (repo_full, secrecy) = repo_full_with_secrecy(tool_args, ctx);
@@ -889,7 +890,7 @@ pub fn label_response_paths(
                     });
                 }
             } else if tool_name == tool_names::PULL_REQUEST_READ
-                && matches!(method, "get_files" | "get_diff")
+                && matches!(method, method_values::GET_FILES | method_values::GET_DIFF)
             {
                 let (repo_full, secrecy) = repo_full_with_secrecy(tool_args, ctx);
                 let integrity: crate::SharedLabels =
@@ -902,7 +903,10 @@ pub fn label_response_paths(
                     integrity,
                 ));
             } else if tool_name == tool_names::PULL_REQUEST_READ
-                && matches!(method, "get_check_runs" | "get_status")
+                && matches!(
+                    method,
+                    method_values::GET_CHECK_RUNS | method_values::GET_STATUS
+                )
             {
                 let (repo_full, secrecy) = repo_full_with_secrecy(tool_args, ctx);
                 let integrity: crate::SharedLabels = writer_integrity(&repo_full, ctx).into();
@@ -978,11 +982,8 @@ pub fn label_response_paths(
         | tool_names::GET_ISSUE => {
             // Skip per-item labeling for issue_read sub-methods (get_sub_issues,
             // get_labels). Resource-level labels from tool_rules apply.
-            let method = tool_args
-                .get(field_names::METHOD)
-                .and_then(|v| v.as_str())
-                .unwrap_or("");
-            if tool_name == tool_names::ISSUE_READ && method == "get_labels" {
+            let method = dispatched_method(tool_args);
+            if tool_name == tool_names::ISSUE_READ && method == method_values::GET_LABELS {
                 let (repo_full, secrecy) = repo_full_with_secrecy(tool_args, ctx);
                 let (items, items_path) = actual_response
                     .get("labels")

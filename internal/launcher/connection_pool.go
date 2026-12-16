@@ -3,8 +3,6 @@ package launcher
 import (
 	"context"
 	"fmt"
-	"maps"
-	"slices"
 	"sync"
 	"time"
 
@@ -334,7 +332,7 @@ func (p *SessionConnectionPool) List() []ConnectionKey {
 	p.mu.RLock()
 	defer p.mu.RUnlock()
 
-	return slices.Collect(maps.Keys(p.connections))
+	return util.MapKeysSnapshot(p.connections)
 }
 
 // String returns a string representation of the connection key
