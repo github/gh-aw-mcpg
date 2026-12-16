@@ -392,7 +392,7 @@ func (l *Launcher) launchStdioConnection(serverID, sessionID string, serverCfg *
 	l.logLaunchStart(serverID, sessionID, serverCfg, isDirectCommand)
 
 	// Check for environment variable passthrough
-	l.logEnvPassthrough(serverCfg.Args)
+	l.logEnvPassthrough(serverCfg.Args, serverCfg.Env)
 
 	if len(serverCfg.Env) > 0 {
 		log.Printf("[LAUNCHER] Additional env vars: %v", sanitize.RedactSecretMap(serverCfg.Env))

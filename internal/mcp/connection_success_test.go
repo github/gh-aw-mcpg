@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -25,10 +27,33 @@ const stdioServerEnvVar = "GO_TEST_MCP_STDIO_SERVER"
 // stdioServerEnvVar is set, otherwise it runs the package's tests as usual.
 func TestMain(m *testing.M) {
 	if os.Getenv(stdioServerEnvVar) == "1" {
+		if path := os.Getenv("GO_TEST_MCP_ARGS_PATH"); path != "" {
+			if err := os.WriteFile(path, []byte(strings.Join(os.Args[1:], "\n")), 0600); err != nil {
+				os.Exit(1)
+			}
+		}
 		runStdioTestServer()
 		return
 	}
 	os.Exit(m.Run())
+}
+
+func TestNewConnection_EnvOverridesPassthrough(t *testing.T) {
+	t.Setenv("GO_TEST_MCP_PASSTHROUGH", "host")
+	selfExe, err := os.Executable()
+	require.NoError(t, err)
+	path := filepath.Join(t.TempDir(), "args")
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	conn, err := NewConnection(ctx, "env-server", selfExe,
+		[]string{"run", "--env", "GO_TEST_MCP_PASSTHROUGH", "image"},
+		map[string]string{stdioServerEnvVar: "1", "GO_TEST_MCP_ARGS_PATH": path, "GO_TEST_MCP_PASSTHROUGH": "backend"})
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = conn.Close() })
+	data, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Equal(t, "run\n--env\nGO_TEST_MCP_PASSTHROUGH=backend\nimage", string(data))
 }
 
 // runStdioTestServer starts a minimal SDK MCP server bound to stdin/stdout.

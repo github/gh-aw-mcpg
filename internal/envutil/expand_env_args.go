@@ -13,12 +13,17 @@ var logExpand = logger.New("envutil:expand")
 // and calls fn with the index of the -e or --env flag, the variable name, its current
 // process value, and whether the variable exists in the environment.
 func WalkDockerEnvArgs(args []string, fn func(index int, varName, value string, found bool)) {
-	walkPassthrough(args, func(flag, _ int, name, value string, found bool) {
+	WalkDockerEnvArgsWithEnv(args, nil, fn)
+}
+
+// WalkDockerEnvArgsWithEnv uses overrides before the process environment.
+func WalkDockerEnvArgsWithEnv(args []string, overrides map[string]string, fn func(index int, varName, value string, found bool)) {
+	walkPassthroughWithEnv(args, overrides, func(flag, _ int, name, value string, found bool) {
 		fn(flag, name, value, found)
 	})
 }
 
-func walkPassthrough(args []string, fn func(flag, index int, name, value string, found bool)) {
+func walkPassthroughWithEnv(args []string, overrides map[string]string, fn func(flag, index int, name, value string, found bool)) {
 	if runtimeArgs, ok := containerargs.RuntimeArgs(args); ok {
 		args = runtimeArgs
 	}
@@ -26,7 +31,10 @@ func walkPassthrough(args []string, fn func(flag, index int, name, value string,
 		if name == "" || strings.Contains(name, "=") || strings.HasSuffix(name, "*") {
 			return
 		}
-		value, found := LookupEnv(name)
+		value, found := overrides[name]
+		if !found {
+			value, found = LookupEnv(name)
+		}
 		fn(flag, index, name, value, found)
 	})
 }
@@ -37,9 +45,14 @@ func walkPassthrough(args []string, fn func(flag, index int, name, value string,
 // This behavior is intentionally different from config expansion in internal/config/expand.go,
 // which fails hard when a referenced variable is undefined.
 func ExpandEnvArgs(args []string) []string {
+	return ExpandEnvArgsWithEnv(args, nil)
+}
+
+// ExpandEnvArgsWithEnv expands passthroughs using overrides before the process environment.
+func ExpandEnvArgsWithEnv(args []string, overrides map[string]string) []string {
 	logExpand.Printf("Expanding env args: input_count=%d", len(args))
 	result := append([]string{}, args...)
-	walkPassthrough(args, func(_, index int, varName, value string, found bool) {
+	walkPassthroughWithEnv(args, overrides, func(_, index int, varName, value string, found bool) {
 		if found {
 			logExpand.Printf("Expanding env var: name=%s", varName)
 			result[index] += "=" + value

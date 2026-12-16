@@ -176,6 +176,12 @@ func TestContainerRuntimeArgs(t *testing.T) {
 			wantArgs: []string{"run"},
 			wantOK:   true,
 		},
+		{
+			name:     "global option value named run",
+			args:     []string{"--config", "run", "run", "--pull", "always", "--net", "host", "--health-interval", "10s", "-e", "FOO", "image", "-e", "BAR"},
+			wantArgs: []string{"--config", "run", "run", "--pull", "always", "--net", "host", "--health-interval", "10s", "-e", "FOO"},
+			wantOK:   true,
+		},
 	}
 
 	for _, tt := range tests {

@@ -171,6 +171,10 @@ func TestDockerEnvFlagForms(t *testing.T) {
 		{"option value", []string{"--label", "--env=WALK_VAR"}, -1},
 		{"terminator", []string{"--", "--env=WALK_VAR"}, -1},
 		{"image", []string{"run", "image", "-e", "WALK_VAR"}, -1},
+		{"pull value", []string{"run", "--pull", "always", "-e", "WALK_VAR", "image", "-e", "WALK_VAR"}, 4},
+		{"net value", []string{"run", "--net", "host", "-e", "WALK_VAR", "image"}, 4},
+		{"health value", []string{"run", "--health-interval", "10s", "-e", "WALK_VAR", "image"}, 4},
+		{"global option value is run", []string{"--config", "run", "run", "-e", "WALK_VAR", "image"}, 4},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			want := append([]string{}, tt.args...)
@@ -187,6 +191,15 @@ func TestDockerEnvFlagForms(t *testing.T) {
 			assert.Equal(t, want, ExpandEnvArgs(tt.args))
 		})
 	}
+}
+
+func TestExpandEnvArgsWithEnv(t *testing.T) {
+	t.Setenv("OVERRIDE_VAR", "host")
+	t.Setenv("EMPTY_OVERRIDE_VAR", "host")
+	t.Setenv("FALLBACK_VAR", "host")
+	args := []string{"run", "--env", "OVERRIDE_VAR", "--env=EMPTY_OVERRIDE_VAR", "-e", "FALLBACK_VAR", "-e", "OVERRIDE_VAR=explicit", "image"}
+	want := []string{"run", "--env", "OVERRIDE_VAR=backend", "--env=EMPTY_OVERRIDE_VAR=", "-e", "FALLBACK_VAR=host", "-e", "OVERRIDE_VAR=explicit", "image"}
+	assert.Equal(t, want, ExpandEnvArgsWithEnv(args, map[string]string{"OVERRIDE_VAR": "backend", "EMPTY_OVERRIDE_VAR": ""}))
 }
 
 func TestWalkDockerEnvArgs(t *testing.T) {

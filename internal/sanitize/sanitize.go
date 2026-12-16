@@ -273,12 +273,13 @@ func SanitizeArgs(args []string) []string {
 		if option != "-e" && option != "--env" {
 			continue
 		}
+		valueIndex := index
 		if needsNext && index+1 < len(args) {
-			index++
-			assignment = args[index]
+			valueIndex++
+			assignment = args[valueIndex]
 		}
 		if _, value, ok := strings.Cut(assignment, "="); ok {
-			sanitized[index] = strings.TrimSuffix(args[index], value) + RedactSecret(value)
+			sanitized[valueIndex] = strings.TrimSuffix(args[valueIndex], value) + RedactSecret(value)
 		}
 	}
 	return sanitized
