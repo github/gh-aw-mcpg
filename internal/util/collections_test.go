@@ -9,6 +9,23 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestMapKeysSnapshot(t *testing.T) {
+	t.Parallel()
+	assert := assert.New(t)
+
+	var m map[int]string
+	assert.Equal([]int{}, MapKeysSnapshot(m))
+	m = make(map[int]string)
+	assert.Equal([]int{}, MapKeysSnapshot(m))
+
+	m[1], m[2] = "one", "two"
+	keys := MapKeysSnapshot(m)
+	delete(m, 1)
+	m[3] = "three"
+	assert.ElementsMatch([]int{1, 2}, keys)
+	assert.ElementsMatch([]int{2, 3}, MapKeysSnapshot(m))
+}
+
 func TestSortedSetKeys(t *testing.T) {
 	t.Parallel()
 

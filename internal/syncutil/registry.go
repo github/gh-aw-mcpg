@@ -1,6 +1,10 @@
 package syncutil
 
-import "sync"
+import (
+	"sync"
+
+	"github.com/github/gh-aw-mcpg/internal/util"
+)
 
 // Registry is a thread-safe key-value registry.
 type Registry[K comparable, V any] struct {
@@ -60,11 +64,7 @@ func (r *Registry[K, V]) Keys() []K {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 
-	keys := make([]K, 0, len(r.entries))
-	for key := range r.entries {
-		keys = append(keys, key)
-	}
-	return keys
+	return util.MapKeysSnapshot(r.entries)
 }
 
 // Range calls fn for each registered entry. Iteration stops when fn returns false.
