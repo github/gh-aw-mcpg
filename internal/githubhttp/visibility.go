@@ -119,12 +119,8 @@ func ParseRepoVisibility(body io.Reader) (RepoVisibility, error) {
 	if err := decoder.Decode(&repo); err != nil {
 		return "", err
 	}
-	var extra json.RawMessage
-	if err := decoder.Decode(&extra); err != io.EOF {
-		if err != nil {
-			return "", err
-		}
-		return "", fmt.Errorf("unexpected trailing JSON in repo response")
+	if err := util.EnsureJSONEOF(decoder); err != nil {
+		return "", fmt.Errorf("unexpected trailing JSON in repo response: %w", err)
 	}
 
 	switch strings.ToLower(repo.Visibility) {

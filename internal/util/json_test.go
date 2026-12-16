@@ -284,6 +284,26 @@ func TestDeepCloneJSON(t *testing.T) {
 	})
 }
 
+func TestEnsureJSONEOFAfterTokens(t *testing.T) {
+	for _, tt := range []struct {
+		input string
+		want  error
+	}{
+		{"{}\n\t", nil},
+		{"{} null", ErrTrailingJSON},
+		{"{} [", ErrMalformedTrailingJSON},
+	} {
+		t.Run(tt.input, func(t *testing.T) {
+			decoder := json.NewDecoder(strings.NewReader(tt.input))
+			for range 2 {
+				_, err := decoder.Token()
+				require.NoError(t, err)
+			}
+			require.ErrorIs(t, EnsureJSONEOF(decoder), tt.want)
+		})
+	}
+}
+
 func TestDecodeStrictJSON(t *testing.T) {
 	type payload struct {
 		Name string `json:"name"`

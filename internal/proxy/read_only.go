@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"io"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -12,6 +11,7 @@ import (
 
 	"github.com/github/gh-aw-mcpg/internal/logger"
 	"github.com/github/gh-aw-mcpg/internal/restroute"
+	"github.com/github/gh-aw-mcpg/internal/util"
 	"github.com/vektah/gqlparser/v2/ast"
 )
 
@@ -144,8 +144,7 @@ func selectReadOnlyGraphQLOperationParsed(body []byte, parsed *graphQLParseCache
 	if closing != json.Delim('}') {
 		return nil, errReadOnlyDenied
 	}
-	var extra interface{}
-	if err := decoder.Decode(&extra); err != io.EOF {
+	if err := util.EnsureJSONEOF(decoder); err != nil {
 		return nil, errReadOnlyDenied
 	}
 	if request.Query == "" || (operationNamePresent && request.OperationName == "") {
