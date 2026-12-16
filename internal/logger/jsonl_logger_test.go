@@ -1000,6 +1000,32 @@ func TestLogEntry_HappyPath(t *testing.T) {
 	assert.Equal(t, 42, got.Count)
 }
 
+func TestJSONLLoggerLogMessage(t *testing.T) {
+	t.Run("writes entry as JSON line", func(t *testing.T) {
+		logPath := filepath.Join(t.TempDir(), "rpc.jsonl")
+		f, err := os.Create(logPath)
+		require.NoError(t, err)
+
+		jl := &JSONLLogger{logFile: f, encoder: json.NewEncoder(f)}
+		require.NoError(t, jl.LogMessage(&JSONLRPCMessage{Event: "rpc_request", ServerID: "srv", Method: "tools/list"}))
+		require.NoError(t, f.Close())
+
+		data, err := os.ReadFile(logPath)
+		require.NoError(t, err)
+		var got JSONLRPCMessage
+		require.NoError(t, json.Unmarshal(data, &got))
+		assert.Equal(t, "rpc_request", got.Event)
+		assert.Equal(t, "srv", got.ServerID)
+		assert.Equal(t, "tools/list", got.Method)
+	})
+
+	t.Run("returns error when logger is not initialized", func(t *testing.T) {
+		jl := &JSONLLogger{}
+		err := jl.LogMessage(&JSONLRPCMessage{Event: "rpc_request"})
+		assert.ErrorContains(t, err, "not initialized")
+	})
+}
+
 // TestLogEntry_ConcurrentAccess verifies that logEntry is safe to call from
 // multiple goroutines at the same time — the mutex must prevent data races.
 func TestLogEntry_ConcurrentAccess(t *testing.T) {
