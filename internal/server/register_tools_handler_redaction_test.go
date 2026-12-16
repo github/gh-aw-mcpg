@@ -276,47 +276,10 @@ func TestRegisterToolsFromBackend_HandlerInvocation_Redaction(t *testing.T) {
 // registerToolsFromBackendContext (internal/server/tool_registry.go) and
 // confirms the jq filter is actually applied to the backend's tool result.
 func TestRegisterToolsFromBackend_ToolResponseFilterWrapsHandler(t *testing.T) {
-	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var req map[string]interface{}
-		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-			w.WriteHeader(http.StatusBadRequest)
-			return
-		}
-		method, _ := req["method"].(string)
-		w.Header().Set("Content-Type", "application/json")
-		switch method {
-		case "initialize":
-			_ = json.NewEncoder(w).Encode(map[string]interface{}{
-				"jsonrpc": "2.0", "id": req["id"],
-				"result": map[string]interface{}{
-					"protocolVersion": "2024-11-05",
-					"capabilities":    map[string]interface{}{},
-					"serverInfo":      map[string]interface{}{"name": "filter-backend", "version": "1.0"},
-				},
-			})
-		case "tools/list":
-			_ = json.NewEncoder(w).Encode(map[string]interface{}{
-				"jsonrpc": "2.0", "id": req["id"],
-				"result": map[string]interface{}{
-					"tools": []map[string]interface{}{
-						{
-							"name":        "search",
-							"description": "search tool",
-							"inputSchema": map[string]interface{}{"type": "object", "properties": map[string]interface{}{}},
-						},
-					},
-				},
-			})
-		case "tools/call":
-			_ = json.NewEncoder(w).Encode(map[string]interface{}{
-				"jsonrpc": "2.0", "id": req["id"],
-				"result": map[string]interface{}{
-					"content": []map[string]interface{}{{"type": "text", "text": "raw result"}},
-					"items":   []string{"a", "b", "c"},
-				},
-			})
-		}
-	}))
+	backend := newPlainToolBackend(t, "search", map[string]any{
+		"content": []map[string]any{{"type": "text", "text": "raw result"}},
+		"items":   []string{"a", "b", "c"},
+	})
 	defer backend.Close()
 
 	cfg := &config.Config{

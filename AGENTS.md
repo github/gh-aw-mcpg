@@ -511,18 +511,13 @@ DEBUG_COLORS=0 DEBUG=* ./awmg --config config.toml
 
 ## SDK Upgrade Process
 
-The [v1.8.0 release review](https://github.com/modelcontextprotocol/go-sdk/releases/tag/v1.8.0)
-retains the existing `go.mod` pin; no transport or session configuration changes are required.
-The gateway already configures stateful `StreamableHTTPOptions` with a session timeout and
-logger in `internal/server/middleware.go`. The 2026-11-30 review retains v1.8.0;
-[v1.9.0](https://github.com/modelcontextprotocol/go-sdk/releases/tag/v1.9.0) was released
-later that day, and upgrading is deferred pending review of its prompt validation change.
-Re-run the canaries below when evaluating v1.9.x
-or any other SDK upgrade, and keep tracking upstream for a supported argument-validation
+The gateway pins [v1.9.1](https://github.com/modelcontextprotocol/go-sdk/releases/tag/v1.9.1),
+which fixes a v1.9.0 regression decoding JSON numbers like `3.0` and `1e2` into Go
+integer tool arguments. Re-run the canaries below on every SDK upgrade and keep
+tracking upstream for a supported argument-validation
 bypass (see `internal/server/tool_registry_helpers.go`).
 
-The 2026-11-04 review keeps v1.8.0 pinned and applies `ServerOptions.SetCacheable`
-in `newSDKServer`: all cacheable list/read results use `cacheScope: "private"`,
+`newSDKServer` applies `ServerOptions.SetCacheable`: all cacheable list/read results use `cacheScope: "private"`,
 including backend results marked public, because visibility may depend on identity
 or DIFC labels. TTL hints are preserved. `TestNewSDKServer_PrivateCacheScope`
 checks this policy through an SDK client session.
@@ -539,20 +534,17 @@ remain usable after idle intervals. Re-run it before upgrades that change `Ping`
 semantics. No custom keepalive implementation is needed.
 
 `TestPromptArgumentValidationCanary` checks that backend prompt argument metadata
-is preserved and that `prompts/get` forwards missing required arguments to the backend
-on v1.8.0. SDK v1.9.0 rejects these requests with `-32602` before invoking the
-handler. Before upgrading, explicitly review this client-visible change rather than
-silently enabling the temporary `disablepromptargsvalidation=1` opt-out.
+is preserved. Unlike v1.8.0, the gateway now rejects `prompts/get` requests missing
+required arguments with `-32602` before forwarding. Do not enable the temporary
+`disablepromptargsvalidation=1` opt-out.
 
-`CommandTransport` does not expose `MaxLineLength` in v1.8.0, but its inbound
-JSON-RPC frames already use the SDK's `DefaultMaxLineLength` (16 MiB), matching
-the gateway's HTTP `MaxEventSize` limit. No custom transport is needed.
-The v1.9.0-pre.1 additions `CommandTransport.MaxLineLength` and
-`StreamableHTTPOptions.StreamKeepAlive` are deferred until a separately reviewed stable upgrade.
-At that point, evaluate SSE keepalive comments for long tool calls behind
+`CommandTransport.MaxLineLength` still defaults to 16 MiB, matching the gateway's
+HTTP `MaxEventSize` limit. Evaluate setting it explicitly and enabling
+`StreamableHTTPOptions.StreamKeepAlive` separately. SSE keepalive comments may
+help long tool calls behind
 idle-timeout proxies; they are distinct from client keepalive pings.
 No `MCPGODEBUG` settings were found in the repository during this review.
-Before v1.9.x, recheck deployment environments for all `MCPGODEBUG` options
+Check deployment environments for obsolete `MCPGODEBUG` options
 scheduled for removal in v1.9.0, including those added in v1.7.0:
 `customresnotfounderrcode`, `hintomitempty`, `allowsessionsinstateless`,
 `nomethodnotfoundcodeinerror`, `noprotocolerrorbody`, `nowrapinvalidparams`,
@@ -570,14 +562,15 @@ Before upgrading `github.com/modelcontextprotocol/go-sdk`, verify these tests st
 | `TestDisableStandaloneSSECanary` | `internal/mcp/http_transport_test.go` | POST-only backends do not receive an unsolicited standalone SSE GET |
 | `TestKeepAliveProtocolCanary` | `internal/mcp/http_connection_test.go` | Legacy keepalive pings do not run on discovery-based `2026-07-28` sessions |
 | `TestArgumentValidationBypassCanary` | `internal/server/tool_registry_test.go` | `Server.AddTool` (method receiver) skips argument validation, allowing draft-07 schemas from backends |
-| `TestPromptArgumentValidationCanary` | `internal/server/register_prompts_test.go` | Missing required prompt arguments reach the backend on v1.8.0; detects SDK-side rejection on upgrade |
+| `TestIntegerArgumentCanary` | `internal/server/tool_registry_test.go` | Integral decimal and exponent arguments reach a typed backend as integers |
+| `TestPromptArgumentValidationCanary` | `internal/server/register_prompts_test.go` | Missing required prompt arguments fail with `-32602`; valid requests reach the backend |
 | `TestNewSDKServer_PrivateCacheScope` | `internal/server/http_server_test.go` | Cache scope stays private even when backend results are public |
 
 Run them explicitly after bumping the version:
 
 ```bash
 go test ./internal/mcp/      -run 'TestMaxRetriesSentinelCanary|TestDisableStandaloneSSECanary|TestKeepAliveProtocolCanary|TestNewHTTPConnection_RejectsRedirects' -v
-go test ./internal/server/   -run 'TestArgumentValidationBypassCanary|TestPromptArgumentValidationCanary|TestNewSDKServer_PrivateCacheScope' -v
+go test ./internal/server/   -run 'TestArgumentValidationBypassCanary|TestIntegerArgumentCanary|TestPromptArgumentValidationCanary|TestNewSDKServer_PrivateCacheScope' -v
 ```
 
 If any canary fails after an upgrade, **stop and investigate** before merging:

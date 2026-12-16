@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -1125,6 +1127,71 @@ func TestArgumentValidationBypassCanary(t *testing.T) {
 			"registerToolWithoutValidation needs to be updated")
 	assert.False(result.IsError)
 	assert.True(handlerCalled.Load(), "Handler must be called even when arguments violate the schema")
+}
+
+// TestIntegerArgumentCanary covers the SDK v1.9.0 regression decoding integral JSON numbers.
+func TestIntegerArgumentCanary(t *testing.T) {
+	require := require.New(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+
+	type input struct {
+		Count int `json:"count"`
+	}
+	backend := newSDKServer("numbers", logUnified)
+	sdk.AddTool(backend, &sdk.Tool{Name: "count"}, func(_ context.Context, _ *sdk.CallToolRequest, in input) (*sdk.CallToolResult, any, error) {
+		return &sdk.CallToolResult{Content: []sdk.Content{&sdk.TextContent{Text: fmt.Sprint(in.Count)}}}, nil, nil
+	})
+	httpBackend := httptest.NewServer(sdk.NewStreamableHTTPHandler(func(*http.Request) *sdk.Server {
+		return backend
+	}, nil))
+	defer httpBackend.Close()
+
+	postRaw := func(body, sessionID string) (*http.Response, string) {
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, httpBackend.URL, strings.NewReader(body))
+		require.NoError(err)
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Accept", "application/json, text/event-stream")
+		if sessionID != "" {
+			req.Header.Set("Mcp-Session-Id", sessionID)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		require.NoError(err)
+		defer resp.Body.Close()
+		responseBody, err := io.ReadAll(resp.Body)
+		require.NoError(err)
+		require.Equal(http.StatusOK, resp.StatusCode, string(responseBody))
+		return resp, string(responseBody)
+	}
+
+	initializeBody := `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"integer-canary","version":"1.0"}}}`
+	initializeResponse, _ := postRaw(initializeBody, "")
+	backendSessionID := initializeResponse.Header.Get("Mcp-Session-Id")
+	require.NotEmpty(backendSessionID, "direct SDK initialization must create a session")
+	for raw, want := range map[string]string{`{"count":3.0}`: `"text":"3"`, `{"count":1e2}`: `"text":"100"`} {
+		callBody := `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"count","arguments":` + raw + `}}`
+		_, responseBody := postRaw(callBody, backendSessionID)
+		require.Contains(responseBody, want, raw)
+	}
+
+	us, err := NewUnified(ctx, &config.Config{Servers: map[string]*config.ServerConfig{
+		"numbers": {Type: "http", URL: httpBackend.URL},
+	}})
+	require.NoError(err)
+	defer us.Close()
+	require.NoError(us.ensureToolsRegistered(ctx, "numbers"))
+	handler := us.GetToolHandler("numbers", "count")
+	require.NotNil(handler)
+	for raw, want := range map[string]string{`{"count":3.0}`: "3", `{"count":1e2}`: "100"} {
+		result, _, err := handler(ctx, &sdk.CallToolRequest{
+			Params: &sdk.CallToolParamsRaw{Name: "numbers___count", Arguments: json.RawMessage(raw)},
+		}, nil)
+		require.NoError(err, raw)
+		require.NotNil(result)
+		require.False(result.IsError, raw)
+		require.Len(result.Content, 1)
+		assert.Equal(t, &sdk.TextContent{Text: want}, result.Content[0], raw)
+	}
 }
 
 // TestEnsureToolsRegistered covers the caching, "not configured", retry-deferral, and

@@ -14,6 +14,7 @@ import (
 	"github.com/github/gh-aw-mcpg/internal/guard"
 	"github.com/github/gh-aw-mcpg/internal/launcher"
 	"github.com/github/gh-aw-mcpg/internal/mcp"
+	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -462,8 +463,7 @@ func TestRegisterPromptsFromBackend_PromptHandlerInvocation(t *testing.T) {
 	assert.Equal(t, "Ada", gotPromptsGetArgs["name"])
 }
 
-// TestPromptArgumentValidationCanary locks in v1.8.0 forwarding behavior. SDK v1.9.0
-// rejects missing required arguments before invoking the gateway's prompt handler.
+// TestPromptArgumentValidationCanary checks SDK validation before backend forwarding.
 func TestPromptArgumentValidationCanary(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -534,7 +534,15 @@ func TestPromptArgumentValidationCanary(t *testing.T) {
 				Name:      "prompts-server___greet",
 				Arguments: tt.args,
 			})
-			require.NoError(err, "SDK prompt validation changed; review prompts/get behavior before upgrading")
+			if _, supplied := tt.args["name"]; !supplied {
+				var rpcErr *jsonrpc.Error
+				require.ErrorAs(err, &rpcErr)
+				assert.Equal(int64(jsonrpc.CodeInvalidParams), rpcErr.Code)
+				assert.Contains(rpcErr.Message, "prompts-server___greet")
+				assert.Empty(calls)
+				return
+			}
+			require.NoError(err)
 			require.NotNil(result)
 			assert.Equal("Backend handled the prompt", result.Description)
 			require.Len(result.Messages, 1)
@@ -542,11 +550,7 @@ func TestPromptArgumentValidationCanary(t *testing.T) {
 			require.Len(calls, 1, "prompts/get must reach the backend")
 			got := <-calls
 			assert.Equal("greet", got.Name)
-			if len(tt.args) == 0 {
-				assert.Empty(got.Arguments)
-			} else {
-				assert.Equal(tt.args, got.Arguments)
-			}
+			assert.Equal(tt.args, got.Arguments)
 		})
 	}
 }

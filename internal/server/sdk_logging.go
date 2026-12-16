@@ -23,11 +23,16 @@ var logSDK = logger.New("server:sdk-frontend")
 // redaction decision as the inner sinks; a nil us (tests, non-gateway callers) simply
 // falls back to the process-wide redaction mode.
 func WithSDKLogging(handler http.Handler, mode string, us *UnifiedServer) http.Handler {
+	return withSDKLogging(handler, mode, us, false)
+}
+
+func withSDKLogging(handler http.Handler, mode string, us *UnifiedServer, authEnabled bool) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		startTime := time.Now()
 
-		// Extract session info for logging context
-		sessionID := extractSessionIDFromRequest(r)
+		// The SDK may copy the request, so resolve the same identity as the session
+		// callback before logging either body rather than relying on context mutation.
+		sessionID := resolveRequestIdentity(r, authEnabled)
 		mcpSessionID := r.Header.Get("Mcp-Session-Id")
 		redactPayload := sanitize.ShouldRedactPayload(us.isEnclaveSession(sessionID))
 

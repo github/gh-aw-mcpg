@@ -1,12 +1,20 @@
 package server
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
+	"github.com/github/gh-aw-mcpg/internal/config"
+	"github.com/github/gh-aw-mcpg/internal/tracing"
+	"github.com/github/gh-aw-mcpg/internal/util"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.opentelemetry.io/otel"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 )
 
 // TestWithOTELTracing_PassesRequestToInnerHandler verifies that WithOTELTracing
@@ -238,6 +246,60 @@ func TestWithOTELTracing_EmptyTag(t *testing.T) {
 	}, "empty tag should not cause a panic")
 
 	assert.Equal(t, http.StatusOK, w.Code)
+}
+
+func TestWithOTELTracing_AuthenticatedIdentityThroughSDKHandler(t *testing.T) {
+	const (
+		authenticatedID = "authenticated-agent"
+		spoofedID       = "spoofed-agent"
+	)
+
+	exporter := tracetest.NewInMemoryExporter()
+	tp := sdktrace.NewTracerProvider(
+		sdktrace.WithSyncer(exporter),
+		sdktrace.WithSampler(sdktrace.AlwaysSample()),
+	)
+	previousProvider := otel.GetTracerProvider()
+	otel.SetTracerProvider(tp)
+	t.Cleanup(func() {
+		otel.SetTracerProvider(previousProvider)
+		_ = tp.Shutdown(context.Background())
+	})
+
+	us, err := NewUnified(context.Background(), &config.Config{})
+	require.NoError(t, err)
+	defer us.Close()
+
+	handler := CreateHTTPServerForMCP("", us, []string{authenticatedID}, "").Handler
+	body := `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"test","version":"1.0"}}}`
+	req := httptest.NewRequest(http.MethodPost, "/mcp", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json, text/event-stream")
+	req.Header.Set("Authorization", authenticatedID)
+	req.Header.Set("X-Agent-ID", spoofedID)
+	w := httptest.NewRecorder()
+	handler.ServeHTTP(w, req)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+
+	var gatewaySpan *tracetest.SpanStub
+	for _, span := range exporter.GetSpans() {
+		if span.Name == "gateway.request" {
+			spanCopy := span
+			gatewaySpan = &spanCopy
+			break
+		}
+	}
+	require.NotNil(t, gatewaySpan, "real SDK handler must create a gateway.request span")
+
+	var conversationID string
+	for _, attr := range gatewaySpan.Attributes {
+		if attr.Key == tracing.GenAIConversationID {
+			conversationID = attr.Value.AsString()
+			break
+		}
+	}
+	assert.Equal(t, util.HashIdentifierForLog(authenticatedID), conversationID)
+	assert.NotEqual(t, util.HashIdentifierForLog(spoofedID), conversationID)
 }
 
 // TestWithOTELTracing_InnerHandlerError verifies that when the inner handler
