@@ -311,7 +311,7 @@ func TestCallBackendTool_FinalConvertResultError(t *testing.T) {
 		"content": []interface{}{"not-a-map-content-item"},
 		"isError": false,
 	}
-	backend := newBackendWithToolResponse(t, "malformed_tool", malformedResponse)
+	backend := newPlainToolBackend(t, "malformed_tool", malformedResponse)
 	defer backend.Close()
 
 	g := &difcTestGuard{

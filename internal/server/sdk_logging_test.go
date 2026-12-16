@@ -630,6 +630,25 @@ func TestWithSDKLogging_EnclaveSession_ToolNotFoundError_StillRedacted(t *testin
 	assert.NotContains(t, logOutput, "private-repo/secret-name")
 }
 
+func TestSDKLoggingUsesAuthenticatedIdentityBeforeSessionSetup(t *testing.T) {
+	us := newMinimalUnifiedServerForGuardTest(&config.Config{
+		Gateway: &config.GatewayConfig{
+			AgentPolicies: map[string]*config.AgentPolicy{"enclave-agent": {Enclave: true}},
+		},
+	})
+	body := []byte("{invalid private payload")
+	req := httptest.NewRequest(http.MethodPost, "/mcp", bytes.NewReader(body))
+	req.Header.Set("Authorization", "enclave-agent")
+	req.Header.Set("X-Agent-ID", "public-agent")
+	handler := wrapWithMiddleware(http.NotFoundHandler(), "test", us, []string{"enclave-agent"}, "")
+
+	output := captureSDKLog(t, func() {
+		handler.ServeHTTP(httptest.NewRecorder(), req)
+	})
+	assert.Contains(t, output, "Raw body: "+sanitize.RedactedPayloadText(body))
+	assert.NotContains(t, output, "private payload")
+}
+
 // TestWithSDKLogging_EnclaveAgentSession_InvalidRequestBodyRedacted verifies
 // that when the request's session ID resolves to an enclave-scoped agent
 // policy (via us.isEnclaveSession), a malformed JSON-RPC request body is

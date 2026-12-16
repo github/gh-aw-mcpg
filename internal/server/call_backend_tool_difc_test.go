@@ -89,6 +89,18 @@ func newBackendWithToolResponse(t *testing.T, toolName string, toolResponse inte
 
 func newBackendWithToolResponseAndCounter(t *testing.T, toolName string, toolResponse interface{}, callCount *atomic.Int32) *httptest.Server {
 	t.Helper()
+	return newToolBackendWithProtocol(t, toolName, toolResponse, callCount, "2024-11-05")
+}
+
+// Omit protocol negotiation to force plain JSON-RPC for tests that require raw
+// result maps rather than SDK-decoded CallToolResults.
+func newPlainToolBackend(t *testing.T, toolName string, toolResponse any) *httptest.Server {
+	t.Helper()
+	return newToolBackendWithProtocol(t, toolName, toolResponse, nil, "")
+}
+
+func newToolBackendWithProtocol(t *testing.T, toolName string, toolResponse any, callCount *atomic.Int32, protocol string) *httptest.Server {
+	t.Helper()
 	respBytes, err := json.Marshal(toolResponse)
 	require.NoError(t, err)
 	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -104,7 +116,7 @@ func newBackendWithToolResponseAndCounter(t *testing.T, toolName string, toolRes
 			_ = json.NewEncoder(w).Encode(map[string]interface{}{
 				"jsonrpc": "2.0", "id": req["id"],
 				"result": map[string]interface{}{
-					"protocolVersion": "2024-11-05",
+					"protocolVersion": protocol,
 					"capabilities":    map[string]interface{}{},
 					"serverInfo":      map[string]interface{}{"name": "test-backend", "version": "1.0"},
 				},
