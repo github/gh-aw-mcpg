@@ -767,7 +767,7 @@ fn integrity_for_level(level: &str, scope: &str, ctx: &PolicyContext) -> Vec<Str
 /// - Inspects at most `MAX_REACTIONS_TO_CHECK` reactions to bound API call count.
 /// - When `reactions` data is present but contains no per-user nodes (gateway mode),
 ///   emits a warning at most once per process lifetime and returns `false`.
-pub(crate) fn has_maintainer_reaction_with_callback(
+fn has_maintainer_reaction_with_callback(
     item: &Value,
     repo_full_name: &str,
     reaction_list: &[String],
@@ -907,11 +907,7 @@ pub(crate) fn has_maintainer_reaction_with_callback(
 ///
 /// Uses the production backend callback. Respects `PolicyContext.endorsement_reactions`
 /// and `PolicyContext.endorser_min_integrity`.
-pub(crate) fn has_maintainer_endorsement(
-    item: &Value,
-    repo_full_name: &str,
-    ctx: &PolicyContext,
-) -> bool {
+fn has_maintainer_endorsement(item: &Value, repo_full_name: &str, ctx: &PolicyContext) -> bool {
     has_maintainer_reaction_with_callback(
         item,
         repo_full_name,
@@ -927,11 +923,7 @@ pub(crate) fn has_maintainer_endorsement(
 ///
 /// Uses the production backend callback. Respects `PolicyContext.disapproval_reactions`
 /// and `PolicyContext.endorser_min_integrity`.
-pub(crate) fn has_maintainer_disapproval(
-    item: &Value,
-    repo_full_name: &str,
-    ctx: &PolicyContext,
-) -> bool {
+fn has_maintainer_disapproval(item: &Value, repo_full_name: &str, ctx: &PolicyContext) -> bool {
     has_maintainer_reaction_with_callback(
         item,
         repo_full_name,
@@ -1149,7 +1141,7 @@ pub(crate) fn repo_visibility_secrecy(
 
 /// Extract repository identifiers and their visibility-derived shared secrecy labels.
 #[cfg(test)]
-pub(crate) fn repo_info_with_secrecy(
+fn repo_info_with_secrecy(
     tool_args: &Value,
     ctx: &PolicyContext,
 ) -> (String, String, String, crate::SharedLabels) {
@@ -1286,7 +1278,7 @@ pub(crate) fn skip_issue_read_per_item_labeling(tool_name: &str, method: &str) -
     is_non_get_read_sub_method(tool_name, tool_names::ISSUE_READ, method)
         && !matches!(
             method,
-            method_values::GET_COMMENTS | "get_sub_issues" | "get_labels"
+            method_values::GET_COMMENTS | method_values::GET_SUB_ISSUES | method_values::GET_LABELS
         )
 }
 
@@ -1772,7 +1764,7 @@ pub(crate) fn merged_integrity(scope: &str, ctx: &PolicyContext) -> Vec<String> 
     )
 }
 
-pub(crate) fn integrity_rank(scope: &str, labels: &[String], ctx: &PolicyContext) -> u8 {
+fn integrity_rank(scope: &str, labels: &[String], ctx: &PolicyContext) -> u8 {
     integrity_rank_normalized(&normalize_scope(scope, ctx), labels)
 }
 
@@ -2031,11 +2023,7 @@ pub(crate) fn is_pr_merged(item: &Value) -> bool {
 /// Trusted first-party GitHub bots and any gateway-configured trusted bots are
 /// elevated to approved (writer) integrity regardless of their author_association value.
 /// Users in the trusted_users list are also elevated to approved integrity.
-pub(crate) fn author_association_floor(
-    item: &Value,
-    scope: &str,
-    ctx: &PolicyContext,
-) -> Vec<String> {
+fn author_association_floor(item: &Value, scope: &str, ctx: &PolicyContext) -> Vec<String> {
     let author_login = extract_author_login(item);
     if !author_login.is_empty() && is_any_trusted_actor(author_login, ctx) {
         return writer_integrity(scope, ctx);
@@ -2054,7 +2042,7 @@ pub(crate) fn author_association_floor(
 /// - admin, maintain, write => approved (writer integrity)
 /// - triage, read => unapproved (reader integrity)
 /// - none, missing => none
-pub(crate) fn collaborator_permission_floor(
+fn collaborator_permission_floor(
     scope: &str,
     permission: Option<&str>,
     ctx: &PolicyContext,

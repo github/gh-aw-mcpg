@@ -73,9 +73,6 @@ func init() {
 	// (cobra sorts alphabetically by default, overriding AddGroup ordering).
 	cobra.EnableCommandSorting = false
 
-	// Set custom error prefix for better branding
-	rootCmd.SetErrPrefix("MCPG Error:")
-
 	// Provide user-friendly flag parse error messages that include the usage hint
 	rootCmd.SetFlagErrorFunc(func(cmd *cobra.Command, err error) error {
 		return fmt.Errorf("%w\nSee '%s --help' for usage", err, cmd.CommandPath())

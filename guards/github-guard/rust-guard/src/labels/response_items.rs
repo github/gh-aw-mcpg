@@ -12,7 +12,8 @@
 
 use super::apply_tool_labels;
 use super::constants::{
-    desc_prefix, desc_pull_request, field_names, scope_names, tool_names, UNKNOWN_LABEL_FALLBACK,
+    desc_prefix, desc_pull_request, field_names, method_values, scope_names, tool_names,
+    UNKNOWN_LABEL_FALLBACK,
 };
 use super::extract_mcp_response;
 use super::helpers::*;
@@ -264,14 +265,13 @@ pub fn label_response_items(
         | tool_names::SEARCH_PULL_REQUESTS_FF_FIELDS_PARAM
         | tool_names::PULL_REQUEST_READ
         | tool_names::GET_PULL_REQUEST => {
-            let method = tool_args
-                .get(field_names::METHOD)
-                .and_then(|v| v.as_str())
-                .unwrap_or("");
+            let method = get_str_or(tool_args, field_names::METHOD, "");
             if tool_name == tool_names::PULL_REQUEST_READ
                 && matches!(
                     method,
-                    "get_comments" | "get_reviews" | "get_review_comments"
+                    method_values::GET_COMMENTS
+                        | method_values::GET_REVIEWS
+                        | method_values::GET_REVIEW_COMMENTS
                 )
             {
                 let items = extract_items_slice(&actual_response, "items");
@@ -288,7 +288,9 @@ pub fn label_response_items(
                         },
                     });
                 }
-            } else if tool_name == tool_names::PULL_REQUEST_READ && method == "get_commits" {
+            } else if tool_name == tool_names::PULL_REQUEST_READ
+                && method == method_values::GET_COMMITS
+            {
                 let items = extract_items_slice(&actual_response, "items");
                 let (repo_full, secrecy) = repo_full_with_secrecy(tool_args, ctx);
                 let repo_private = repo_visibility_private_for_repo_id(&repo_full);
@@ -316,7 +318,7 @@ pub fn label_response_items(
                     });
                 }
             } else if tool_name == tool_names::PULL_REQUEST_READ
-                && matches!(method, "get_files" | "get_diff")
+                && matches!(method, method_values::GET_FILES | method_values::GET_DIFF)
             {
                 let (repo_full, secrecy) = repo_full_with_secrecy(tool_args, ctx);
                 let integrity: SharedLabels =
@@ -424,10 +426,7 @@ pub fn label_response_items(
             // For issue_read sub-methods that return non-issue objects (e.g.
             // get_sub_issues, get_labels), skip per-item labeling.
             // Resource-level labels from tool_rules provide correct issue-scoped integrity.
-            let method = tool_args
-                .get(field_names::METHOD)
-                .and_then(|v| v.as_str())
-                .unwrap_or("");
+            let method = get_str_or(tool_args, field_names::METHOD, "");
             if skip_issue_read_per_item_labeling(tool_name, method) {
                 // Fall through — use resource-level labels from tool_rules
             } else {

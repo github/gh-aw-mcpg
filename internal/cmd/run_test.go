@@ -216,7 +216,7 @@ func runWithStdin(t *testing.T, content string) error {
 }
 
 // runAndExpectGracefulShutdown starts runFn in a background goroutine, waits
-// briefly for the server to finish starting up (config load, wasm cache
+// for the server to finish starting up (config load, wasm cache
 // setup, server construction, listener bind), then cancels ctx and asserts
 // that runFn returns nil within the shutdown window. Centralizing this
 // start/cancel/await pattern avoids duplicating the same errCh/select
@@ -230,7 +230,7 @@ func runAndExpectGracefulShutdown(t *testing.T, cancel context.CancelFunc, runFn
 		errCh <- runFn()
 	}()
 
-	time.Sleep(200 * time.Millisecond)
+	time.Sleep(time.Second)
 	cancel()
 
 	select {

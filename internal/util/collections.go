@@ -16,7 +16,7 @@ func ShallowCloneMap[K comparable, V any](m map[K]V) map[K]V {
 }
 
 // MapKeysSnapshot returns a non-nil slice of m's keys in unspecified order.
-// The caller must prevent concurrent writes while the keys are copied.
+// Callers must prevent concurrent writes to m during the call.
 func MapKeysSnapshot[K comparable, V any](m map[K]V) []K {
 	keys := make([]K, 0, len(m))
 	for k := range m {

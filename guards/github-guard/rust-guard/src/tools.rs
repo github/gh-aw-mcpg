@@ -266,12 +266,12 @@ pub(crate) fn is_delete_operation(tool_name: &str) -> bool {
 }
 
 /// Check if a tool is a lock operation
-pub(crate) fn is_lock_operation(tool_name: &str) -> bool {
+fn is_lock_operation(tool_name: &str) -> bool {
     tool_name.starts_with(LOCK_PREFIX)
 }
 
 /// Check if a tool is an unlock operation
-pub(crate) fn is_unlock_operation(tool_name: &str) -> bool {
+fn is_unlock_operation(tool_name: &str) -> bool {
     tool_name.starts_with(UNLOCK_PREFIX)
 }
 

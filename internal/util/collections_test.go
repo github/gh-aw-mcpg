@@ -24,6 +24,9 @@ func TestMapKeysSnapshot(t *testing.T) {
 	m[3] = "three"
 	assert.ElementsMatch([]int{1, 2}, keys)
 	assert.ElementsMatch([]int{2, 3}, MapKeysSnapshot(m))
+	clear(m)
+	assert.ElementsMatch([]int{1, 2}, keys)
+	assert.Equal([]int{}, MapKeysSnapshot(m))
 }
 
 func TestSortedSetKeys(t *testing.T) {
