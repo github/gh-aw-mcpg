@@ -694,6 +694,11 @@ func TestSanitizeArgs(t *testing.T) {
 			expected: []string{"run", "--rm", "-i", "image:latest"},
 		},
 		{
+			name:     "container command env values after option terminator",
+			input:    []string{"run", "--", "image", "-e", "A=abcdefgh", "--env=B=abcdefgh"},
+			expected: []string{"run", "--", "image", "-e", "A=abcd...", "--env=B=abcd..."},
+		},
+		{
 			name:     "long and clustered env flags",
 			input:    []string{"--env", "A=abcdefgh", "--env=B=abcdef=gh", "-ieC=abcdefgh", "-ie", "D=abcdefgh"},
 			expected: []string{"--env", "A=abcd...", "--env=B=abcd...", "-ieC=abcd...", "-ie", "D=abcd..."},

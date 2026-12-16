@@ -267,10 +267,19 @@ func SanitizeArgs(args []string) []string {
 	}
 
 	sanitized := slices.Clone(args)
-	containerargs.WalkEnv(args, func(_, index int, assignment string) {
+	// Redact even after --: container commands can also carry sensitive flags.
+	for index := 0; index < len(args); index++ {
+		option, assignment, needsNext := containerargs.ParseOption(args[index])
+		if option != "-e" && option != "--env" {
+			continue
+		}
+		if needsNext && index+1 < len(args) {
+			index++
+			assignment = args[index]
+		}
 		if _, value, ok := strings.Cut(assignment, "="); ok {
 			sanitized[index] = strings.TrimSuffix(args[index], value) + RedactSecret(value)
 		}
-	})
+	}
 	return sanitized
 }

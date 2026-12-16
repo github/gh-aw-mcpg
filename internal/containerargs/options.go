@@ -24,14 +24,8 @@ func RuntimeArgs(args []string) ([]string, bool) {
 		if arg == "--" {
 			return args[:i+1], i+1 < len(args)
 		}
-		if strings.HasPrefix(arg, "--") {
-			if !strings.Contains(arg, "=") && containerRunOptionTakesValue[arg] {
-				i++
-			}
-			continue
-		}
 		if strings.HasPrefix(arg, "-") {
-			_, _, needsNext := shortContainerOptionValue(arg)
+			_, _, needsNext := ParseOption(arg)
 			if needsNext {
 				i++
 			}
@@ -42,10 +36,14 @@ func RuntimeArgs(args []string) ([]string, bool) {
 	return nil, false
 }
 
-// shortContainerOptionValue finds the first value-taking flag in a short-option
-// cluster. Everything after that flag is its value, not another option.
-func shortContainerOptionValue(arg string) (option, value string, needsNext bool) {
-	if !strings.HasPrefix(arg, "-") || strings.HasPrefix(arg, "--") {
+// ParseOption returns a long option or the first value-taking flag in a short
+// cluster, its attached value, and whether it consumes the next argument.
+func ParseOption(arg string) (option, value string, needsNext bool) {
+	if strings.HasPrefix(arg, "--") {
+		option, value, attached := strings.Cut(arg, "=")
+		return option, value, !attached && containerRunOptionTakesValue[option]
+	}
+	if !strings.HasPrefix(arg, "-") {
 		return "", "", false
 	}
 	for i := 1; i < len(arg); i++ {
@@ -68,11 +66,7 @@ func WalkEnv(args []string, visit func(flag, index int, assignment string)) (fil
 		if arg == "--" {
 			break
 		}
-		option, value, attached := strings.Cut(arg, "=")
-		needsNext := !attached && containerRunOptionTakesValue[option]
-		if !strings.HasPrefix(arg, "--") {
-			option, value, needsNext = shortContainerOptionValue(arg)
-		}
+		option, value, needsNext := ParseOption(arg)
 		if needsNext && i+1 < len(args) {
 			i++
 			value = args[i]
