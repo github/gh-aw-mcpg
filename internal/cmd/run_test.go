@@ -10,6 +10,7 @@ import (
 
 	"github.com/github/gh-aw-mcpg/internal/difc"
 	"github.com/github/gh-aw-mcpg/internal/proxy"
+	"github.com/github/gh-aw-mcpg/internal/testutil/mcptest"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 	"github.com/stretchr/testify/assert"
@@ -292,8 +293,14 @@ func resetRunFlagsForTest(t *testing.T) {
 	})
 }
 
-// writeMinimalConfigFile writes a minimal valid TOML config (no backend
-// servers) to a temp file and returns its path.
+func testBackendURL(t *testing.T) string {
+	t.Helper()
+	backend := mcptest.NewHTTPBackend(nil)
+	t.Cleanup(backend.Close)
+	return backend.URL
+}
+
+// writeMinimalConfigFile writes a minimal valid TOML config to a temp file.
 func writeMinimalConfigFile(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -304,7 +311,7 @@ agent_id = "test-agent-id"
 
 [servers.testserver]
 type = "http"
-url = "http://127.0.0.1:1"
+url = "` + testBackendURL(t) + `"
 `
 	require.NoError(t, os.WriteFile(path, []byte(content), 0o600))
 	return path
@@ -482,7 +489,7 @@ servers = ["testserver"]
 
 [servers.testserver]
 type = "http"
-url = "http://127.0.0.1:1"
+url = "` + testBackendURL(t) + `"
 `
 	require.NoError(t, os.WriteFile(path, []byte(content), 0o600))
 
@@ -573,7 +580,7 @@ func TestRun_ConfigFromStdin(t *testing.T) {
 		"mcpServers": {
 			"testserver": {
 				"type": "http",
-				"url": "http://127.0.0.1:1"
+				"url": "` + testBackendURL(t) + `"
 			}
 		},
 		"gateway": {
@@ -630,11 +637,11 @@ agent_id = "test-agent-id"
 
 [servers.serverone]
 type = "http"
-url = "http://127.0.0.1:1"
+url = "` + testBackendURL(t) + `"
 
 [servers.servertwo]
 type = "http"
-url = "http://127.0.0.1:2"
+url = "` + testBackendURL(t) + `"
 `
 	require.NoError(t, os.WriteFile(path, []byte(content), 0o600))
 

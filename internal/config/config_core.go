@@ -325,8 +325,15 @@ type AuthConfig struct {
 	AzureCloud string `toml:"azure_cloud" json:"azureCloud,omitempty"`
 }
 
+// IsRequired reports whether a connection failure blocks gateway startup.
+func (s *ServerConfig) IsRequired() bool {
+	return s.Required == nil || *s.Required
+}
+
 // ServerConfig represents an individual MCP server configuration.
 type ServerConfig struct {
+	Required *bool `toml:"required" json:"required,omitempty"`
+
 	// Type is the server type: "stdio" or "http"
 	Type string `toml:"type" json:"type,omitempty"`
 

@@ -29,9 +29,13 @@ func TestRoutedHTTPBackendRecoversAfterLateStartup(t *testing.T) {
 	require.NoError(listener.Close())
 
 	const capability = "enclave-test-capability"
+	ready := newMockBackend(t, "ready", []string{"ping"})
+	defer ready.Close()
 	cfg := &config.Config{
 		Servers: map[string]*config.ServerConfig{
+			"ready": {Type: "http", URL: ready.URL},
 			"awf-enclave": {
+				Required:       new(false),
 				Type:           "http",
 				URL:            "http://" + backendAddress + "/mcp",
 				Headers:        map[string]string{"Authorization": "Bearer " + capability},

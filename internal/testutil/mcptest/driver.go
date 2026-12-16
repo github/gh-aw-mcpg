@@ -3,6 +3,8 @@ package mcptest
 import (
 	"context"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os/exec"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -19,6 +21,7 @@ type TestDriver struct {
 	ctx         context.Context
 	cancel      context.CancelFunc
 	testServers map[string]*Server
+	backends    []*httptest.Server
 	gatewayUS   *server.UnifiedServer
 }
 
@@ -45,6 +48,16 @@ func (td *TestDriver) AddTestServer(serverID string, config *ServerConfig) error
 	return nil
 }
 
+// NewHTTPBackend serves an SDK backend for tests. A nil backend exposes no tools.
+func NewHTTPBackend(backend *sdk.Server) *httptest.Server {
+	if backend == nil {
+		backend = sdk.NewServer(&sdk.Implementation{Name: "test", Version: "1.0"}, nil)
+	}
+	return httptest.NewServer(sdk.NewStreamableHTTPHandler(func(*http.Request) *sdk.Server {
+		return backend
+	}, nil))
+}
+
 // StartGateway starts the AWMG gateway on top of the test servers
 func (td *TestDriver) StartGateway() error {
 	logDriver.Printf("Starting gateway with %d test servers", len(td.testServers))
@@ -54,11 +67,10 @@ func (td *TestDriver) StartGateway() error {
 	}
 
 	// Add server configs for all test servers
-	for serverID := range td.testServers {
-		cfg.Servers[serverID] = &config.ServerConfig{
-			Command: "echo", // Dummy command for testing
-			Args:    []string{},
-		}
+	for serverID, testServer := range td.testServers {
+		backend := NewHTTPBackend(testServer.GetServer())
+		td.backends = append(td.backends, backend)
+		cfg.Servers[serverID] = &config.ServerConfig{Type: "http", URL: backend.URL}
 	}
 
 	us, err := server.NewUnified(td.ctx, cfg)
@@ -110,6 +122,9 @@ func (td *TestDriver) Stop() {
 	logDriver.Printf("Stopping test driver: serverCount=%d", len(td.testServers))
 	if td.gatewayUS != nil {
 		td.gatewayUS.Close()
+	}
+	for _, backend := range td.backends {
+		backend.Close()
 	}
 	for _, server := range td.testServers {
 		server.Stop()

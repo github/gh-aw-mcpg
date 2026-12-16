@@ -7,6 +7,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -23,9 +24,13 @@ import (
 	"github.com/github/gh-aw-mcpg/internal/oidc"
 	"github.com/github/gh-aw-mcpg/internal/sanitize"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
+	"golang.org/x/net/http/httpguts"
 )
 
 var logConn = logger.ForFile()
+
+// ErrHTTPTransportsFailed distinguishes exhausted connection attempts from local setup errors.
+var ErrHTTPTransportsFailed = errors.New("failed to connect using any HTTP transport")
 
 // defaultConnectTimeout is the fallback connect timeout used when the configured timeout
 // is non-positive or otherwise invalid.
@@ -220,6 +225,15 @@ func NewHTTPConnection(ctx context.Context, serverID, url string, headers map[st
 
 // NewHTTPConnectionWithCA creates an HTTP MCP connection with an optional per-server CA certificate file.
 func NewHTTPConnectionWithCA(ctx context.Context, serverID, url string, headers map[string]string, oidcProvider oidc.TokenSource, oidcAudience string, keepAlive time.Duration, connectTimeout time.Duration, caCertFile string) (*Connection, error) {
+	for name, value := range headers {
+		if !httpguts.ValidHeaderFieldName(name) {
+			return nil, fmt.Errorf("server %q: invalid HTTP header name", serverID)
+		}
+		if !httpguts.ValidHeaderFieldValue(value) {
+			return nil, fmt.Errorf("server %q: invalid HTTP header value", serverID)
+		}
+	}
+
 	// Apply default connect timeout when not specified
 	connectTimeout = normalizeConnectTimeout(connectTimeout)
 	rootCAs, err := loadServerCARoots(serverID, caCertFile)
@@ -301,8 +315,7 @@ func NewHTTPConnectionWithCA(ctx context.Context, serverID, url string, headers 
 
 	// All transports failed
 	cancel()
-	logger.LogError("backend", "All HTTP transports failed for url=%s", url)
-	return nil, fmt.Errorf("failed to connect using any HTTP transport (tried streamable, SSE, and plain JSON-RPC): last error: %w", err)
+	return nil, fmt.Errorf("%w (tried streamable, SSE, and plain JSON-RPC): last error: %w", ErrHTTPTransportsFailed, err)
 }
 
 func loadServerCARoots(serverID, caCertFile string) (*x509.CertPool, error) {

@@ -44,12 +44,11 @@ func TestGatewayWithSingleBackend(t *testing.T) {
 		})
 
 	// Create gateway configuration
+	backend := mcptest.NewHTTPBackend(nil)
+	defer backend.Close()
 	gatewayCfg := &config.Config{
 		Servers: map[string]*config.ServerConfig{
-			"testbackend": {
-				Command: "echo",
-				Args:    []string{},
-			},
+			"testbackend": {Type: "http", URL: backend.URL},
 		},
 	}
 
@@ -121,10 +120,12 @@ func TestGatewayRoutedMode(t *testing.T) {
 	defer cancel()
 
 	// Create gateway configuration with multiple backends
+	backend := mcptest.NewHTTPBackend(nil)
+	defer backend.Close()
 	gatewayCfg := &config.Config{
 		Servers: map[string]*config.ServerConfig{
-			"backend1": {Command: "echo", Args: []string{}},
-			"backend2": {Command: "echo", Args: []string{}},
+			"backend1": {Type: "http", URL: backend.URL},
+			"backend2": {Type: "http", URL: backend.URL},
 		},
 	}
 

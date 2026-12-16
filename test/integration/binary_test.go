@@ -845,12 +845,9 @@ func TestBinaryInvocation_LogFileCreation(t *testing.T) {
 	defer os.RemoveAll(tmpLogDir)
 
 	// Create a temporary config file
-	configFile := createTempConfig(t, map[string]interface{}{
-		"testserver": map[string]interface{}{
-			"command": "docker",
-			"args":    []string{"run", "--rm", "-i", "alpine:latest", "echo"},
-		},
-	})
+	servers, cleanup := createMockHTTPBackendConfig(t, "testserver")
+	defer cleanup()
+	configFile := createTempConfig(t, servers)
 	defer os.Remove(configFile)
 
 	// Start the server process with custom log directory
@@ -993,12 +990,9 @@ func TestBinaryInvocation_LogDirEnvironmentVariable(t *testing.T) {
 	t.Logf("Using temporary log directory: %s", tmpLogDir)
 
 	// Create a temporary config file
-	configFile := createTempConfig(t, map[string]interface{}{
-		"testserver": map[string]interface{}{
-			"command": "docker",
-			"args":    []string{"run", "--rm", "-i", "alpine:latest", "echo"},
-		},
-	})
+	servers, cleanup := createMockHTTPBackendConfig(t, "testserver")
+	defer cleanup()
+	configFile := createTempConfig(t, servers)
 	defer os.Remove(configFile)
 
 	// Start the server process with MCP_GATEWAY_LOG_DIR environment variable (no --log-dir flag)

@@ -37,10 +37,7 @@ func TestTransparentProxy_RoutedMode(t *testing.T) {
 	// Create config that points to our mock backend
 	cfg := &config.Config{
 		Servers: map[string]*config.ServerConfig{
-			"testserver": {
-				Command: "echo", // Dummy command, won't actually be used in this test
-				Args:    []string{},
-			},
+			"testserver": mockBackendConfig(t),
 		},
 	}
 
@@ -294,8 +291,8 @@ func TestTransparentProxy_MultipleBackends(t *testing.T) {
 	// Create config with multiple backends
 	cfg := &config.Config{
 		Servers: map[string]*config.ServerConfig{
-			"backend1": {Command: "echo", Args: []string{}},
-			"backend2": {Command: "echo", Args: []string{}},
+			"backend1": mockBackendConfig(t),
+			"backend2": mockBackendConfig(t),
 		},
 	}
 
@@ -525,8 +522,8 @@ func TestCloseEndpoint_Integration(t *testing.T) {
 
 	cfg := &config.Config{
 		Servers: map[string]*config.ServerConfig{
-			"testserver1": {Command: "docker", Args: []string{}},
-			"testserver2": {Command: "docker", Args: []string{}},
+			"testserver1": mockBackendConfig(t),
+			"testserver2": mockBackendConfig(t),
 		},
 	}
 

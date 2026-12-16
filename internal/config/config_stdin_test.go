@@ -22,6 +22,34 @@ func buildStdioServerConfig(name string, server *StdinServerConfig) *ServerConfi
 	})
 }
 
+func TestServerStartupRequirement(t *testing.T) {
+	input := `{"gateway":{"port":3000,"domain":"localhost","agentId":"test-agent"},
+		"mcpServers":{
+			"optional":{"type":"stdio","container":"test/image","required":false},
+			"explicit":{"type":"http","url":"http://localhost:8080","required":true},
+			"default":{"type":"http","url":"http://localhost:8081"}
+		}}`
+	stdinFromString(t, input, func() {
+		cfg, err := LoadFromStdin()
+		require.NoError(t, err)
+		assert.False(t, cfg.Servers["optional"].IsRequired())
+		assert.True(t, cfg.Servers["explicit"].IsRequired())
+		assert.True(t, cfg.Servers["default"].IsRequired())
+	})
+
+	cfg, err := LoadFromFile(writeTempTOML(t, `
+[gateway]
+agent_id = "test-agent"
+
+[servers.optional]
+type = "http"
+url = "http://localhost:8080"
+required = false
+`))
+	require.NoError(t, err)
+	assert.False(t, cfg.Servers["optional"].IsRequired())
+}
+
 func TestStdinServerConfigHelpers_DefaultRuntime(t *testing.T) {
 	t.Setenv("MCP_GATEWAY_CONTAINER_RUNTIME", "podman")
 	server := &StdinServerConfig{

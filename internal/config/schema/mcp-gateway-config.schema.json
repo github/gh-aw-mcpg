@@ -79,6 +79,11 @@
       "type": "object",
       "description": "Configuration for a containerized stdio-based MCP server. The gateway communicates with the server via standard input/output streams. Per MCP Gateway Specification section 3.2.1, all stdio servers MUST be containerized - direct command execution is not supported.",
       "properties": {
+        "required": {
+          "type": "boolean",
+          "default": true,
+          "description": "Whether this server must connect at startup. If false, a connection failure logs a warning and startup can continue if another server connects."
+        },
         "type": {
           "type": "string",
           "enum": [
@@ -189,6 +194,11 @@
       "type": "object",
       "description": "Configuration for an HTTP-based MCP server. The gateway forwards requests directly to the specified HTTP endpoint.",
       "properties": {
+        "required": {
+          "type": "boolean",
+          "default": true,
+          "description": "Whether this server must connect at startup. If false, a connection failure logs a warning and startup can continue if another server connects."
+        },
         "type": {
           "type": "string",
           "enum": [

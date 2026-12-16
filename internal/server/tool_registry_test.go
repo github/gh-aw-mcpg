@@ -574,7 +574,7 @@ func TestRegisterAllToolsSequential_ContinuesOnFailure(t *testing.T) {
 	cfg := &config.Config{
 		SequentialLaunch: true,
 		Servers: map[string]*config.ServerConfig{
-			"bad":  {Type: "http", URL: "http://127.0.0.1:1"}, // unreachable
+			"bad":  {Type: "http", URL: "http://127.0.0.1:1", Required: new(false)}, // unreachable
 			"good": {Type: "http", URL: goodBackend.URL},
 		},
 	}
@@ -674,7 +674,7 @@ func TestRegisterAllToolsParallel_ContinuesOnFailure(t *testing.T) {
 	cfg := &config.Config{
 		SequentialLaunch: false,
 		Servers: map[string]*config.ServerConfig{
-			"broken": {Type: "http", URL: "http://127.0.0.1:1"},
+			"broken": {Type: "http", URL: "http://127.0.0.1:1", Required: new(false)},
 			"ok":     {Type: "http", URL: goodBackend.URL},
 		},
 	}
@@ -690,44 +690,39 @@ func TestRegisterAllToolsParallel_ContinuesOnFailure(t *testing.T) {
 	assert.Contains(us.tools, "ok___ok_tool", "successful backend tools should be registered")
 }
 
-// TestRegisterAllToolsParallel_AllFail verifies that parallel registration returns nil
-// even when all backends fail.
-func TestRegisterAllToolsParallel_AllFail(t *testing.T) {
-	require := require.New(t)
-
-	cfg := &config.Config{
-		SequentialLaunch: false,
-		Servers: map[string]*config.ServerConfig{
-			"bad1": {Type: "http", URL: "http://127.0.0.1:1"},
-			"bad2": {Type: "http", URL: "http://127.0.0.1:2"},
-		},
-	}
-
-	// Should not return an error; failures are logged as warnings.
-	us, err := NewUnified(context.Background(), cfg)
-	require.NoError(err, "registerAllToolsParallel should return nil even when all backends fail")
-	if us != nil {
-		us.Close()
-	}
-}
-
-// TestRegisterAllToolsSequential_AllFail verifies that sequential registration returns
-// nil even when all backends fail.
-func TestRegisterAllToolsSequential_AllFail(t *testing.T) {
-	require := require.New(t)
-
-	cfg := &config.Config{
-		SequentialLaunch: true,
-		Servers: map[string]*config.ServerConfig{
-			"bad1": {Type: "http", URL: "http://127.0.0.1:1"},
-			"bad2": {Type: "http", URL: "http://127.0.0.1:2"},
-		},
-	}
-
-	us, err := NewUnified(context.Background(), cfg)
-	require.NoError(err, "registerAllToolsSequential should return nil even when all backends fail")
-	if us != nil {
-		us.Close()
+func TestRegisterAllTools_StartupRequirements(t *testing.T) {
+	ready := newMockBackend(t, "ready", nil)
+	defer ready.Close()
+	for _, sequential := range []bool{true, false} {
+		for _, tc := range []struct {
+			name    string
+			bad     *config.ServerConfig
+			offline bool
+			wantErr string
+		}{
+			{"default", &config.ServerConfig{Type: "http", URL: "http://127.0.0.1:1"}, false, `failed to start backend "bad"`},
+			{"required", &config.ServerConfig{Command: "/nonexistent/mcp", Required: new(true)}, false, `failed to start backend "bad"`},
+			{"invalid optional CA", &config.ServerConfig{Type: "http", URL: ready.URL, CACertFile: "/nonexistent/ca.pem", Required: new(false)}, false, `failed to start backend "bad"`},
+			{"invalid optional header name", &config.ServerConfig{Type: "http", URL: ready.URL, Headers: map[string]string{"Bad Name": "value"}, Required: new(false)}, false, `failed to start backend "bad"`},
+			{"invalid optional header value", &config.ServerConfig{Type: "http", URL: ready.URL, Headers: map[string]string{"Authorization": "secret\nvalue"}, Required: new(false)}, false, `failed to start backend "bad"`},
+			{"all optional unavailable", &config.ServerConfig{Type: "http", URL: "http://127.0.0.1:1", Required: new(false)}, true, "no backend connected"},
+		} {
+			t.Run(fmt.Sprintf("%s/sequential=%v", tc.name, sequential), func(t *testing.T) {
+				cfg := &config.Config{
+					SequentialLaunch: sequential,
+					Servers: map[string]*config.ServerConfig{
+						"bad":   tc.bad,
+						"other": {Type: "http", URL: ready.URL, Required: new(false)},
+					},
+				}
+				if tc.offline {
+					cfg.Servers["other"] = &config.ServerConfig{Command: "/nonexistent/mcp", Required: new(false)}
+				}
+				us, err := NewUnified(context.Background(), cfg)
+				require.ErrorContains(t, err, tc.wantErr)
+				assert.Nil(t, us)
+			})
+		}
 	}
 }
 
@@ -808,7 +803,7 @@ func TestCallSysServer_SysInit(t *testing.T) {
 
 	cfg := &config.Config{
 		Servers: map[string]*config.ServerConfig{
-			"alpha": {Type: "http", URL: "http://127.0.0.1:1"}, // unreachable is fine for this test
+			"alpha": mockBackendConfig(t),
 		},
 	}
 
@@ -830,8 +825,8 @@ func TestCallSysServer_SysListServers(t *testing.T) {
 
 	cfg := &config.Config{
 		Servers: map[string]*config.ServerConfig{
-			"server1": {Type: "http", URL: "http://127.0.0.1:1"},
-			"server2": {Type: "http", URL: "http://127.0.0.1:1"},
+			"server1": mockBackendConfig(t),
+			"server2": mockBackendConfig(t),
 		},
 	}
 
@@ -1143,7 +1138,7 @@ func TestEnsureToolsRegistered(t *testing.T) {
 
 		cfg := &config.Config{
 			Servers: map[string]*config.ServerConfig{
-				"alpha": {Type: "http", URL: "http://127.0.0.1:1"},
+				"alpha": mockBackendConfig(t),
 			},
 		}
 		us, err := NewUnified(context.Background(), cfg)
@@ -1195,7 +1190,8 @@ func TestEnsureToolsRegistered(t *testing.T) {
 		// Backend that never responds to initialize, forcing registration to fail fast.
 		cfg := &config.Config{
 			Servers: map[string]*config.ServerConfig{
-				"broken": {Type: "http", URL: "http://127.0.0.1:1"},
+				"broken": {Type: "http", URL: "http://127.0.0.1:1", Required: new(false)},
+				"ready":  mockBackendConfig(t),
 			},
 		}
 		us, err := NewUnified(context.Background(), cfg)

@@ -199,9 +199,11 @@ func TestRegisterToolsFromBackend_ConnectionFailure(t *testing.T) {
 	cfg := &config.Config{
 		Servers: map[string]*config.ServerConfig{
 			"invalid-backend": {
-				Type: "http",
-				URL:  "http://localhost:99999", // Invalid port
+				Required: new(false),
+				Type:     "http",
+				URL:      "http://localhost:99999", // Invalid port
 			},
+			"ready": mockBackendConfig(t),
 		},
 	}
 

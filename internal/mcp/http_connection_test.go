@@ -75,6 +75,34 @@ func readJSONRPCMethod(r *http.Request) string {
 	return request.Method
 }
 
+func TestNewHTTPConnection_InvalidHeaders(t *testing.T) {
+	var requests atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+	}))
+	defer server.Close()
+
+	for _, tc := range []struct {
+		name    string
+		headers map[string]string
+		wantErr string
+	}{
+		{"empty name", map[string]string{"": "value"}, "invalid HTTP header name"},
+		{"invalid name", map[string]string{"Bad Name": "value"}, "invalid HTTP header name"},
+		{"newline in value", map[string]string{"Authorization": "secret\nvalue"}, "invalid HTTP header value"},
+		{"control in value", map[string]string{"X-Test": "secret\x00value"}, "invalid HTTP header value"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			conn, err := NewHTTPConnection(context.Background(), "test-server", server.URL, tc.headers, nil, "", 0, 0)
+			require.ErrorContains(t, err, tc.wantErr)
+			require.NotErrorIs(t, err, ErrHTTPTransportsFailed)
+			assert.NotContains(t, err.Error(), "secret")
+			assert.Nil(t, conn)
+			assert.Zero(t, requests.Load())
+		})
+	}
+}
+
 // TestNewHTTPConnection_WithCustomHeaders tests that custom headers are injected into the
 // SDK-managed Streamable HTTP transport (not bypassed to plain JSON-RPC).
 func TestNewHTTPConnection_WithCustomHeaders(t *testing.T) {

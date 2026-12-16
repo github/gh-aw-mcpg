@@ -3,11 +3,14 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/github/gh-aw-mcpg/internal/config"
+	"github.com/github/gh-aw-mcpg/internal/launcher"
 	"github.com/github/gh-aw-mcpg/internal/logger"
 	"github.com/github/gh-aw-mcpg/internal/mcp"
 	"github.com/github/gh-aw-mcpg/internal/util"
@@ -159,21 +162,40 @@ func fetchBackendList[T any](
 // registration strategies use this type so failure-tracking semantics are
 // defined in one place.
 type registrationErrors struct {
-	failed []string
-	total  int
+	failed      []string
+	total       int
+	unavailable int
 }
 
-func (e *registrationErrors) record(serverID string) {
+func (e *registrationErrors) record(serverID string, err error) error {
 	e.failed = append(e.failed, serverID)
+	if errors.Is(err, launcher.ErrOptionalUnavailable) {
+		e.unavailable++
+		logger.StartupWarn("Optional backend %q unavailable at startup", serverID)
+		return nil
+	}
+	logger.LogErrorToServer(serverID, "backend", "Failed to register tools from %s: %v", serverID, err)
+	if errors.Is(err, errBackendConnect) {
+		return fmt.Errorf("failed to start backend %q", serverID)
+	}
+	var validationErr *agentPolicyToolValidationError
+	if errors.As(err, &validationErr) {
+		return err
+	}
+	return nil
 }
 
-func (e *registrationErrors) finish() {
+func (e *registrationErrors) finish() error {
+	if e.total > 0 && e.unavailable == e.total {
+		return fmt.Errorf("no backend connected: %v", e.failed)
+	}
 	if len(e.failed) > 0 {
-		logger.LogError("backend", "Tool registration incomplete: %d of %d backends failed: %v — agents will not see tools from these servers",
+		logger.LogWarn("backend", "Tool registration incomplete: %d of %d backends failed: %v — agents will not see tools from these servers",
 			len(e.failed), e.total, e.failed)
 	} else {
 		logToolRegistryHelpers.Printf("Tool registration complete: all %d backend(s) registered successfully", e.total)
 	}
+	return nil
 }
 
 // buildAllowedToolSets builds a per-server map[string]bool set for O(1) lookup.

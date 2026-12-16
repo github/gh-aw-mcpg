@@ -218,7 +218,7 @@ func TestCreateHTTPServerForMCP_AgentPolicyFiltersTools(t *testing.T) {
 			},
 		},
 		Servers: map[string]*config.ServerConfig{
-			"github": {Command: "docker", Args: []string{}},
+			"github": mockBackendConfig(t),
 		},
 	}
 
@@ -252,8 +252,8 @@ func TestCreateHTTPServerForRoutedMode_AgentAccessDenied(t *testing.T) {
 			},
 		},
 		Servers: map[string]*config.ServerConfig{
-			"github": {Command: "docker", Args: []string{}},
-			"fetch":  {Command: "docker", Args: []string{}},
+			"github": mockBackendConfig(t),
+			"fetch":  mockBackendConfig(t),
 		},
 	}
 
@@ -413,7 +413,7 @@ func TestCreateHTTPServerForMCP_DiscoverRejectsLatestProtocolVersion(t *testing.
 func TestCreateHTTPServerForRoutedMode_DiscoverRejectsLatestProtocolVersion(t *testing.T) {
 	cfg := &config.Config{
 		Servers: map[string]*config.ServerConfig{
-			"github": {Command: "docker", Args: []string{}},
+			"github": mockBackendConfig(t),
 		},
 	}
 	us, err := NewUnified(context.Background(), cfg)

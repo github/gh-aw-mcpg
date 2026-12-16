@@ -108,7 +108,8 @@ func TestGetServerStatus_ErrorServer(t *testing.T) {
 		Servers: map[string]*config.ServerConfig{
 			// Use a definitely non-existent executable so startup fails immediately and
 			// deterministically without depending on Docker or runner configuration.
-			"failing-server": {Type: "stdio", Command: "gh-aw-mcpg-test-nonexistent-binary", Args: []string{}},
+			"failing-server": {Type: "stdio", Command: "gh-aw-mcpg-test-nonexistent-binary", Required: new(false)},
+			"ready":          mockBackendConfig(t),
 		},
 	}
 
@@ -139,7 +140,7 @@ func TestGetServerStatus_MultipleServers(t *testing.T) {
 				Type: "http",
 				URL:  srv.URL,
 			},
-			"bad-backend": {Type: "stdio", Command: "docker", Args: []string{"run", "nonexistent:image"}},
+			"bad-backend": {Type: "stdio", Command: "docker", Args: []string{"run", "nonexistent:image"}, Required: new(false)},
 		},
 	}
 
@@ -185,7 +186,7 @@ func TestGetServerIDs_MatchesConfig(t *testing.T) {
 	cfg := &config.Config{
 		Servers: map[string]*config.ServerConfig{
 			"alpha": {Type: "http", URL: srv.URL},
-			"beta":  {Type: "stdio", Command: "docker", Args: []string{"run", "nope"}},
+			"beta":  {Type: "stdio", Command: "docker", Args: []string{"run", "nope"}, Required: new(false)},
 		},
 	}
 
@@ -209,7 +210,7 @@ func TestGetServerStatus_Keys_EqualGetServerIDs(t *testing.T) {
 	cfg := &config.Config{
 		Servers: map[string]*config.ServerConfig{
 			"x": {Type: "http", URL: srv.URL},
-			"y": {Type: "stdio", Command: "docker", Args: []string{"run", "nope"}},
+			"y": {Type: "stdio", Command: "docker", Args: []string{"run", "nope"}, Required: new(false)},
 		},
 	}
 

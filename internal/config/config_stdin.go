@@ -124,6 +124,8 @@ type StdinGuardConfig struct {
 // Note: unlike TOML ServerConfig, this struct intentionally has no Command field;
 // stdio servers must use Container instead.
 type StdinServerConfig struct {
+	Required *bool `json:"required,omitempty"`
+
 	// Type is the server type: "stdio", "local", or "http"
 	Type string `json:"type"`
 
@@ -692,6 +694,7 @@ func buildStdioServerConfigWithRuntime(name string, server *StdinServerConfig, r
 // applyCommonServerConfigFields sets the ServerConfig fields that are shared
 // between HTTP and stdio server configurations.
 func applyCommonServerConfigFields(cfg *ServerConfig, src *StdinServerConfig) {
+	cfg.Required = src.Required
 	cfg.Tools = src.Tools
 	cfg.Prompts = src.Prompts
 	cfg.ToolResponseFilters = src.ToolResponseFilters

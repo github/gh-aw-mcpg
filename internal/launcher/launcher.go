@@ -32,6 +32,9 @@ var (
 // is not present in the gateway configuration.
 var ErrServerNotFound = errors.New("server not found in config")
 
+// ErrOptionalUnavailable marks a failed optional connection, not a setup or policy error.
+var ErrOptionalUnavailable = errors.New("optional backend unavailable")
+
 // ErrLauncherClosed is returned when a launch is attempted or completes after shutdown.
 var ErrLauncherClosed = errors.New("launcher is closed")
 
@@ -213,9 +216,12 @@ func getOrLaunchWithConfig(l *Launcher, serverID string, serverCfg *config.Serve
 			// Create an HTTP connection
 			conn, err := newHTTPConnectionWithCA(l.ctx, serverID, serverCfg.URL, serverCfg.Headers, oidcProvider, oidcAudience, l.config.Gateway.HTTPKeepaliveInterval(), serverCfg.HTTPConnectTimeout(), serverCfg.CACertFile)
 			if err != nil {
+				l.recordError(serverID, err.Error())
+				if !serverCfg.IsRequired() && errors.Is(err, mcp.ErrHTTPTransportsFailed) {
+					return nil, fmt.Errorf("%w: %w", ErrOptionalUnavailable, err)
+				}
 				log.Printf("FAILED to create HTTP connection for server %q: %v", serverID, err)
 				logger.LogErrorToServer(serverID, "backend", "Failed to create HTTP connection: %s, error=%v", serverID, err)
-				l.recordError(serverID, err.Error())
 				return nil, fmt.Errorf("failed to create HTTP connection: %w", err)
 			}
 
@@ -411,6 +417,9 @@ func (l *Launcher) launchStdioConnection(serverID, sessionID string, serverCfg *
 	case result := <-resultChan:
 		conn, err := result.conn, result.err
 		if err != nil {
+			if sessionID == "" && !serverCfg.IsRequired() {
+				return nil, fmt.Errorf("%w: %w", ErrOptionalUnavailable, err)
+			}
 			l.logLaunchError(serverID, sessionID, err, serverCfg, isDirectCommand)
 			return nil, fmt.Errorf("failed to create connection: %w", err)
 		}
@@ -419,6 +428,9 @@ func (l *Launcher) launchStdioConnection(serverID, sessionID string, serverCfg *
 
 	case <-time.After(l.startupTimeout):
 		logLauncher.Printf("Server startup timed out: serverID=%s, timeout=%v", serverID, l.startupTimeout)
+		if sessionID == "" && !serverCfg.IsRequired() {
+			return nil, fmt.Errorf("%w: server startup timeout after %v", ErrOptionalUnavailable, l.startupTimeout)
+		}
 		l.logTimeoutError(serverID, sessionID)
 		return nil, fmt.Errorf("server startup timeout after %v", l.startupTimeout)
 	}
