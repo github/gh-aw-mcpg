@@ -15,13 +15,20 @@ func ShallowCloneMap[K comparable, V any](m map[K]V) map[K]V {
 	return clone
 }
 
+// MapKeysSnapshot returns a non-nil slice of m's keys in unspecified order.
+// Callers must prevent concurrent writes to m during the call.
+func MapKeysSnapshot[K comparable, V any](m map[K]V) []K {
+	keys := make([]K, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	return keys
+}
+
 // SortedSetKeys returns the keys of a string set (map[string]struct{}) as a sorted slice.
 // Returns an empty (non-nil) slice when the set is empty.
 func SortedSetKeys(set map[string]struct{}) []string {
-	keys := make([]string, 0, len(set))
-	for k := range set {
-		keys = append(keys, k)
-	}
+	keys := MapKeysSnapshot(set)
 	sort.Strings(keys)
 	return keys
 }

@@ -332,11 +332,7 @@ func (p *SessionConnectionPool) List() []ConnectionKey {
 	p.mu.RLock()
 	defer p.mu.RUnlock()
 
-	keys := make([]ConnectionKey, 0, len(p.connections))
-	for key := range p.connections {
-		keys = append(keys, key)
-	}
-	return keys
+	return util.MapKeysSnapshot(p.connections)
 }
 
 // String returns a string representation of the connection key
