@@ -1286,7 +1286,7 @@ pub(crate) fn skip_issue_read_per_item_labeling(tool_name: &str, method: &str) -
     is_non_get_read_sub_method(tool_name, tool_names::ISSUE_READ, method)
         && !matches!(
             method,
-            method_values::GET_COMMENTS | "get_sub_issues" | "get_labels"
+            method_values::GET_COMMENTS | method_values::GET_SUB_ISSUES | method_values::GET_LABELS
         )
 }
 
