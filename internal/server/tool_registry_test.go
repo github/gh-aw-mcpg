@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -1144,6 +1146,33 @@ func TestIntegerArgumentCanary(t *testing.T) {
 		return backend
 	}, nil))
 	defer httpBackend.Close()
+
+	postRaw := func(body, sessionID string) (*http.Response, string) {
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, httpBackend.URL, strings.NewReader(body))
+		require.NoError(err)
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Accept", "application/json, text/event-stream")
+		if sessionID != "" {
+			req.Header.Set("Mcp-Session-Id", sessionID)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		require.NoError(err)
+		defer resp.Body.Close()
+		responseBody, err := io.ReadAll(resp.Body)
+		require.NoError(err)
+		require.Equal(http.StatusOK, resp.StatusCode, string(responseBody))
+		return resp, string(responseBody)
+	}
+
+	initializeBody := `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"integer-canary","version":"1.0"}}}`
+	initializeResponse, _ := postRaw(initializeBody, "")
+	backendSessionID := initializeResponse.Header.Get("Mcp-Session-Id")
+	require.NotEmpty(backendSessionID, "direct SDK initialization must create a session")
+	for raw, want := range map[string]string{`{"count":3.0}`: `"text":"3"`, `{"count":1e2}`: `"text":"100"`} {
+		callBody := `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"count","arguments":` + raw + `}}`
+		_, responseBody := postRaw(callBody, backendSessionID)
+		require.Contains(responseBody, want, raw)
+	}
 
 	us, err := NewUnified(ctx, &config.Config{Servers: map[string]*config.ServerConfig{
 		"numbers": {Type: "http", URL: httpBackend.URL},

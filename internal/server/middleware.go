@@ -53,14 +53,14 @@ func buildDefaultHandlerConfig(unifiedServer *UnifiedServer, sessionTimeout time
 // agent-originated trace is continued; if no such headers are present a fresh
 // root span (and new trace ID) is created automatically.
 func WithOTELTracing(next http.Handler, tag string) http.Handler {
+	return withOTELTracing(next, tag, false)
+}
+
+func withOTELTracing(next http.Handler, tag string, authEnabled bool) http.Handler {
 	logServerHelpers.Printf("WithOTELTracing: wrapping handler with tag=%s", tag)
-	// Wrap next with an enrichment handler that adds session ID to the span
-	// after the inner handler returns (once the session has been attached to the context).
-	// This works because setupSessionCallback uses pointer mutation (*r = *injectSessionContext(...))
-	// to update the request struct in-place, so r.Context() after ServeHTTP reflects the session ID.
 	enriched := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		sessionID := resolveRequestIdentity(r, authEnabled)
 		next.ServeHTTP(w, r)
-		sessionID := SessionIDFromContext(r.Context())
 		span := oteltrace.SpanFromContext(r.Context())
 		span.SetAttributes(tracing.GenAIConversationID.String(util.HashIdentifierForLog(sessionID)))
 	})
@@ -81,9 +81,10 @@ func WithOTELTracing(next http.Handler, tag string) http.Handler {
 // This ensures consistent middleware ordering across both routed and unified server modes.
 func wrapWithMiddleware(handler http.Handler, logTag string, unifiedServer *UnifiedServer, apiKeys []string, hmacSecret string) http.HandlerFunc {
 	logServerHelpers.Printf("Wrapping handler with middleware: logTag=%s, authEnabled=%v, hmacEnabled=%v", logTag, len(apiKeys) > 0, hmacSecret != "")
+	authEnabled := len(apiKeys) > 0 || unifiedServer.delegationEnabled()
 
 	// Wrap SDK handler with detailed logging for JSON-RPC translation debugging
-	loggedHandler := withSDKLogging(handler, logTag, unifiedServer, len(apiKeys) > 0 || unifiedServer.delegationEnabled())
+	loggedHandler := withSDKLogging(handler, logTag, unifiedServer, authEnabled)
 
 	delegationMethodHandler := unifiedServer.rejectDelegatedNonToolMethods(loggedHandler)
 
@@ -105,7 +106,7 @@ func wrapWithMiddleware(handler http.Handler, logTag string, unifiedServer *Unif
 	authedHandler := applyAuthIfConfiguredWithDelegation(apiKeys, delegatedAuthenticator, hmacHandler)
 
 	// Wrap with OTEL tracing span (outermost, so it covers auth + HMAC + shutdown + logging)
-	tracingHandler := WithOTELTracing(authedHandler, logTag)
+	tracingHandler := withOTELTracing(authedHandler, logTag, authEnabled)
 
 	logServerHelpers.Printf("Middleware wrapping complete: logTag=%s", logTag)
 	return tracingHandler.ServeHTTP
