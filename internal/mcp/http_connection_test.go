@@ -95,7 +95,7 @@ func TestNewHTTPConnection_InvalidHeaders(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			conn, err := NewHTTPConnection(context.Background(), "test-server", server.URL, tc.headers, nil, "", 0, 0)
 			require.ErrorContains(t, err, tc.wantErr)
-			assert.NotErrorIs(t, err, ErrHTTPTransportsFailed)
+			require.NotErrorIs(t, err, ErrHTTPTransportsFailed)
 			assert.NotContains(t, err.Error(), "secret")
 			assert.Nil(t, conn)
 			assert.Zero(t, requests.Load())
