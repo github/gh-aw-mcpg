@@ -29,7 +29,7 @@ steps:
       go-version-file: go.mod
       cache: true
   - name: Set up Rust
-    uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30
+    uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410  # v2.0.2
     with:
       target: wasm32-wasip1
       cache-workspaces: guards/github-guard/rust-guard
