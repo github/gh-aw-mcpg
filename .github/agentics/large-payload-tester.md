@@ -73,7 +73,7 @@ After running all tests, create an issue with:
 ## Test Results
 
 - **Expected Secret:** [value from /workspace/secret.txt]
-- **Found Secret:** [UUID from payload] or "NOT FOUND"
+- **Found Secret:** [secret_reference from decoded file JSON] or "NOT FOUND"
 - **Secret Match:** [YES/NO]
 - **Payload Path:** [path from response]
 - **Payload Size:** [originalSize from metadata]
