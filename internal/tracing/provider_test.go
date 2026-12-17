@@ -315,6 +315,10 @@ func TestInitProvider_NoEndpoint_ReturnsNoopProvider(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, provider)
 
+	_, span := provider.Tracer().Start(ctx, "noop")
+	assert.False(t, span.IsRecording())
+	span.End()
+
 	// Noop provider must shut down cleanly
 	require.NoError(t, provider.Shutdown(ctx))
 
