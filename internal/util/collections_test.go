@@ -15,8 +15,15 @@ func TestMapKeysSnapshot(t *testing.T) {
 
 	var m map[int]string
 	assert.Equal([]int{}, MapKeysSnapshot(m))
-	m = map[int]string{1: "one", 2: "two"}
+	m = make(map[int]string)
+	assert.Equal([]int{}, MapKeysSnapshot(m))
+
+	m[1], m[2] = "one", "two"
 	keys := MapKeysSnapshot(m)
+	delete(m, 1)
+	m[3] = "three"
+	assert.ElementsMatch([]int{1, 2}, keys)
+	assert.ElementsMatch([]int{2, 3}, MapKeysSnapshot(m))
 	clear(m)
 	assert.ElementsMatch([]int{1, 2}, keys)
 	assert.Equal([]int{}, MapKeysSnapshot(m))
