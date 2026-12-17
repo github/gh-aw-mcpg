@@ -10,7 +10,7 @@ You are an AI agent testing the MCP Gateway's large payload mechanism.
 1. Use the **`filesystem-read_file` MCP tool** to read `/workspace/large-test-file.json`.
 2. The file is ~500KB so the gateway will return a truncated response containing a `payloadPath` field.
 3. Use bash to read the full JSON from `payloadPath` (e.g. `cat <payloadPath>`).
-4. Extract the top-level `secret_reference` field from that JSON.
+4. Extract `secret_reference` from the decoded file JSON; if `payload.json` contains an MCP content envelope, first JSON-decode `content[0].text`.
 5. Use the **`filesystem-read_file` MCP tool** to read `/workspace/secret.txt`.
 6. Verify the two secrets match.
 
