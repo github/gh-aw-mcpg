@@ -474,10 +474,7 @@ func (l *Launcher) ServerIDs() []string {
 	l.mu.RLock()
 	defer l.mu.RUnlock()
 
-	ids := make([]string, 0, len(l.config.Servers))
-	for id := range l.config.Servers {
-		ids = append(ids, id)
-	}
+	ids := util.MapKeysSnapshot(l.config.Servers)
 	logLauncher.Printf("Retrieved server IDs: count=%d, ids=%v", len(ids), ids)
 	return ids
 }

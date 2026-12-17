@@ -337,10 +337,7 @@ func (s *Store) RevokeByLabels(runID, enclaveEntryID string) int {
 	if !ok {
 		return 0
 	}
-	handles := make([]string, 0, len(labelled))
-	for handle := range labelled {
-		handles = append(handles, handle)
-	}
+	handles := util.MapKeysSnapshot(labelled)
 	for _, handle := range handles {
 		if identity, ok := s.byHandle[handle]; ok {
 			s.revokeLocked(identity)

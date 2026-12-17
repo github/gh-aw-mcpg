@@ -5,6 +5,7 @@ import (
 	"sync"
 
 	"github.com/github/gh-aw-mcpg/internal/logger"
+	"github.com/github/gh-aw-mcpg/internal/util"
 )
 
 var logCredentials = logger.ForFile()
@@ -43,10 +44,7 @@ func collectCredential(ctx context.Context, value string) {
 // Credentials returns a snapshot, independent of concurrent HTTP requests.
 func (c *CredentialCollector) Credentials() []string {
 	c.mu.Lock()
-	values := make([]string, 0, len(c.values))
-	for value := range c.values {
-		values = append(values, value)
-	}
+	values := util.MapKeysSnapshot(c.values)
 	c.mu.Unlock()
 	logCredentials.Printf("Returning credential snapshot: count=%d", len(values))
 	return values

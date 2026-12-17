@@ -494,7 +494,7 @@ func TestServerIDs_Empty(t *testing.T) {
 	l := New(ctx, cfg)
 
 	ids := l.ServerIDs()
-	assert.Empty(t, ids, "Should return empty slice for no servers")
+	assert.Equal(t, []string{}, ids, "Should return a non-nil empty slice for no servers")
 }
 
 func TestClose(t *testing.T) {
