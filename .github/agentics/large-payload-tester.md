@@ -54,7 +54,7 @@ When a file exceeds the payload size threshold, the `filesystem-read_file` respo
 **Failure scenarios to detect:**
 - `filesystem-read_file` does not return a `payloadPath` (large payload mechanism not triggered)
 - Agent can't read the payload file at `payloadPath` (permission/mount issues)
-- `secret_reference` is missing from the full JSON (data integrity issue)
+- `secret_reference` is missing from the decoded file JSON (data integrity issue)
 - Secrets do not match
 
 ## Output Format
