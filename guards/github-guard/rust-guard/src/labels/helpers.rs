@@ -182,6 +182,11 @@ impl MinIntegrity {
         }
     }
 
+    /// Zero-based position of this level in `INTEGRITY_LEVELS`.
+    pub(crate) const fn level_index(self) -> usize {
+        self.rank() as usize - 1
+    }
+
     /// Returns the canonical policy-facing string for this integrity level.
     pub fn as_str(self) -> &'static str {
         use super::constants::policy_integrity;
@@ -430,7 +435,7 @@ fn build_integrity_labels(normalized_scope: &str, max_level: usize) -> Vec<Strin
 pub(crate) fn none_integrity(scope: &str, ctx: &PolicyContext) -> Vec<String> {
     build_integrity_labels(
         &normalize_scope(scope, ctx),
-        MinIntegrity::None.rank() as usize - 1,
+        MinIntegrity::None.level_index(),
     )
 }
 
@@ -1742,7 +1747,7 @@ pub(crate) fn extract_number_as_string(tool_args: &Value, field: &str) -> Option
 pub(crate) fn reader_integrity(scope: &str, ctx: &PolicyContext) -> Vec<String> {
     build_integrity_labels(
         &normalize_scope(scope, ctx),
-        MinIntegrity::Unapproved.rank() as usize - 1,
+        MinIntegrity::Unapproved.level_index(),
     )
 }
 
@@ -1751,7 +1756,7 @@ pub(crate) fn reader_integrity(scope: &str, ctx: &PolicyContext) -> Vec<String> 
 pub(crate) fn writer_integrity(scope: &str, ctx: &PolicyContext) -> Vec<String> {
     build_integrity_labels(
         &normalize_scope(scope, ctx),
-        MinIntegrity::Approved.rank() as usize - 1,
+        MinIntegrity::Approved.level_index(),
     )
 }
 
@@ -1760,7 +1765,7 @@ pub(crate) fn writer_integrity(scope: &str, ctx: &PolicyContext) -> Vec<String> 
 pub(crate) fn merged_integrity(scope: &str, ctx: &PolicyContext) -> Vec<String> {
     build_integrity_labels(
         &normalize_scope(scope, ctx),
-        MinIntegrity::Merged.rank() as usize - 1,
+        MinIntegrity::Merged.level_index(),
     )
 }
 
@@ -3376,7 +3381,7 @@ mod tests {
             ),
         ] {
             assert_eq!(level.rank(), rank);
-            assert_eq!(INTEGRITY_LEVELS[level.rank() as usize - 1], (prefix, base));
+            assert_eq!(INTEGRITY_LEVELS[level.level_index()], (prefix, base));
             for scope in ["", "owner/repo", "owner/repo|other/repo"] {
                 let labels = level.build_labels(scope, &ctx);
                 assert_eq!(labels.len(), rank as usize);
