@@ -6,9 +6,7 @@
 // configured MCP backend, route, or tool.
 package delegation
 
-import (
-	"slices"
-)
+import "github.com/github/gh-aw-mcpg/internal/util"
 
 // ToolPolicyGitHubRepositoryReadV1 is the only delegated tool policy this
 // package understands: a closed allowlist of repository-scoped read-only
@@ -28,12 +26,7 @@ var delegatedTools = map[string]struct{}{
 // hot path (such as per-call authorization checks) should use
 // IsDelegatedTool instead.
 func DelegatedTools() []string {
-	tools := make([]string, 0, len(delegatedTools))
-	for tool := range delegatedTools {
-		tools = append(tools, tool)
-	}
-	slices.Sort(tools)
-	return tools
+	return util.SortedSetKeys(delegatedTools)
 }
 
 // IsDelegatedTool reports whether tool is a member of the closed

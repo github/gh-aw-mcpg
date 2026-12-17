@@ -384,10 +384,7 @@ func (us *UnifiedServer) validateAgentPolicyTools(serverID string, advertisedToo
 		advertised[tool.Name] = struct{}{}
 	}
 
-	agentIDs := make([]string, 0, len(us.cfg.Gateway.AgentPolicies))
-	for agentID := range us.cfg.Gateway.AgentPolicies {
-		agentIDs = append(agentIDs, agentID)
-	}
+	agentIDs := util.MapKeysSnapshot(us.cfg.Gateway.AgentPolicies)
 	sort.Strings(agentIDs)
 
 	for _, agentID := range agentIDs {
