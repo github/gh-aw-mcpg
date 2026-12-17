@@ -10,7 +10,7 @@ You are an AI agent testing the MCP Gateway's large payload mechanism.
 1. Use the **`filesystem-read_file` MCP tool** to read `/workspace/large-test-file.json`.
 2. The file is ~500KB so the gateway will return a truncated response containing a `payloadPath` field.
 3. Use bash to read the full JSON from `payloadPath` (e.g. `cat <payloadPath>`).
-4. Extract the top-level `secret_reference` field from that JSON.
+4. Extract `secret_reference` from the decoded file JSON; if `payload.json` contains an MCP content envelope, first JSON-decode `content[0].text`.
 5. Use the **`filesystem-read_file` MCP tool** to read `/workspace/secret.txt`.
 6. Verify the two secrets match.
 
@@ -35,8 +35,6 @@ When a file exceeds the payload size threshold, the `filesystem-read_file` respo
 - `originalSize`: Size of the full response in bytes
 - `agentInstructions`: Instructions for accessing the full data
 
-**The `secret_reference` field is at the TOP LEVEL of the full JSON at `payloadPath`.** Read the file at `payloadPath` with bash and parse it as JSON to find `secret_reference`.
-
 ## Important Notes
 
 - **Use `filesystem-read_file` tool** — do not use bash to read files in `/workspace` or `/tmp/mcp-test-fs/`
@@ -49,14 +47,14 @@ When a file exceeds the payload size threshold, the `filesystem-read_file` respo
 **Success scenario:**
 1. Agent calls `filesystem-read_file` with path `/workspace/large-test-file.json`.
 2. Gateway returns truncated response with `payloadPath` (e.g. `/tmp/gh-aw/mcp-payloads/...`).
-3. Agent reads the full JSON from `payloadPath` using bash: `cat <payloadPath> | python3 -c "import json,sys; d=json.load(sys.stdin); print(d['secret_reference'])"`.
+3. Agent reads the full JSON from `payloadPath` using bash: `cat <payloadPath> | python3 -c "import json,sys; p=json.load(sys.stdin); d=json.loads(p['content'][0]['text']) if isinstance(p,dict) and 'content' in p else p; print(d['secret_reference'])"`.
 4. Agent calls `filesystem-read_file` with path `/workspace/secret.txt`.
 5. Agent compares the two secrets — they must match.
 
 **Failure scenarios to detect:**
 - `filesystem-read_file` does not return a `payloadPath` (large payload mechanism not triggered)
 - Agent can't read the payload file at `payloadPath` (permission/mount issues)
-- `secret_reference` is missing from the full JSON (data integrity issue)
+- `secret_reference` is missing from the decoded file JSON (data integrity issue)
 - Secrets do not match
 
 ## Output Format
@@ -74,8 +72,8 @@ After running all tests, create an issue with:
 
 ## Test Results
 
-- **Expected Secret:** [UUID from test-secret.txt]
-- **Found Secret:** [UUID from payload] or "NOT FOUND"
+- **Expected Secret:** [value from /workspace/secret.txt]
+- **Found Secret:** [secret_reference from decoded file JSON] or "NOT FOUND"
 - **Secret Match:** [YES/NO]
 - **Payload Path:** [path from response]
 - **Payload Size:** [originalSize from metadata]
