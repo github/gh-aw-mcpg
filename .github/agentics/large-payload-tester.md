@@ -47,7 +47,7 @@ When a file exceeds the payload size threshold, the `filesystem-read_file` respo
 **Success scenario:**
 1. Agent calls `filesystem-read_file` with path `/workspace/large-test-file.json`.
 2. Gateway returns truncated response with `payloadPath` (e.g. `/tmp/gh-aw/mcp-payloads/...`).
-3. Agent reads the full JSON from `payloadPath` using bash: `cat <payloadPath> | python3 -c "import json,sys; d=json.load(sys.stdin); print(d['secret_reference'])"`.
+3. Agent reads the full JSON from `payloadPath` using bash: `cat <payloadPath> | python3 -c "import json,sys; p=json.load(sys.stdin); d=json.loads(p['content'][0]['text']) if isinstance(p,dict) and 'content' in p else p; print(d['secret_reference'])"`.
 4. Agent calls `filesystem-read_file` with path `/workspace/secret.txt`.
 5. Agent compares the two secrets — they must match.
 
