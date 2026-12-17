@@ -104,7 +104,9 @@ fn graphql_has_single_root_field(tool_args: &Value, expected: &str) -> bool {
     tool_args
         .get("graphql_root_fields")
         .and_then(Value::as_array)
-        .is_some_and(|fields| fields.len() == 1 && fields[0].as_str() == Some(expected))
+        .is_some_and(
+            |fields| matches!(fields.as_slice(), [field] if field.as_str() == Some(expected)),
+        )
 }
 
 fn graphql_has_repository_fields(tool_args: &Value) -> bool {
@@ -1355,6 +1357,24 @@ mod tests {
 
     fn default_ctx() -> PolicyContext {
         PolicyContext::default()
+    }
+
+    #[test]
+    fn graphql_requires_single_matching_root_field() {
+        for (fields, expected) in [
+            (serde_json::json!([]), false),
+            (serde_json::json!(["repository"]), true),
+            (serde_json::json!(["viewer"]), false),
+            (serde_json::json!([null]), false),
+            (serde_json::json!(["repository", "viewer"]), false),
+        ] {
+            let args = serde_json::json!({"graphql_root_fields": fields});
+            assert_eq!(
+                graphql_has_single_root_field(&args, "repository"),
+                expected,
+                "{args}"
+            );
+        }
     }
 
     #[test]
