@@ -87,7 +87,7 @@ If there are changes to any of these files:
 
 ### 5. Create Pull Request (If Changes Detected)
 
-If any `.lock.yml` files were updated, create a pull request with:
+If any of the upgrade files listed above were updated, create a pull request with:
 
 **Title**: "Upgrade workflows to gh-aw v{VERSION}"
 
