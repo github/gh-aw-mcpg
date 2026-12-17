@@ -35,8 +35,6 @@ When a file exceeds the payload size threshold, the `filesystem-read_file` respo
 - `originalSize`: Size of the full response in bytes
 - `agentInstructions`: Instructions for accessing the full data
 
-**The `secret_reference` field is at the TOP LEVEL of the full JSON at `payloadPath`.** Read the file at `payloadPath` with bash and parse it as JSON to find `secret_reference`.
-
 ## Important Notes
 
 - **Use `filesystem-read_file` tool** — do not use bash to read files in `/workspace` or `/tmp/mcp-test-fs/`
