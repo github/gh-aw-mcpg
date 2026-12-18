@@ -211,23 +211,14 @@ func normalizeLabelListField(field string, raw interface{}) ([]interface{}, erro
 		return nil, fmt.Errorf("invalid %s value: expected array of strings or comma/newline-delimited string", field)
 	}
 
-	parts := strings.FieldsFunc(s, func(r rune) bool {
-		return r == ',' || r == '\n'
-	})
-	if len(parts) == 0 {
+	labels := util.SplitLabelList(s)
+	if len(labels) == 0 {
 		return nil, fmt.Errorf("invalid %s value: must include at least one non-empty label", field)
 	}
 
-	out := make([]interface{}, 0, len(parts))
-	for _, part := range parts {
-		trimmed := strings.TrimSpace(part)
-		if trimmed == "" {
-			continue
-		}
-		out = append(out, trimmed)
-	}
-	if len(out) == 0 {
-		return nil, fmt.Errorf("invalid %s value: must include at least one non-empty label", field)
+	out := make([]interface{}, len(labels))
+	for i, label := range labels {
+		out[i] = label
 	}
 
 	return out, nil

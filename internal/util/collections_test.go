@@ -9,6 +9,15 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestSplitLabelList(t *testing.T) {
+	t.Parallel()
+	assert := assert.New(t)
+
+	assert.Empty(SplitLabelList(""))
+	assert.Empty(SplitLabelList(", \t,\n\r\n"))
+	assert.Equal([]string{"Beta", "two words", "Beta"}, SplitLabelList(" Beta,, \t, two words\r\nBeta\n"))
+}
+
 func TestMapKeysSnapshot(t *testing.T) {
 	t.Parallel()
 	assert := assert.New(t)
