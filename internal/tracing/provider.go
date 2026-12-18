@@ -55,7 +55,6 @@ func (e *exporterConstructionError) Unwrap() error { return e.err }
 
 // Provider wraps an OpenTelemetry TracerProvider and provides a Shutdown method.
 type Provider struct {
-	tp       trace.TracerProvider
 	sdk      *sdktrace.TracerProvider // non-nil only when OTLP is configured
 	tracer   trace.Tracer
 	resource *resource.Resource // resource used when building the SDK provider
@@ -151,7 +150,6 @@ func InitProvider(ctx context.Context, cfg *config.TracingConfig) (*Provider, er
 		noopTP := noop.NewTracerProvider()
 		otel.SetTracerProvider(noopTP)
 		return &Provider{
-			tp:     noopTP,
 			tracer: noopTP.Tracer(instrumentationName),
 		}, nil
 	}
@@ -276,7 +274,6 @@ func InitProvider(ctx context.Context, cfg *config.TracingConfig) (*Provider, er
 	logTracing.Printf("OTLP tracing initialized successfully")
 
 	return &Provider{
-		tp:       sdkTP,
 		sdk:      sdkTP,
 		tracer:   tracer,
 		resource: res,
