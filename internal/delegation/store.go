@@ -79,7 +79,7 @@ func NewStore(envelope *Envelope, generation uint64) (*Store, error) {
 	}, nil
 }
 
-// IsRecoveryIncomplete reports whether restart reconstruction left this Store
+// IsRecoveryIncomplete is a test hook reporting whether restart reconstruction left this Store
 // unable to vouch for prior state. When true the Store holds zero identities
 // and both new dynamic admissions and data-plane authorizations are refused
 // until MarkReconciledAndSaveState clears the flag.
@@ -478,9 +478,7 @@ func (s *Store) LabelHandles(runID, enclaveEntryID string) []string {
 	return handles
 }
 
-// Snapshot returns a defensive copy of every currently live (non-expired,
-// non-revoked) identity, keyed by handle. It is used for state persistence
-// ahead of restart recovery.
+// Snapshot is a test hook that copies live identities by handle for recovery checks.
 func (s *Store) Snapshot() map[string]Identity {
 	s.mu.Lock()
 	defer s.mu.Unlock()

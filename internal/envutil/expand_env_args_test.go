@@ -7,7 +7,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestExpandEnvArgs tests ExpandEnvArgs with various -e flag combinations.
+// TestExpandEnvArgs covers various -e flag combinations without overrides.
 func TestExpandEnvArgs(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -115,16 +115,16 @@ func TestExpandEnvArgs(t *testing.T) {
 				t.Setenv(k, v)
 			}
 
-			got := ExpandEnvArgs(tt.args)
+			got := ExpandEnvArgsWithEnv(tt.args, nil)
 
-			require.NotNil(t, got, "ExpandEnvArgs should never return nil")
+			require.NotNil(t, got, "ExpandEnvArgsWithEnv should never return nil")
 			assert.Equal(t, tt.want, got)
 		})
 	}
 }
 
 // TestExpandEnvArgs_DoesNotMutateInput verifies that the original args slice
-// is not modified by ExpandEnvArgs.
+// is not modified by ExpandEnvArgsWithEnv.
 func TestExpandEnvArgs_DoesNotMutateInput(t *testing.T) {
 	t.Setenv("MY_SECRET", "secret-value")
 
@@ -133,9 +133,9 @@ func TestExpandEnvArgs_DoesNotMutateInput(t *testing.T) {
 	copyOfOriginal := make([]string, len(original))
 	copy(copyOfOriginal, original)
 
-	ExpandEnvArgs(original)
+	ExpandEnvArgsWithEnv(original, nil)
 
-	assert.Equal(t, copyOfOriginal, original, "ExpandEnvArgs must not mutate the input slice")
+	assert.Equal(t, copyOfOriginal, original, "ExpandEnvArgsWithEnv must not mutate the input slice")
 }
 
 // TestExpandEnvArgs_OutputIsIndependentOfInput verifies that modifications to
@@ -144,7 +144,7 @@ func TestExpandEnvArgs_OutputIsIndependentOfInput(t *testing.T) {
 	t.Setenv("SOME_VAR", "value")
 
 	args := []string{"run", "-e", "SOME_VAR"}
-	result := ExpandEnvArgs(args)
+	result := ExpandEnvArgsWithEnv(args, nil)
 
 	// Modifying the result should not affect the original
 	result[0] = "MODIFIED"
@@ -179,7 +179,7 @@ func TestDockerEnvFlagForms(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			want := append([]string{}, tt.args...)
 			var names []string
-			WalkDockerEnvArgs(tt.args, func(_ int, name, _ string, _ bool) {
+			WalkDockerEnvArgsWithEnv(tt.args, nil, func(_ int, name, _ string, _ bool) {
 				names = append(names, name)
 			})
 			if tt.index >= 0 {
@@ -188,7 +188,7 @@ func TestDockerEnvFlagForms(t *testing.T) {
 			} else {
 				assert.Empty(t, names)
 			}
-			assert.Equal(t, want, ExpandEnvArgs(tt.args))
+			assert.Equal(t, want, ExpandEnvArgsWithEnv(tt.args, nil))
 		})
 	}
 }
@@ -214,14 +214,14 @@ func TestWalkDockerEnvArgs(t *testing.T) {
 	}
 
 	var walked []walkedArg
-	WalkDockerEnvArgs([]string{
+	WalkDockerEnvArgsWithEnv([]string{
 		"run",
 		"-e", "SET_VAR",
 		"-e", "EXPLICIT=value",
 		"-e", "EMPTY_VAR",
 		"-e", "MISSING_VAR",
 		"-e",
-	}, func(index int, varName, value string, found bool) {
+	}, nil, func(index int, varName, value string, found bool) {
 		walked = append(walked, walkedArg{
 			index:   index,
 			varName: varName,
@@ -241,10 +241,10 @@ func TestWalkDockerEnvArgs(t *testing.T) {
 func TestWalkDockerEnvArgs_IgnoresExplicitAssignmentsAndTrailingFlag(t *testing.T) {
 	calls := 0
 
-	WalkDockerEnvArgs([]string{
+	WalkDockerEnvArgsWithEnv([]string{
 		"-e", "EXPLICIT=value",
 		"-e",
-	}, func(index int, varName, value string, found bool) {
+	}, nil, func(index int, varName, value string, found bool) {
 		calls++
 	})
 

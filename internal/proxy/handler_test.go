@@ -442,7 +442,7 @@ func TestServeHTTP_MalformedGraphQLBody(t *testing.T) {
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, req)
 
-	// MatchGraphQL returns nil for invalid JSON → request is blocked
+	// matchGraphQL returns nil for invalid JSON → request is blocked
 	assert.Equal(t, http.StatusForbidden, w.Code)
 }
 

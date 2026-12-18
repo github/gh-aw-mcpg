@@ -121,8 +121,8 @@ func SetPayloadRedaction(enabled bool) {
 	payloadRedaction.Store(enabled)
 }
 
-// PayloadRedactionEnabled reports whether process-wide payload redaction is
-// active. The privileged raw-payload opt-in disables it.
+// PayloadRedactionEnabled is a test hook reporting whether process-wide
+// payload redaction is active. The privileged raw-payload opt-in disables it.
 func PayloadRedactionEnabled() bool {
 	return ShouldRedactPayload(false)
 }
@@ -138,9 +138,8 @@ func ShouldRedactPayload(enclaveSession bool) bool {
 	return enclaveSession || payloadRedaction.Load()
 }
 
-// RawPayloadLogsAllowed reports whether the privileged raw-payload opt-in is
-// set for this process. Callers use it to warn that enclave payloads will be
-// written to exported artifacts.
+// RawPayloadLogsAllowed is a test hook reporting whether the privileged
+// raw-payload opt-in is set for this process.
 func RawPayloadLogsAllowed() bool {
 	return rawPayloadLogsAllowed()
 }

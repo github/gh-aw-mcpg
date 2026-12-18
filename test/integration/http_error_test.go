@@ -381,7 +381,7 @@ func TestHTTPError_RequestFailure(t *testing.T) {
 	t.Log("✓ Connection established successfully")
 
 	// Try to make a request that should fail
-	resp, err := conn.SendRequest("tools/list", nil)
+	resp, err := conn.SendRequestWithServerID(ctx, "tools/list", nil, "test-server")
 	require.NoError(t, err, "Unexpected error making request")
 	require.NotNil(t, resp, "Expected response")
 

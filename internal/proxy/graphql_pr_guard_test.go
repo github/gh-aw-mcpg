@@ -202,7 +202,7 @@ func TestGraphQLPullRequestRejectsAliasedResources(t *testing.T) {
 			}
 			body, err := json.Marshal(GraphQLRequest{Query: query})
 			require.NoError(t, err)
-			assert.Nil(t, MatchGraphQL(body), "aliases must not bypass exact-path filtering")
+			assert.Nil(t, matchGraphQL(body, &graphQLParseCache{}), "aliases must not bypass exact-path filtering")
 		})
 	}
 }

@@ -394,12 +394,6 @@ func (c *Connection) BackendHasPromptsCapability() bool {
 	return hasPrompts
 }
 
-// SendRequest sends a JSON-RPC request and waits for the response
-// The serverID parameter is used for logging to associate the request with a backend server
-func (c *Connection) SendRequest(method string, params any) (*Response, error) {
-	return c.SendRequestWithServerID(context.Background(), method, params, "unknown")
-}
-
 // SendRequestWithServerID sends a JSON-RPC request with server ID for logging
 // The ctx parameter is used to extract session ID for HTTP MCP servers
 func (c *Connection) SendRequestWithServerID(ctx context.Context, method string, params any, serverID string) (*Response, error) {

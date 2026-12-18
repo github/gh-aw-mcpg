@@ -288,11 +288,6 @@ func (us *UnifiedServer) logWASMGuardsDirConfiguration() {
 	logger.LogInfo("difc", "%s=%s", guard.WASMGuardsDirEnvVar, guardsRootDir)
 }
 
-// createGuardFromConfig creates a guard instance from a guard configuration
-func (us *UnifiedServer) createGuardFromConfig(name string, cfg *config.GuardConfig) (guard.Guard, error) {
-	return us.createGuardFromConfigForServer("", name, cfg)
-}
-
 func (us *UnifiedServer) newServerWasmGuard(ctx context.Context, serverID, name, path string) (*guard.WasmGuard, error) {
 	var opts *guard.WasmGuardOptions
 	if us.guardian != nil && us.guardian.InspectResults() && us.guardian.InScope(serverID) {

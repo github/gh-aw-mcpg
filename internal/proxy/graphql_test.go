@@ -10,7 +10,7 @@ import (
 
 // TestMatchGraphQL_InvalidJSON verifies nil is returned when the body is not valid JSON.
 func TestMatchGraphQL_InvalidJSON(t *testing.T) {
-	result := MatchGraphQL([]byte(`not json`))
+	result := matchGraphQL([]byte(`not json`), &graphQLParseCache{})
 	assert.Nil(t, result)
 }
 
@@ -18,7 +18,7 @@ func TestMatchGraphQL_InvalidJSON(t *testing.T) {
 func TestMatchGraphQL_EmptyQuery(t *testing.T) {
 	body, err := json.Marshal(GraphQLRequest{Query: ""})
 	require.NoError(t, err)
-	result := MatchGraphQL(body)
+	result := matchGraphQL(body, &graphQLParseCache{})
 	assert.Nil(t, result)
 }
 
@@ -26,7 +26,7 @@ func TestMatchGraphQL_EmptyQuery(t *testing.T) {
 func TestMatchGraphQL_NoPatternMatch(t *testing.T) {
 	body, err := json.Marshal(GraphQLRequest{Query: `{ unknownField { id } }`})
 	require.NoError(t, err)
-	result := MatchGraphQL(body)
+	result := matchGraphQL(body, &graphQLParseCache{})
 	assert.Nil(t, result)
 }
 
@@ -63,7 +63,7 @@ func TestMatchGraphQL_DescriptionsDoNotAffectRouting(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			body, err := json.Marshal(GraphQLRequest{Query: tt.query, OperationName: tt.operation})
 			require.NoError(t, err)
-			match := MatchGraphQL(body)
+			match := matchGraphQL(body, &graphQLParseCache{})
 			require.NotNil(t, match)
 			assert.Equal(t, tt.wantTool, match.ToolName)
 
@@ -72,7 +72,7 @@ func TestMatchGraphQL_DescriptionsDoNotAffectRouting(t *testing.T) {
 			var forwarded GraphQLRequest
 			require.NoError(t, json.Unmarshal(selected, &forwarded))
 			assert.Contains(t, forwarded.Query, `"`, "forwarded descriptions must be preserved")
-			match = MatchGraphQL(selected)
+			match = matchGraphQL(selected, &graphQLParseCache{})
 			require.NotNil(t, match)
 			assert.Equal(t, tt.wantTool, match.ToolName)
 		})
@@ -171,7 +171,7 @@ func TestMatchGraphQL_Patterns(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			body, err := json.Marshal(GraphQLRequest{Query: tt.query})
 			require.NoError(t, err)
-			result := MatchGraphQL(body)
+			result := matchGraphQL(body, &graphQLParseCache{})
 			require.NotNil(t, result)
 			assert.Equal(t, tt.wantToolName, result.ToolName)
 		})
@@ -210,7 +210,7 @@ func TestMatchGraphQL_SensitiveRootFieldClassification(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			body, err := json.Marshal(GraphQLRequest{Query: tt.query})
 			require.NoError(t, err)
-			match := MatchGraphQL(body)
+			match := matchGraphQL(body, &graphQLParseCache{})
 			require.NotNil(t, match)
 			assert.Equal(t, tt.wantTool, match.ToolName)
 			if tt.wantTool == "graphql_organization" {
@@ -227,7 +227,7 @@ func TestMatchGraphQL_UnparseableOrganizationQueryFailsClosed(t *testing.T) {
 	} {
 		body, err := json.Marshal(GraphQLRequest{Query: query})
 		require.NoError(t, err)
-		assert.Nil(t, MatchGraphQL(body), query)
+		assert.Nil(t, matchGraphQL(body, &graphQLParseCache{}), query)
 	}
 }
 
@@ -250,7 +250,7 @@ func TestMatchGraphQL_OrganizationRepositoryFieldsAreParsedRecursively(t *testin
 		t.Run(tt.name, func(t *testing.T) {
 			body, err := json.Marshal(GraphQLRequest{Query: tt.query})
 			require.NoError(t, err)
-			match := MatchGraphQL(body)
+			match := matchGraphQL(body, &graphQLParseCache{})
 			require.NotNil(t, match)
 			assert.Equal(t, "graphql_organization", match.ToolName)
 			assert.Equal(t, []string{"organization"}, match.Args["graphql_root_fields"])
@@ -268,7 +268,7 @@ func TestMatchGraphQL_UsesSelectedOperationForOrganizationScope(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	match := MatchGraphQL(body)
+	match := matchGraphQL(body, &graphQLParseCache{})
 	require.NotNil(t, match)
 	assert.Equal(t, "graphql_organization", match.ToolName)
 	assert.Equal(t, []string{"organization"}, match.Args["graphql_root_fields"])
@@ -299,7 +299,7 @@ func TestMatchGraphQL_HistoryUsesConservativeRef(t *testing.T) {
 			body, err := json.Marshal(GraphQLRequest{Query: tt.query})
 			require.NoError(t, err)
 
-			match := MatchGraphQL(body)
+			match := matchGraphQL(body, &graphQLParseCache{})
 			require.NotNil(t, match)
 			assert.Equal(t, "list_commits", match.ToolName)
 			assert.Equal(t, "graphql-history", match.Args["sha"])
@@ -314,7 +314,7 @@ func TestMatchGraphQL_ObjectExpressionUsesConservativeRevision(t *testing.T) {
 	} {
 		body, err := json.Marshal(GraphQLRequest{Query: query})
 		require.NoError(t, err)
-		match := MatchGraphQL(body)
+		match := matchGraphQL(body, &graphQLParseCache{})
 		require.NotNil(t, match)
 		assert.Equal(t, "get_file_contents", match.ToolName)
 		assert.Equal(t, "graphql-object", match.Args["sha"])
@@ -331,7 +331,7 @@ func TestMatchGraphQL_OwnerRepoFromVariables(t *testing.T) {
 		},
 	})
 	require.NoError(t, err)
-	result := MatchGraphQL(body)
+	result := matchGraphQL(body, &graphQLParseCache{})
 	require.NotNil(t, result)
 	assert.Equal(t, "myOwner", result.Owner)
 	assert.Equal(t, "myRepo", result.Repo)
@@ -348,7 +348,7 @@ func TestMatchGraphQL_SearchQueryExtractedFromVariables(t *testing.T) {
 		},
 	})
 	require.NoError(t, err)
-	result := MatchGraphQL(body)
+	result := matchGraphQL(body, &graphQLParseCache{})
 	require.NotNil(t, result)
 	assert.Equal(t, "search_issues", result.ToolName)
 	assert.Equal(t, "repo:myOwner/myRepo is:open", result.Args["query"])
@@ -359,7 +359,7 @@ func TestMatchGraphQL_SearchQueryExtractedInline(t *testing.T) {
 	query := `{ search(query:"repo:acme/widget is:pr is:open", type:PR, first:5) { nodes { ... on PullRequest { number } } } }`
 	body, err := json.Marshal(GraphQLRequest{Query: query})
 	require.NoError(t, err)
-	result := MatchGraphQL(body)
+	result := matchGraphQL(body, &graphQLParseCache{})
 	require.NotNil(t, result)
 	assert.Equal(t, "search_issues", result.ToolName)
 	assert.Equal(t, "repo:acme/widget is:pr is:open", result.Args["query"])
@@ -369,7 +369,7 @@ func TestMatchGraphQL_SearchQueryExtractedInline(t *testing.T) {
 func TestMatchGraphQL_NoOwnerNoRepo(t *testing.T) {
 	body, err := json.Marshal(GraphQLRequest{Query: `{ viewer { login } }`})
 	require.NoError(t, err)
-	result := MatchGraphQL(body)
+	result := matchGraphQL(body, &graphQLParseCache{})
 	require.NotNil(t, result)
 	assert.Equal(t, "get_me", result.ToolName)
 	assert.Empty(t, result.Owner)

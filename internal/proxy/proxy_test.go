@@ -470,7 +470,7 @@ func TestMatchGraphQL(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			match := MatchGraphQL([]byte(tt.body))
+			match := matchGraphQL([]byte(tt.body), &graphQLParseCache{})
 			if tt.wantNil {
 				assert.Nil(t, match)
 				return
@@ -510,7 +510,7 @@ func TestMatchGraphQL_ExtractsOwnerRepo(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			match := MatchGraphQL([]byte(tt.body))
+			match := matchGraphQL([]byte(tt.body), &graphQLParseCache{})
 			require.NotNil(t, match)
 			assert.Equal(t, tt.wantOwner, match.Owner)
 			assert.Equal(t, tt.wantRepo, match.Repo)
@@ -543,7 +543,7 @@ func TestMatchGraphQL_ExtractsSearchQuery(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			match := MatchGraphQL([]byte(tt.body))
+			match := matchGraphQL([]byte(tt.body), &graphQLParseCache{})
 			require.NotNil(t, match)
 			if tt.wantQuery != "" {
 				assert.Equal(t, tt.wantQuery, match.Args["query"])

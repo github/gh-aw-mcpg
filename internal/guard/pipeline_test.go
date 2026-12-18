@@ -528,6 +528,7 @@ func TestRunPipelinePhase6_AccumulatesFromLabeledDataWhenNonNil(t *testing.T) {
 	agent := registry.GetOrCreate("test-agent")
 
 	resource := difc.NewLabeledResource("resource")
+	resource.Secrecy.Label.Add("resource-only")
 
 	pre := &PipelinePreResult{
 		AgentLabels: agent,
@@ -543,8 +544,8 @@ func TestRunPipelinePhase6_AccumulatesFromLabeledDataWhenNonNil(t *testing.T) {
 	}
 
 	RunPipelinePhase6(pre, labeled, difc.EnforcementPropagate)
-	assert.Contains(t, agent.GetSecrecyTags(), difc.Tag("item-secret"),
-		"propagate mode should accumulate labels from labeledData.Overall()")
+	assert.ElementsMatch(t, []difc.Tag{"item-secret"}, agent.GetSecrecyTags(),
+		"response labels should replace the resource as the source of accumulation")
 }
 
 func TestRunPipelinePhase6_NoAccumulationForWriteInPropagateMode(t *testing.T) {

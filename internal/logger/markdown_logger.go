@@ -191,7 +191,7 @@ func LogErrorToMarkdown(category, format string, args ...interface{}) {
 	markdownLevelLoggers.error(category, format, args...)
 }
 
-// LogDebugToMarkdown logs to both regular and markdown loggers.
+// LogDebugToMarkdown is a test hook for debug output to both regular and markdown loggers.
 func LogDebugToMarkdown(category, format string, args ...interface{}) {
 	markdownLevelLoggers.debug(category, format, args...)
 }
