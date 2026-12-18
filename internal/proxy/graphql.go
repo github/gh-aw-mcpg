@@ -135,11 +135,7 @@ var (
 	queryRepoPattern = regexp.MustCompile(`(?i)repository\s*\(\s*owner\s*:\s*(?:"([^"]+)"|\$\w+)\s*,?\s*name\s*:\s*(?:"([^"]+)"|\$\w+)`)
 )
 
-// MatchGraphQL matches a GraphQL request body to a guard tool name.
-func MatchGraphQL(body []byte) *GraphQLRouteMatch {
-	return matchGraphQL(body, &graphQLParseCache{})
-}
-
+// matchGraphQL matches a GraphQL request body to a guard tool name.
 func matchGraphQL(body []byte, parsed *graphQLParseCache) *GraphQLRouteMatch {
 	var gql GraphQLRequest
 	if err := json.Unmarshal(body, &gql); err != nil {

@@ -261,7 +261,7 @@ func TestExpandDockerEnvArgs(t *testing.T) {
 				}
 			})
 
-			result := envutil.ExpandEnvArgs(tt.args)
+			result := envutil.ExpandEnvArgsWithEnv(tt.args, nil)
 			assert.Equal(t, tt.expected, result)
 		})
 	}

@@ -74,7 +74,7 @@ func TestRegisterGuard_EmptyGuardField(t *testing.T) {
 // ─── registerGuard: guard config found, type = noop / empty ──────────────────
 
 // TestRegisterGuard_GuardConfigType_Noop exercises the "noop"/"" case inside
-// createGuardFromConfig (line 770-771), called via the Guard config path.
+// createGuardFromConfigForServer, called via the Guard config path.
 func TestRegisterGuard_GuardConfigType_Noop(t *testing.T) {
 	t.Setenv(guard.WASMGuardsDirEnvVar, "")
 
@@ -95,7 +95,7 @@ func TestRegisterGuard_GuardConfigType_Noop(t *testing.T) {
 }
 
 // TestRegisterGuard_GuardConfigType_Empty exercises the empty-string type case
-// inside createGuardFromConfig, which also creates a NoopGuard.
+// inside createGuardFromConfigForServer, which also creates a NoopGuard.
 func TestRegisterGuard_GuardConfigType_Empty(t *testing.T) {
 	t.Setenv(guard.WASMGuardsDirEnvVar, "")
 
@@ -118,7 +118,7 @@ func TestRegisterGuard_GuardConfigType_Empty(t *testing.T) {
 // ─── registerGuard: wasm guard config path (requires empty path → error) ────
 
 // TestRegisterGuard_GuardConfigType_WasmEmptyPath covers the case where the guard
-// config specifies type="wasm" but has no path set.  createGuardFromConfig returns
+// config specifies type="wasm" but has no path set.  createGuardFromConfigForServer returns
 // an error and registerGuard falls back to a noop guard (line 652-653).
 func TestRegisterGuard_GuardConfigType_WasmEmptyPath(t *testing.T) {
 	t.Setenv(guard.WASMGuardsDirEnvVar, "")
@@ -406,7 +406,7 @@ func TestRegisterGuard_WasmDirSet_InvalidWasmFile_FallsBackToConfigGuard(t *test
 // the wasm guard loaded via cfg.Guards / serverCfg.Guard — here the guard is
 // discovered purely via the WASM guards directory convention, with no
 // cfg.Guards entry and no serverCfg.Guard name, so g is populated by the
-// "else" branch at the top of registerGuard rather than createGuardFromConfig.
+// "else" branch at the top of registerGuard rather than createGuardFromConfigForServer.
 //
 // A non-"github" serverID is used so discovery cannot be satisfied by the
 // baked-in container guard at guard.ContainerGuardWasmPath, which
@@ -483,7 +483,7 @@ func TestRegisterGuard_WasmDirSet_ReadDirError_WarnsAndContinues(t *testing.T) {
 
 // TestRegisterGuard_GuardConfigFound_NoopType_GlobalAllowOnlyPolicy verifies the
 // interaction between guard config discovery and global allow-only policy.
-// A "noop" guard from config is returned by createGuardFromConfig, and since it is
+// A "noop" guard from config is returned by createGuardFromConfigForServer, and since it is
 // "noop", requireGuardPolicyIfGuardEnabled returns it without policy validation.
 func TestRegisterGuard_GuardConfigFound_NoopType_GlobalAllowOnlyPolicy(t *testing.T) {
 	t.Setenv(guard.WASMGuardsDirEnvVar, "")
@@ -532,13 +532,13 @@ func TestRegisterGuard_GuardNameSet_NilGuardsMap(t *testing.T) {
 		"nil Guards map with unregistered guard name should fall back to noop")
 }
 
-// ─── createGuardFromConfig direct tests ──────────────────────────────────────
+// ─── createGuardFromConfigForServer direct tests ─────────────────────────────
 
 // TestCreateGuardFromConfig_Noop verifies the "noop" type branch returns a noop guard.
 func TestCreateGuardFromConfig_Noop(t *testing.T) {
 	us := newMinimalUnifiedServerForGuardTest(&config.Config{})
 
-	g, err := us.createGuardFromConfig("my-guard", &config.GuardConfig{Type: "noop"})
+	g, err := us.createGuardFromConfigForServer("", "my-guard", &config.GuardConfig{Type: "noop"})
 
 	require.NoError(t, err)
 	require.NotNil(t, g)
@@ -550,7 +550,7 @@ func TestCreateGuardFromConfig_Noop(t *testing.T) {
 func TestCreateGuardFromConfig_EmptyType(t *testing.T) {
 	us := newMinimalUnifiedServerForGuardTest(&config.Config{})
 
-	g, err := us.createGuardFromConfig("my-guard", &config.GuardConfig{Type: ""})
+	g, err := us.createGuardFromConfigForServer("", "my-guard", &config.GuardConfig{Type: ""})
 
 	require.NoError(t, err)
 	require.NotNil(t, g)
@@ -562,7 +562,7 @@ func TestCreateGuardFromConfig_EmptyType(t *testing.T) {
 func TestCreateGuardFromConfig_WasmType_EmptyPath(t *testing.T) {
 	us := newMinimalUnifiedServerForGuardTest(&config.Config{})
 
-	g, err := us.createGuardFromConfig("wasm-guard", &config.GuardConfig{Type: "wasm", Path: ""})
+	g, err := us.createGuardFromConfigForServer("", "wasm-guard", &config.GuardConfig{Type: "wasm", Path: ""})
 
 	require.Error(t, err)
 	assert.Nil(t, g)
@@ -582,7 +582,7 @@ func TestCreateGuardFromConfig_WasmType_InvalidPath(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, tmpFile.Close())
 
-	g, err := us.createGuardFromConfig("wasm-guard", &config.GuardConfig{
+	g, err := us.createGuardFromConfigForServer("", "wasm-guard", &config.GuardConfig{
 		Type: "wasm",
 		Path: tmpFile.Name(),
 	})
@@ -597,7 +597,7 @@ func TestCreateGuardFromConfig_WasmType_InvalidPath(t *testing.T) {
 func TestCreateGuardFromConfig_Default_UnknownType(t *testing.T) {
 	us := newMinimalUnifiedServerForGuardTest(&config.Config{})
 
-	g, err := us.createGuardFromConfig("my-guard", &config.GuardConfig{Type: "does-not-exist"})
+	g, err := us.createGuardFromConfigForServer("", "my-guard", &config.GuardConfig{Type: "does-not-exist"})
 
 	require.Error(t, err)
 	assert.Nil(t, g)
@@ -615,7 +615,7 @@ func TestCreateGuardFromConfig_Default_RegisteredType(t *testing.T) {
 
 	us := newMinimalUnifiedServerForGuardTest(&config.Config{})
 
-	g, err := us.createGuardFromConfig("my-guard", &config.GuardConfig{Type: customType})
+	g, err := us.createGuardFromConfigForServer("", "my-guard", &config.GuardConfig{Type: customType})
 
 	require.NoError(t, err)
 	require.NotNil(t, g)
@@ -625,7 +625,7 @@ func TestCreateGuardFromConfig_Default_RegisteredType(t *testing.T) {
 // guard functions (label_resource, label_response, label_agent) plus memory;
 // every function returns i32.const 0 (empty result). This is the smallest
 // module that satisfies guard.NewWasmGuard's export/signature validation, so
-// it exercises the success path of the "wasm" branch in createGuardFromConfig
+// it exercises the success path of the "wasm" branch in createGuardFromConfigForServer
 // (previously 0% covered: NewWasmGuard succeeds, logger.LogInfo is called, and
 // the created guard + nil error are returned).
 //
@@ -647,8 +647,8 @@ var fullGuardWasm = []byte{
 }
 
 // TestCreateGuardFromConfig_WasmType_Success verifies that the "wasm" branch in
-// createGuardFromConfig succeeds end-to-end when cfg.Path points to a valid WASM
-// guard module: NewWasmGuard must succeed, and createGuardFromConfig must return
+// createGuardFromConfigForServer succeeds end-to-end when cfg.Path points to a valid WASM
+// guard module: NewWasmGuard must succeed, and createGuardFromConfigForServer must return
 // the created guard with a nil error (the previously uncovered success path,
 // including the logger.LogInfo call at that line).
 func TestCreateGuardFromConfig_WasmType_Success(t *testing.T) {
@@ -660,7 +660,7 @@ func TestCreateGuardFromConfig_WasmType_Success(t *testing.T) {
 
 	us := newMinimalUnifiedServerForGuardTest(&config.Config{})
 
-	g, err := us.createGuardFromConfig("wasm-guard", &config.GuardConfig{
+	g, err := us.createGuardFromConfigForServer("", "wasm-guard", &config.GuardConfig{
 		Type: "wasm",
 		Path: tmpFile.Name(),
 	})

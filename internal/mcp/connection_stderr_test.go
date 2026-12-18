@@ -10,10 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestConnection_SendRequest verifies that SendRequest delegates to SendRequestWithServerID
-// using "unknown" as the serverID and context.Background() as the context.
-// This tests the simplified API surface used by callers that don't need to specify a serverID.
-func TestConnection_SendRequest(t *testing.T) {
+func TestConnection_SendRequestWithServerID_ToolsList(t *testing.T) {
 	var receivedMethod string
 
 	srv := newPlainJSONTestServer(t, func(w http.ResponseWriter, r *http.Request, method string, body []byte) {
@@ -41,19 +38,17 @@ func TestConnection_SendRequest(t *testing.T) {
 	require.NoError(t, err)
 	defer conn.Close()
 
-	resp, err := conn.SendRequest("tools/list", nil)
+	resp, err := conn.SendRequestWithServerID(t.Context(), "tools/list", nil, "test-server")
 	require.NoError(t, err)
 	assert.NotNil(t, resp)
 	assert.Equal(t, "2.0", resp.JSONRPC)
 	assert.Equal(t, "tools/list", receivedMethod)
 }
 
-// TestConnection_SendRequest_UnsupportedMethod verifies that SendRequest surfaces errors
-// from the underlying transport (e.g., unsupported method on a nil-session stdio connection).
-func TestConnection_SendRequest_UnsupportedMethod(t *testing.T) {
+func TestConnection_SendRequestWithServerID_UnsupportedMethod(t *testing.T) {
 	conn := newTestConnection(t)
 
-	result, err := conn.SendRequest("unsupported/method", nil)
+	result, err := conn.SendRequestWithServerID(t.Context(), "unsupported/method", nil, "test-server")
 	require.Error(t, err)
 	assert.Nil(t, result)
 	assert.ErrorContains(t, err, "unsupported method")

@@ -196,7 +196,7 @@ func TestMatchGraphQL_AdditionalPatterns(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			match := MatchGraphQL([]byte(tt.body))
+			match := matchGraphQL([]byte(tt.body), &graphQLParseCache{})
 			if tt.wantNil {
 				assert.Nil(t, match)
 				return
@@ -321,7 +321,7 @@ func TestMatchGraphQL_ExtractOwnerRepo_EdgeCases(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			match := MatchGraphQL([]byte(tt.body))
+			match := matchGraphQL([]byte(tt.body), &graphQLParseCache{})
 			if tt.wantNil {
 				assert.Nil(t, match)
 				return

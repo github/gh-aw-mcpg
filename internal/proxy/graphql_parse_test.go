@@ -258,7 +258,7 @@ fragment Review on PullRequestReview { body }`
 			require.NoError(t, err)
 			match := matchGraphQL(selected, parsed)
 			require.NotNil(t, match)
-			assert.Equal(t, MatchGraphQL(selected), match)
+			assert.Equal(t, matchGraphQL(selected, &graphQLParseCache{}), match)
 			assert.Equal(t, "pull_request_read", match.ToolName)
 			if tc.wantReparse {
 				assert.NotSame(t, original, parsed.doc)
