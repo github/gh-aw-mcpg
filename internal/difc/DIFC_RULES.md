@@ -331,7 +331,9 @@ In propagate mode, `guard.RunPipelinePhase6` calls `AgentLabels.AccumulateFromRe
 with the response's overall labels (`labeledData.Overall()`). Only when labeled
 response data is unavailable does it use the resource from Phase 1 instead.
 The agent gains the union of secrecy tags and retains only the intersection
-of integrity tags. Writes skip this step.
+of integrity tags. Write-only operations skip this step only when
+`ResponseIsRead` is false; read/write operations and write responses treated
+as reads still accumulate labels.
 
 ## Testing Guidelines
 
