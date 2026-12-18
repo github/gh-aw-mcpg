@@ -705,6 +705,7 @@ func TestRegisterAllTools_StartupRequirements(t *testing.T) {
 		}{
 			{"default", &config.ServerConfig{Type: "http", URL: "http://127.0.0.1:1"}, false, `failed to start backend "bad"`},
 			{"required", &config.ServerConfig{Command: "/nonexistent/mcp", Required: new(true)}, false, `failed to start backend "bad"`},
+			{"invalid optional URL", &config.ServerConfig{Type: "http", URL: "http://[", Required: new(false)}, false, `failed to start backend "bad"`},
 			{"invalid optional CA", &config.ServerConfig{Type: "http", URL: ready.URL, CACertFile: "/nonexistent/ca.pem", Required: new(false)}, false, `failed to start backend "bad"`},
 			{"invalid optional header name", &config.ServerConfig{Type: "http", URL: ready.URL, Headers: map[string]string{"Bad Name": "value"}, Required: new(false)}, false, `failed to start backend "bad"`},
 			{"invalid optional header value", &config.ServerConfig{Type: "http", URL: ready.URL, Headers: map[string]string{"Authorization": "secret\nvalue"}, Required: new(false)}, false, `failed to start backend "bad"`},
@@ -740,6 +741,10 @@ func TestRegisterAllTools_DeferredBackend(t *testing.T) {
 			{"deferred only", &config.ServerConfig{Type: "http", URL: "http://127.0.0.1:1"}, false},
 			{"explicit required", &config.ServerConfig{Type: "http", URL: "http://127.0.0.1:1", Required: new(true)}, true},
 			{"invalid CA", &config.ServerConfig{Type: "http", URL: "http://127.0.0.1:1", CACertFile: "/nonexistent/ca.pem"}, true},
+			{"malformed URL", &config.ServerConfig{Type: "http", URL: "http://["}, true},
+			{"missing URL host", &config.ServerConfig{Type: "http", URL: "http:///mcp"}, true},
+			{"unsupported URL scheme", &config.ServerConfig{Type: "http", URL: "ftp://example.com/mcp"}, true},
+			{"invalid URL port", &config.ServerConfig{Type: "http", URL: "http://localhost:99999"}, true},
 			{"stdio", &config.ServerConfig{Command: "/nonexistent/mcp"}, true},
 		} {
 			t.Run(fmt.Sprintf("%s/sequential=%v", tc.name, sequential), func(t *testing.T) {
