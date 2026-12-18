@@ -102,10 +102,7 @@ func (s *Store) saveStateLocked(path string, forceReconciled bool) error {
 	for key, identity := range s.byInvocation {
 		identities[key] = *identity
 	}
-	dynamicSchemaHashes := make([]string, 0, len(s.dynamicSchemaHashes))
-	for hash := range s.dynamicSchemaHashes {
-		dynamicSchemaHashes = append(dynamicSchemaHashes, hash)
-	}
+	dynamicSchemaHashes := util.MapKeysSnapshot(s.dynamicSchemaHashes)
 	s.mu.Unlock()
 	slices.Sort(dynamicSchemaHashes)
 

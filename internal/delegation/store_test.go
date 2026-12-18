@@ -19,6 +19,20 @@ func newTestStore(t *testing.T) (*Store, *Envelope) {
 	return store, envelope
 }
 
+func TestLabelHandlesSortedSnapshot(t *testing.T) {
+	t.Parallel()
+
+	store, _ := newTestStore(t)
+	a := assert.New(t)
+	a.Equal([]string{}, store.LabelHandles("run", "entry"))
+
+	store.byLabel[labelKey("run", "entry")] = map[string]*Identity{
+		"b": {Handle: "b"},
+		"a": {Handle: "a"},
+	}
+	a.Equal([]string{"a", "b"}, store.LabelHandles("run", "entry"))
+}
+
 func validRequest() CreateOrConfirmRequest {
 	return CreateOrConfirmRequest{
 		RequestCore: RequestCore{

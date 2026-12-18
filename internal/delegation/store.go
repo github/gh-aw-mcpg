@@ -473,10 +473,7 @@ func (s *Store) LabelHandles(runID, enclaveEntryID string) []string {
 	defer s.mu.Unlock()
 	label := labelKey(runID, enclaveEntryID)
 	labelled := s.byLabel[label]
-	handles := make([]string, 0, len(labelled))
-	for handle := range labelled {
-		handles = append(handles, handle)
-	}
+	handles := util.MapKeysSnapshot(labelled)
 	slices.Sort(handles)
 	return handles
 }
