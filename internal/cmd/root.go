@@ -15,6 +15,7 @@ import (
 	"github.com/github/gh-aw-mcpg/internal/sanitize"
 	"github.com/github/gh-aw-mcpg/internal/server"
 	"github.com/github/gh-aw-mcpg/internal/tracing"
+	"github.com/github/gh-aw-mcpg/internal/util"
 	"github.com/github/gh-aw-mcpg/internal/version"
 	"github.com/spf13/cobra"
 )
@@ -217,10 +218,7 @@ func run(cmd *cobra.Command, args []string) error {
 	}
 
 	// Log server names to markdown
-	serverNames := make([]string, 0, len(cfg.Servers))
-	for name := range cfg.Servers {
-		serverNames = append(serverNames, name)
-	}
+	serverNames := util.MapKeysSnapshot(cfg.Servers)
 	if len(serverNames) > 0 {
 		logger.LogInfoToMarkdown("startup", "Loaded %d MCP server(s): %v", len(cfg.Servers), serverNames)
 	} else {
