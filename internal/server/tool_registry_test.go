@@ -693,6 +693,7 @@ func TestRegisterAllToolsParallel_ContinuesOnFailure(t *testing.T) {
 }
 
 func TestRegisterAllTools_StartupRequirements(t *testing.T) {
+	t.Setenv("GH_AW_MCP_DEFERRED_SERVERS", "bad-extra, deferred")
 	ready := newMockBackend(t, "ready", nil)
 	defer ready.Close()
 	for _, sequential := range []bool{true, false} {
@@ -723,6 +724,36 @@ func TestRegisterAllTools_StartupRequirements(t *testing.T) {
 				us, err := NewUnified(context.Background(), cfg)
 				require.ErrorContains(t, err, tc.wantErr)
 				assert.Nil(t, us)
+			})
+		}
+	}
+}
+
+func TestRegisterAllTools_DeferredBackend(t *testing.T) {
+	t.Setenv("GH_AW_MCP_DEFERRED_SERVERS", "awf-enclave")
+	for _, sequential := range []bool{true, false} {
+		for _, tc := range []struct {
+			name string
+			cfg  *config.ServerConfig
+			fail bool
+		}{
+			{"deferred only", &config.ServerConfig{Type: "http", URL: "http://127.0.0.1:1"}, false},
+			{"explicit required", &config.ServerConfig{Type: "http", URL: "http://127.0.0.1:1", Required: new(true)}, true},
+			{"invalid CA", &config.ServerConfig{Type: "http", URL: "http://127.0.0.1:1", CACertFile: "/nonexistent/ca.pem"}, true},
+			{"stdio", &config.ServerConfig{Command: "/nonexistent/mcp"}, true},
+		} {
+			t.Run(fmt.Sprintf("%s/sequential=%v", tc.name, sequential), func(t *testing.T) {
+				us, err := NewUnified(t.Context(), &config.Config{
+					SequentialLaunch: sequential,
+					Servers:          map[string]*config.ServerConfig{"awf-enclave": tc.cfg},
+				})
+				if tc.fail {
+					require.ErrorContains(t, err, `failed to start backend "awf-enclave"`)
+					return
+				}
+				require.NoError(t, err)
+				defer us.Close()
+				assert.Empty(t, us.GetToolsForBackend("awf-enclave"))
 			})
 		}
 	}
