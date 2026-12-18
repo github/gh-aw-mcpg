@@ -934,10 +934,9 @@ fn scope_string(scope_kind: ScopeKind, owner: Option<&str>, repo: Option<&str>) 
 }
 
 fn normalized_scope_kind(scopes: &[PolicyScopeEntry]) -> &'static str {
-    if scopes.len() == 1 {
-        scopes[0].scope_kind.as_str()
-    } else {
-        "Composite"
+    match scopes {
+        [only] => only.scope_kind.as_str(),
+        _ => "Composite",
     }
 }
 
@@ -1206,6 +1205,25 @@ pub extern "C" fn dealloc(ptr: u32, size: u32) {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn normalized_scope_kind_requires_single_scope() {
+        let public = PolicyScopeEntry {
+            scope_kind: ScopeKind::Public,
+            scope_owner: None,
+            scope_repo: None,
+            scope_label: POLICY_SCOPE_PUBLIC.to_string(),
+        };
+        assert_eq!(normalized_scope_kind(&[]), "Composite");
+        assert_eq!(
+            normalized_scope_kind(std::slice::from_ref(&public)),
+            "Public"
+        );
+        assert_eq!(
+            normalized_scope_kind(&[public.clone(), public]),
+            "Composite"
+        );
+    }
 
     #[test]
     fn read_input_returns_empty_for_null_or_zero_length() {
