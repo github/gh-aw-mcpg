@@ -58,6 +58,19 @@ func GetStringFromMap(m map[string]any, keys ...string) string {
 	return ""
 }
 
+// SplitLabelList splits on commas and newlines, trimming whitespace and skipping blank labels.
+func SplitLabelList(s string) []string {
+	var labels []string
+	for part := range strings.FieldsFuncSeq(s, func(r rune) bool {
+		return r == ',' || r == '\n'
+	}) {
+		if label := strings.TrimSpace(part); label != "" {
+			labels = append(labels, label)
+		}
+	}
+	return labels
+}
+
 // DeduplicateStrings returns a new slice with whitespace-trimmed, empty, and duplicate
 // entries removed from input. When sorted is true the result is sorted in ascending order.
 // The relative order of first-seen entries is preserved when sorted is false.

@@ -289,21 +289,7 @@ func unmarshalStringListOrExpression(raw json.RawMessage) ([]string, error) {
 		return nil, fmt.Errorf("expected array of strings or comma/newline-delimited expression")
 	}
 
-	parts := strings.FieldsFunc(expression, func(r rune) bool {
-		return r == ',' || r == '\n'
-	})
-	if len(parts) == 0 {
-		return nil, fmt.Errorf("must include at least one label")
-	}
-
-	result := make([]string, 0, len(parts))
-	for _, part := range parts {
-		trimmed := strings.TrimSpace(part)
-		if trimmed == "" {
-			continue
-		}
-		result = append(result, trimmed)
-	}
+	result := util.SplitLabelList(expression)
 	if len(result) == 0 {
 		return nil, fmt.Errorf("must include at least one label")
 	}
