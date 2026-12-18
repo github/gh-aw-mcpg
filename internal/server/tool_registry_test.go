@@ -693,6 +693,7 @@ func TestRegisterAllToolsParallel_ContinuesOnFailure(t *testing.T) {
 }
 
 func TestRegisterAllTools_StartupRequirements(t *testing.T) {
+	t.Setenv("GH_AW_MCP_DEFERRED_SERVERS", "bad-extra, deferred")
 	ready := newMockBackend(t, "ready", nil)
 	defer ready.Close()
 	for _, sequential := range []bool{true, false} {
@@ -704,6 +705,7 @@ func TestRegisterAllTools_StartupRequirements(t *testing.T) {
 		}{
 			{"default", &config.ServerConfig{Type: "http", URL: "http://127.0.0.1:1"}, false, `failed to start backend "bad"`},
 			{"required", &config.ServerConfig{Command: "/nonexistent/mcp", Required: new(true)}, false, `failed to start backend "bad"`},
+			{"invalid optional URL", &config.ServerConfig{Type: "http", URL: "http://[", Required: new(false)}, false, `failed to start backend "bad"`},
 			{"invalid optional CA", &config.ServerConfig{Type: "http", URL: ready.URL, CACertFile: "/nonexistent/ca.pem", Required: new(false)}, false, `failed to start backend "bad"`},
 			{"invalid optional header name", &config.ServerConfig{Type: "http", URL: ready.URL, Headers: map[string]string{"Bad Name": "value"}, Required: new(false)}, false, `failed to start backend "bad"`},
 			{"invalid optional header value", &config.ServerConfig{Type: "http", URL: ready.URL, Headers: map[string]string{"Authorization": "secret\nvalue"}, Required: new(false)}, false, `failed to start backend "bad"`},
@@ -723,6 +725,40 @@ func TestRegisterAllTools_StartupRequirements(t *testing.T) {
 				us, err := NewUnified(context.Background(), cfg)
 				require.ErrorContains(t, err, tc.wantErr)
 				assert.Nil(t, us)
+			})
+		}
+	}
+}
+
+func TestRegisterAllTools_DeferredBackend(t *testing.T) {
+	t.Setenv("GH_AW_MCP_DEFERRED_SERVERS", "awf-enclave")
+	for _, sequential := range []bool{true, false} {
+		for _, tc := range []struct {
+			name string
+			cfg  *config.ServerConfig
+			fail bool
+		}{
+			{"deferred only", &config.ServerConfig{Type: "http", URL: "http://127.0.0.1:1"}, false},
+			{"explicit required", &config.ServerConfig{Type: "http", URL: "http://127.0.0.1:1", Required: new(true)}, true},
+			{"invalid CA", &config.ServerConfig{Type: "http", URL: "http://127.0.0.1:1", CACertFile: "/nonexistent/ca.pem"}, true},
+			{"malformed URL", &config.ServerConfig{Type: "http", URL: "http://["}, true},
+			{"missing URL host", &config.ServerConfig{Type: "http", URL: "http:///mcp"}, true},
+			{"unsupported URL scheme", &config.ServerConfig{Type: "http", URL: "ftp://example.com/mcp"}, true},
+			{"invalid URL port", &config.ServerConfig{Type: "http", URL: "http://localhost:99999"}, true},
+			{"stdio", &config.ServerConfig{Command: "/nonexistent/mcp"}, true},
+		} {
+			t.Run(fmt.Sprintf("%s/sequential=%v", tc.name, sequential), func(t *testing.T) {
+				us, err := NewUnified(t.Context(), &config.Config{
+					SequentialLaunch: sequential,
+					Servers:          map[string]*config.ServerConfig{"awf-enclave": tc.cfg},
+				})
+				if tc.fail {
+					require.ErrorContains(t, err, `failed to start backend "awf-enclave"`)
+					return
+				}
+				require.NoError(t, err)
+				defer us.Close()
+				assert.Empty(t, us.GetToolsForBackend("awf-enclave"))
 			})
 		}
 	}

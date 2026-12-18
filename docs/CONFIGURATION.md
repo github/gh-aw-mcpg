@@ -468,7 +468,8 @@ Non-absolute entries and the filesystem root (`/`) are ignored. When the resulti
   - Example (stdin JSON): `"toolTimeout": 600` on an HTTP MCP server that may take up to 10 minutes
   - Example (TOML): `tool_timeout = 600` under a `[servers.my-server]` section
 
-- **`required`** (boolean, default `true`): An HTTP or stdio server that cannot connect blocks startup unless you set `"required": false` in its JSON object or `required = false` in its TOML server table. Optional connection failures produce warnings. All required servers and at least one configured backend must connect, even when every server is optional. Configuration and policy validation still apply.
+- **`required`** (boolean, default `true`): An HTTP or stdio server that cannot connect blocks startup unless you set `"required": false` in its JSON object or `required = false` in its TOML server table. Optional connection failures produce warnings. If every server is optional, at least one must connect. Configuration and policy validation still apply.
+  - For HTTP backends that start after the gateway, set `GH_AW_MCP_DEFERRED_SERVERS` in the gateway process or container to a comma-separated list of exact server IDs (for example, `awf-enclave`). When `required` is omitted, connection failures for listed HTTP servers produce warnings even if no backend is connected yet. Routed requests retry discovery after startup. Explicit `required` settings take precedence.
 
 ### Late-starting HTTP backends
 

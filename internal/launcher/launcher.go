@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -34,6 +36,9 @@ var ErrServerNotFound = errors.New("server not found in config")
 
 // ErrOptionalUnavailable marks a failed optional connection, not a setup or policy error.
 var ErrOptionalUnavailable = errors.New("optional backend unavailable")
+
+// ErrDeferredUnavailable marks an HTTP backend expected to start after the gateway.
+var ErrDeferredUnavailable = errors.New("deferred backend unavailable")
 
 // ErrLauncherClosed is returned when a launch is attempted or completes after shutdown.
 var ErrLauncherClosed = errors.New("launcher is closed")
@@ -217,8 +222,13 @@ func getOrLaunchWithConfig(l *Launcher, serverID string, serverCfg *config.Serve
 			conn, err := newHTTPConnectionWithCA(l.ctx, serverID, serverCfg.URL, serverCfg.Headers, oidcProvider, oidcAudience, l.config.Gateway.HTTPKeepaliveInterval(), serverCfg.HTTPConnectTimeout(), serverCfg.CACertFile)
 			if err != nil {
 				l.recordError(serverID, err.Error())
-				if !serverCfg.IsRequired() && errors.Is(err, mcp.ErrHTTPTransportsFailed) {
-					return nil, fmt.Errorf("%w: %w", ErrOptionalUnavailable, err)
+				if errors.Is(err, mcp.ErrHTTPTransportsFailed) {
+					if !serverCfg.IsRequired() {
+						return nil, fmt.Errorf("%w: %w", ErrOptionalUnavailable, err)
+					}
+					if serverCfg.Required == nil && slices.Contains(util.SplitLabelList(os.Getenv("GH_AW_MCP_DEFERRED_SERVERS")), serverID) {
+						return nil, fmt.Errorf("%w: %w", ErrDeferredUnavailable, err)
+					}
 				}
 				log.Printf("FAILED to create HTTP connection for server %q: %v", serverID, err)
 				logger.LogErrorToServer(serverID, "backend", "Failed to create HTTP connection: %s, error=%v", serverID, err)

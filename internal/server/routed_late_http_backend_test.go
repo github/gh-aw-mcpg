@@ -20,6 +20,17 @@ import (
 )
 
 func TestRoutedHTTPBackendRecoversAfterLateStartup(t *testing.T) {
+	t.Run("optional", func(t *testing.T) {
+		t.Setenv("GH_AW_MCP_DEFERRED_SERVERS", "")
+		testRoutedLateStartup(t, new(false))
+	})
+	t.Run("deferred", func(t *testing.T) {
+		t.Setenv("GH_AW_MCP_DEFERRED_SERVERS", "other, awf-enclave ")
+		testRoutedLateStartup(t, nil)
+	})
+}
+
+func testRoutedLateStartup(t *testing.T, required *bool) {
 	require := require.New(t)
 	assert := assert.New(t)
 
@@ -35,7 +46,7 @@ func TestRoutedHTTPBackendRecoversAfterLateStartup(t *testing.T) {
 		Servers: map[string]*config.ServerConfig{
 			"ready": {Type: "http", URL: ready.URL},
 			"awf-enclave": {
-				Required:       new(false),
+				Required:       required,
 				Type:           "http",
 				URL:            "http://" + backendAddress + "/mcp",
 				Headers:        map[string]string{"Authorization": "Bearer " + capability},

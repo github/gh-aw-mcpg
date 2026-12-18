@@ -195,13 +195,16 @@ func TestRegisterToolsFromBackend_Allowlist(t *testing.T) {
 func TestRegisterToolsFromBackend_ConnectionFailure(t *testing.T) {
 	require := require.New(t)
 
-	// Create unified server with a non-existent backend URL
+	backend := httptest.NewServer(http.NotFoundHandler())
+	backend.Close()
+
+	// Create unified server with an unavailable backend URL
 	cfg := &config.Config{
 		Servers: map[string]*config.ServerConfig{
 			"invalid-backend": {
 				Required: new(false),
 				Type:     "http",
-				URL:      "http://localhost:99999", // Invalid port
+				URL:      backend.URL,
 			},
 			"ready": mockBackendConfig(t),
 		},

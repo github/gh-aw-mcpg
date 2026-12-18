@@ -455,6 +455,18 @@ func TestNewHTTPConnection_InvalidURL(t *testing.T) {
 	}
 }
 
+func TestNewHTTPConnection_InvalidURLIsSetupError(t *testing.T) {
+	for _, endpoint := range []string{"http://[", "http://example.com/%zz", "http:///mcp", "localhost:8080", "ftp://example.com", "http://localhost:99999"} {
+		t.Run(endpoint, func(t *testing.T) {
+			conn, err := NewHTTPConnection(context.Background(), "test-server", endpoint, nil, nil, "", 0, 0)
+			require.ErrorContains(t, err, "invalid HTTP URL")
+			require.NotErrorIs(t, err, ErrHTTPTransportsFailed)
+			assert.NotContains(t, err.Error(), endpoint)
+			assert.Nil(t, conn)
+		})
+	}
+}
+
 // TestTryPlainJSONTransport_InitializeFailure tests initialization failures
 func TestTryPlainJSONTransport_InitializeFailure(t *testing.T) {
 	tests := []struct {

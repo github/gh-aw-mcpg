@@ -12,7 +12,9 @@ import (
 	"io"
 	"net"
 	"net/http"
+	neturl "net/url"
 	"os/exec"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -225,6 +227,15 @@ func NewHTTPConnection(ctx context.Context, serverID, url string, headers map[st
 
 // NewHTTPConnectionWithCA creates an HTTP MCP connection with an optional per-server CA certificate file.
 func NewHTTPConnectionWithCA(ctx context.Context, serverID, url string, headers map[string]string, oidcProvider oidc.TokenSource, oidcAudience string, keepAlive time.Duration, connectTimeout time.Duration, caCertFile string) (*Connection, error) {
+	endpoint, err := neturl.Parse(url)
+	if err != nil || (endpoint.Scheme != "http" && endpoint.Scheme != "https") || endpoint.Hostname() == "" {
+		return nil, fmt.Errorf("server %q: invalid HTTP URL", serverID)
+	}
+	if port := endpoint.Port(); port != "" {
+		if _, err := strconv.ParseUint(port, 10, 16); err != nil {
+			return nil, fmt.Errorf("server %q: invalid HTTP URL port", serverID)
+		}
+	}
 	for name, value := range headers {
 		if !httpguts.ValidHeaderFieldName(name) {
 			return nil, fmt.Errorf("server %q: invalid HTTP header name", serverID)

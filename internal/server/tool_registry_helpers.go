@@ -169,6 +169,11 @@ type registrationErrors struct {
 
 func (e *registrationErrors) record(serverID string, err error) error {
 	e.failed = append(e.failed, serverID)
+	if errors.Is(err, launcher.ErrDeferredUnavailable) {
+		// Unlike optional backends, deferred backends may require the gateway to start first.
+		logger.StartupWarn("Deferred backend %q unavailable at startup; routed requests will retry discovery", serverID)
+		return nil
+	}
 	if errors.Is(err, launcher.ErrOptionalUnavailable) {
 		e.unavailable++
 		logger.StartupWarn("Optional backend %q unavailable at startup", serverID)
