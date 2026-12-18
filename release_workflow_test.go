@@ -58,7 +58,7 @@ func parseReleaseJobs(content []byte) (map[string]releaseTestJob, error) {
 	var workflow struct {
 		Jobs map[string]releaseTestJob
 	}
-	err := yaml.Load(content, &workflow, yaml.WithUniqueKeys())
+	err := yaml.Load(content, &workflow)
 	return workflow.Jobs, err
 }
 
@@ -76,7 +76,8 @@ func TestParseReleaseJobsRejectsInvalidYAML(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := parseReleaseJobs([]byte(tc.content))
-			require.Error(t, err)
+			var loadErrs *yaml.LoadErrors
+			require.ErrorAs(t, err, &loadErrs)
 		})
 	}
 }
@@ -119,7 +120,7 @@ func TestReleaseWorkflowNativeBuilds(t *testing.T) {
 				if node.Kind == yaml.ScalarNode {
 					actual = []string{node.Value}
 				} else {
-					require.NoError(t, node.Decode(&actual))
+					require.NoError(t, node.Load(&actual))
 				}
 				assert.ElementsMatch(t, expected, actual, jobName)
 			}
@@ -387,7 +388,7 @@ func TestAgenticWorkflowsGuardCoverageUsesDefaultBranchForCLISource(t *testing.T
 			} `yaml:"github"`
 		}
 	}
-	require.NoError(t, yaml.Load([]byte(parts[1]), &workflow, yaml.WithUniqueKeys()))
+	require.NoError(t, yaml.Load([]byte(parts[1]), &workflow))
 	assert.True(t, workflow.SafeOutputs.ThreatDetection.Enabled,
 		"the auditor must retain safe-output threat detection")
 	assert.Equal(t, "unapproved", workflow.Tools.GitHub.MinIntegrity,
@@ -471,7 +472,7 @@ func TestSmokeCopilotKeepsDockerBridgeActiveBeforeMcpScripts(t *testing.T) {
 		Steps     []releaseTestStep
 		PostSteps []releaseTestStep `yaml:"post-steps"`
 	}
-	require.NoError(t, yaml.Load([]byte(parts[1]), &source, yaml.WithUniqueKeys()))
+	require.NoError(t, yaml.Load([]byte(parts[1]), &source))
 
 	steps := readReleaseJobs(t, "smoke-copilot.lock.yml")["agent"].Steps
 	bridgeIndex, serverIndex, cleanupIndex := -1, -1, -1
@@ -519,7 +520,7 @@ func TestDailyComplianceCheckerReviewInputs(t *testing.T) {
 			Allowed []string
 		}
 	}
-	require.NoError(t, yaml.Load([]byte(parts[1]), &workflow, yaml.WithUniqueKeys()))
+	require.NoError(t, yaml.Load([]byte(parts[1]), &workflow))
 	assert.Equal(t, 21, workflow.Checkout.FetchDepth)
 	assert.Contains(t, workflow.Network.Allowed, "raw.githubusercontent.com")
 	assert.Regexp(t, `https://raw\.githubusercontent\.com/github/gh-aw/[a-f0-9]{40}/docs/src/content/docs/reference/mcp-gateway\.md`, parts[2])
