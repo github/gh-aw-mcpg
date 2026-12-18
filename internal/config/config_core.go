@@ -230,7 +230,7 @@ func (g *GatewayConfig) HTTPKeepaliveInterval() time.Duration {
 	return time.Duration(g.KeepaliveInterval) * time.Second
 }
 
-// GetAgentID returns the gateway agent identifier, handling a nil Gateway safely.
+// GetAgentID is a test hook for checking the agent identifier even when Gateway is nil.
 func (c *Config) GetAgentID() string {
 	if c.Gateway == nil {
 		return ""

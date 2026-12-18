@@ -323,22 +323,15 @@ So to check `A ⊇ B`, call `B.CheckFlow(A)`.
 
 ### Using Propagate Mode
 
-```go
-// Create evaluator with propagate mode
-evaluator := difc.NewEvaluatorWithMode(difc.EnforcementPropagate)
+For reads, the evaluator can return `AccessAllowWithPropagate` with
+`SecrecyToAdd` and `IntegrityToDrop`. These describe the access decision;
+the gateway does not apply those deltas before the read.
 
-// Evaluate read access
-result := evaluator.Evaluate(agentSecrecy, agentIntegrity, resource, difc.OperationRead)
-
-if result.IsAllowed() {
-    // Apply label propagation if needed
-    if result.RequiresPropagation() {
-        agentLabels.ApplyPropagation(result)
-        // Agent's labels have been updated
-    }
-    // Proceed with read
-}
-```
+In propagate mode, `guard.RunPipelinePhase6` calls `AgentLabels.AccumulateFromRead`
+with the response's overall labels (`labeledData.Overall()`). Only when labeled
+response data is unavailable does it use the resource from Phase 1 instead.
+The agent gains the union of secrecy tags and retains only the intersection
+of integrity tags. Writes skip this step.
 
 ## Testing Guidelines
 

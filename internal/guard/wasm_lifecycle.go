@@ -477,7 +477,7 @@ func (g *WasmGuard) Name() string {
 	return g.name
 }
 
-// IsHealthy reports whether the guard is still usable after previous WASM calls.
+// IsHealthy is a test hook for checking guard usability after WASM calls.
 func (g *WasmGuard) IsHealthy() bool {
 	g.mu.Lock()
 	defer g.mu.Unlock()

@@ -83,14 +83,14 @@ func (a *AgentLabels) AddSecrecyTag(tag Tag) {
 	})
 }
 
-// AddIntegrityTag adds an integrity tag to the agent
+// AddIntegrityTag is a test hook for adding a single integrity tag.
 func (a *AgentLabels) AddIntegrityTag(tag Tag) {
 	a.modifyTag("integrity", "adding", "gained", tag, func() {
 		a.Integrity.Label.Add(tag)
 	})
 }
 
-// DropIntegrityTag removes an integrity tag from the agent
+// DropIntegrityTag is a test hook for removing a single integrity tag.
 func (a *AgentLabels) DropIntegrityTag(tag Tag) {
 	a.modifyTag("integrity", "dropping", "dropped", tag, func() {
 		a.Integrity.Label.Remove(tag)
@@ -118,9 +118,8 @@ func (a *AgentLabels) AddIntegrityTags(tags []Tag) {
 	})
 }
 
-// ApplyPropagation applies label changes from a propagate-mode evaluation result
-// This adds missing secrecy tags and drops missing integrity tags
-// Returns true if any labels were changed
+// ApplyPropagation is a test hook for applying evaluator deltas in isolation.
+// Production reads use AccumulateFromRead in Phase 6 instead.
 func (a *AgentLabels) ApplyPropagation(result *EvaluationResult) bool {
 	if result == nil || !result.RequiresPropagation() {
 		return false

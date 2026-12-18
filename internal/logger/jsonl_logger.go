@@ -125,8 +125,8 @@ func (jl *JSONLLogger) logEntry(entry interface{}) error {
 	}, " for JSONL")
 }
 
-// LogRPCMessageJSONLWithTags logs an RPC message to the global JSONL logger with optional agent tag snapshots.
-// It uses the withGlobalLogger helper from global_helpers.go to handle mutex locking and nil-checking.
+// LogRPCMessageJSONLWithTags is a test hook for logging tagged RPC messages
+// from raw payloads. Production passes already sanitized payloads directly.
 func LogRPCMessageJSONLWithTags(direction RPCMessageDirection, messageType RPCMessageType, serverID, method string, payloadBytes []byte, err error, agentSecrecy, agentIntegrity []string) {
 	logRPCMessageJSONLWithTagsAndSanitized(direction, messageType, serverID, method, sanitize.SanitizeJSON(payloadBytes), err, agentSecrecy, agentIntegrity)
 }
