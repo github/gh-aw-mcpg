@@ -614,11 +614,7 @@ fn pull_request_artifact_response_paths(
             .iter()
             .enumerate()
             .map(|(index, item)| crate::PathLabel {
-                path: if items_path.is_empty() {
-                    format!("/{index}")
-                } else {
-                    format!("{items_path}/{index}")
-                },
+                path: make_item_path(items_path, index),
                 labels: crate::ResourceLabels {
                     description: description.clone(),
                     secrecy: secrecy.clone(),
@@ -1528,6 +1524,24 @@ mod tests {
                     assert!(result.items_paths.is_none());
                 }
             }
+        }
+    }
+
+    #[test]
+    fn pull_request_artifact_paths_for_root_and_nested_arrays() {
+        let args = json!({"owner": "octocat", "repo": "pr-artifacts", "method": "list"});
+        for (response, expected) in [
+            (json!([{}, {}]), "/1"),
+            (json!({"artifacts": [{}, {}]}), "/artifacts/1"),
+        ] {
+            let result = label_response_paths(
+                tool_names::PULL_REQUEST_ARTIFACT_READ,
+                &args,
+                &response,
+                &PolicyContext::default(),
+            )
+            .unwrap();
+            assert_eq!(result.labeled_paths[1].path, expected);
         }
     }
 
