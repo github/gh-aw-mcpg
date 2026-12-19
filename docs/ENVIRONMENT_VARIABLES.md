@@ -74,6 +74,12 @@ These variables are script-specific controls for bind address and routing mode:
 | `MCP_GATEWAY_HOST` | Bind address for the gateway in `run_containerized.sh`. | `0.0.0.0` |
 | `MCP_GATEWAY_MODE` | Routing mode flag passed to `awmg` by `run_containerized.sh` (e.g., `--routed`, `--unified`). | `--routed` |
 
+## Backend Startup
+
+| Variable | Description | Default |
+|----------|-------------|---------|
+| `GH_AW_MCP_DEFERRED_SERVERS` | Comma-separated list of exact HTTP server IDs (e.g., `awf-enclave`). When `required` is omitted, connection failures for listed servers produce warnings and startup can continue even if no backend is connected. Explicit `required` settings take precedence. See [late-starting HTTP backends](CONFIGURATION.md#late-starting-http-backends). | Unset |
+
 ## Container Runtime Configuration
 
 | Variable | Description | Default |

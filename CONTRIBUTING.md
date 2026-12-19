@@ -101,7 +101,7 @@ Run unit tests with coverage:
 make coverage
 ```
 
-For CI environments with JSON output:
+For CI, run unit tests with coverage and JSON output, followed by the `tools/archdrift` architecture checks:
 ```bash
 make test-ci
 ```
@@ -325,11 +325,14 @@ gh-aw-mcpg/
 ├── go.mod                     # Dependencies
 ├── Dockerfile                 # Container image
 ├── Makefile                   # Build automation
+├── tools/
+│   └── archdrift/             # Architecture checks
 └── internal/
     ├── acs/                   # Experimental fail-closed ACS Guardian allow/deny client
     ├── auth/                  # Authentication header parsing and middleware
     ├── cmd/                   # CLI commands (cobra)
     ├── config/                # Configuration loading (TOML/JSON)
+    ├── containerargs/         # Docker and Podman runtime option parsing
     ├── delegation/            # Delegation envelope, capability, and audit logic
     ├── difc/                  # Decentralized Information Flow Control
     ├── enclavegithub/         # Enclave-scoped GitHub capability/policy/route handling for delegation
@@ -367,6 +370,7 @@ gh-aw-mcpg/
 - **`internal/auth/`** - Authentication header parsing and middleware
 - **`internal/cmd/`** - CLI implementation using Cobra framework
 - **`internal/config/`** - Configuration parsing for TOML and JSON formats
+- **`internal/containerargs/`** - Docker and Podman runtime option parsing
 - **`internal/delegation/`** - Delegation envelope, capability, and audit logic
 - **`internal/difc/`** - Decentralized Information Flow Control
 - **`internal/enclavegithub/`** - Enclave-scoped GitHub capability/policy/route handling for delegation
@@ -529,7 +533,7 @@ The project uses:
 
 - `github.com/spf13/cobra` - CLI framework
 - `github.com/BurntSushi/toml` - TOML parser
-- `github.com/modelcontextprotocol/go-sdk` v1.8.0 - MCP protocol implementation
+- `github.com/modelcontextprotocol/go-sdk` - MCP protocol implementation (version pinned in [go.mod](go.mod))
 - `github.com/itchyny/gojq` - JQ schema processing
 - `github.com/santhosh-tekuri/jsonschema/v6` - JSON schema validation
 - `github.com/stretchr/testify` - Test assertions
