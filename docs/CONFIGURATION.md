@@ -474,8 +474,12 @@ Non-absolute entries and the filesystem root (`/`) are ignored. When the resulti
 ### Late-starting HTTP backends
 
 Routed mode supports HTTP MCP servers that are configured before their upstream process
-starts. Mark the late-starting server optional and ensure another backend connects
-at startup. The gateway keeps `/mcp/<server-id>` available for retries.
+starts. To allow startup before any backend connects, omit `required` and include
+the server's exact ID in the gateway's comma-separated `GH_AW_MCP_DEFERRED_SERVERS`
+list. Alternatively, set `required` to `false` if another backend will connect at startup.
+Explicit `required` settings take precedence.
+
+The gateway keeps `/mcp/<server-id>` available for retries.
 Before creating a routed MCP session, the gateway retries backend
 initialization and `tools/list`. Until discovery succeeds, the route returns HTTP 503 with
 `backend_unavailable`; callers should retry the `initialize` handshake. Failed discovery
