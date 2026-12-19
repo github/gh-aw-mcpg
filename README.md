@@ -67,7 +67,7 @@ When running `awmg` directly (outside `docker run`), commonly used CLI flags inc
 - Logging/payload/shutdown: `--log-dir`, `--payload-dir`, `--payload-path-prefix`, `--payload-size-threshold`, `--wasm-cache-dir`, `--url-domain-audit`, `--shutdown-timeout` (runtime file/log and graceful-shutdown behavior).
 - Guards/security: `--guards-mode`, `--guards-sink-server-ids`, `--guard-policy-json`, `--allowonly-scope-public`, `--allowonly-scope-owner`, `--allowonly-scope-repo`, `--allowonly-min-integrity`, `--tls-cert`, `--tls-key`, `--tls-ca`, `--hmac-secret` (DIFC policy and transport security).
 - Tracing: `--otlp-endpoint`, `--otlp-service-name`, `--otlp-sample-rate` (OpenTelemetry export settings).
-- HTTP and stdio servers must connect at startup by default. Set `"required": false` on a server (`required = false` in TOML) to warn and continue if it cannot connect. At least one configured backend must connect.
+- HTTP and stdio servers must connect at startup by default. Set `"required": false` on a server (`required = false` in TOML) to warn and continue if it cannot connect. If all servers are explicitly optional, at least one must connect. For HTTP servers that start later, see `GH_AW_MCP_DEFERRED_SERVERS` below.
 - For backward compatibility, JSON stdin also accepts legacy snake_case server timeout aliases: `connect_timeout` and `tool_timeout` (prefer `connectTimeout` and `toolTimeout`).
 - Run `./awmg --help` for the full authoritative flag list.
 - A complete reference for all environment variables — including guard policy, TLS, tracing, authentication tokens, and containerized deployment — is in [docs/ENVIRONMENT_VARIABLES.md](docs/ENVIRONMENT_VARIABLES.md).
@@ -83,6 +83,7 @@ Key operator-facing environment variables (see [docs/ENVIRONMENT_VARIABLES.md](d
 - `MCP_GATEWAY_PAYLOAD_SIZE_THRESHOLD` — size threshold in bytes for payload storage (default: `524288`)
 - `MCP_GATEWAY_SESSION_TIMEOUT` — session timeout for stateful unified/routed MCP sessions (default: `6h`)
 - `MCP_GATEWAY_TOOL_TIMEOUT` — global tool invocation timeout fallback when JSON stdin `gateway.toolTimeout` is not set (built-in default: `60`)
+- `GH_AW_MCP_DEFERRED_SERVERS` — comma-separated list of exact HTTP server IDs. When `required` is omitted, connection failures for listed servers produce warnings and startup can continue with no connected backend. See [late-starting HTTP backends](docs/CONFIGURATION.md#late-starting-http-backends).
 - `MCP_GATEWAY_CONTAINER_RUNTIME` — overrides stdio container runtime selection for JSON stdin `container` servers (`docker` default, `podman` supported)
 - `MCP_GATEWAY_ALLOWED_MOUNT_ROOTS` — comma-separated allowlist of host roots (`path[:ro|:rw]`) that container-backed MCP servers may bind-mount (default: `$GITHUB_WORKSPACE` and working directory read-only, system temp dir read-write)
 - `MCP_GATEWAY_FORCE_PUBLIC_REPOS` — when `true` (default), auto-forces `repos="public"` allow-only policy when workflow repo is public
