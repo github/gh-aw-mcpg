@@ -8,7 +8,7 @@ Quick reference for AI agents working with MCP Gateway (Go-based MCP proxy serve
 **Build**: `make build` (builds `awmg` binary)  
 **Test-Integration**: `make test-integration` (run binary integration tests, auto-builds binary if not present)  
 **Test-All**: `make test-all` (run both unit and integration tests; always builds the binary first)  
-**Test-CI**: `make test-ci` (unit tests with coverage and JSON output for CI)  
+**Test-CI**: `make test-ci` (unit tests with coverage and JSON output, then `tools/archdrift` checks)\
 **Lint**: `make lint` (runs go vet, gofmt checks, and golangci-lint when installed)  
 **Coverage**: `make coverage` (unit tests with coverage report)  
 **Format**: `make format` (auto-format code with gofmt)  
@@ -29,6 +29,7 @@ Quick reference for AI agents working with MCP Gateway (Go-based MCP proxy serve
   - `gateway_env.go`, `config_feature.go`, `config_tracing.go` - Environment- and feature-specific config helpers
   - `validation_gateway.go`, `validation_server.go`, `validation_env.go`, `validation_schema.go` - Fail-fast field, environment, and schema validation
   - `validation_test.go` - Comprehensive validation tests
+- `internal/containerargs/` - Docker and Podman runtime option parsing
 - `internal/delegation/` - Delegation envelope, capability, and audit logic
 - `internal/difc/` - Decentralized Information Flow Control
 - `internal/enclavegithub/` - Enclave-scoped GitHub capability/policy/route handling for delegation
