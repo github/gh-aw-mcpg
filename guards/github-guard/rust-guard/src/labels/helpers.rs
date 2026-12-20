@@ -2406,6 +2406,9 @@ fn issue_integrity_with_callback(
                         }
                         if author_login.is_empty() {
                             author_login = login;
+                            if is_any_trusted_actor(&author_login, ctx) {
+                                integrity = writer_integrity(repo_full_name, ctx);
+                            }
                         }
                     }
                     if let Some(association) = info.author_association {
@@ -5125,6 +5128,9 @@ mod tests {
                 "2" => ("CONTRIBUTOR", "contributor"),
                 "3" => ("NONE", "none-author"),
                 "4" => ("COLLABORATOR", "blocked-author"),
+                "5" => ("NONE", "github-actions[bot]"),
+                "6" => ("CONTRIBUTOR", "custom[bot]"),
+                "7" => ("FIRST_TIME_CONTRIBUTOR", "trusted-author"),
                 _ => panic!("unexpected issue number"),
             };
             let payload = serde_json::json!({
@@ -5143,9 +5149,11 @@ mod tests {
 
         let ctx = PolicyContext {
             blocked_users: vec!["blocked-author".to_string()],
+            trusted_bots: vec!["custom[bot]".to_string()],
+            trusted_users: vec!["trusted-author".to_string(), "blocked-author".to_string()],
             ..Default::default()
         };
-        for (number, expected_rank) in [(1, 3), (2, 2), (3, 2)] {
+        for (number, expected_rank) in [(1, 3), (2, 2), (3, 2), (5, 3), (6, 3), (7, 3)] {
             let item = serde_json::json!({"number": number, "title": "sparse issue"});
             let result = issue_integrity_with_callback(&item, "owner/repo", false, &ctx, callback);
             assert_eq!(integrity_rank("owner/repo", &result, &ctx), expected_rank);
