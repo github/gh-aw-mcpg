@@ -483,6 +483,16 @@ fn extract_github_label_names(item: &Value) -> Vec<&str> {
         .unwrap_or_default()
 }
 
+fn has_complete_issue_labels(item: &Value) -> bool {
+    item.get("labels")
+        .and_then(Value::as_array)
+        .is_some_and(|labels| {
+            labels.iter().all(|label| {
+                label.as_str().is_some() || label.get("name").and_then(Value::as_str).is_some()
+            })
+        })
+}
+
 /// Check whether a content item carries at least one label from the configured
 /// `approval-labels` list (case-insensitive comparison).
 #[cfg(test)]
@@ -2382,12 +2392,15 @@ fn issue_integrity_with_callback(
     }
 
     let mut integrity = author_association_floor(item, repo_full_name, ctx);
+    let mut enriched_labels = None;
+    let mut labels_enrichment_attempted = false;
 
     // Backend enrichment: when author_association is absent from the response
     // (e.g. GitHub MCP Server's list_issues GraphQL path omits it), fetch the
     // individual issue via REST to obtain the correct value. This avoids
     // incorrectly assigning "none" integrity to members/collaborators.
     if integrity.is_empty() && !has_author_association(item) && !repo_private {
+        labels_enrichment_attempted = true;
         let number_opt = extract_item_number_opt(item);
         if let Some(number_str) = number_opt {
             if let Some((owner, repo)) = split_repo_id(repo_full_name) {
@@ -2397,6 +2410,7 @@ fn issue_integrity_with_callback(
                     repo,
                     &number_str,
                 ) {
+                    enriched_labels = info.labels;
                     if let Some(login) = info.author_login {
                         if is_blocked_user(&login, ctx) {
                             crate::log_info(&format!(
@@ -2456,7 +2470,47 @@ fn issue_integrity_with_callback(
     let integrity = ensure_integrity_baseline(repo_full_name, &integrity, ctx);
 
     // Post-adjustments: approval/promotion/endorsement → refusal demotion → demotions.
-    apply_post_integrity_adjustments(item, "issue", repo_full_name, integrity, ctx)
+    let mut policy_item = None;
+    let mut labels_complete = has_complete_issue_labels(item);
+    if let Some(labels) = enriched_labels {
+        let enriched_item = serde_json::json!({"labels": labels});
+        labels_complete |= has_complete_issue_labels(&enriched_item);
+        if let Some(enriched) = enriched_item.get("labels").and_then(Value::as_array) {
+            let mut combined = item
+                .get("labels")
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default();
+            combined.extend(enriched.iter().cloned());
+            let mut merged_item = item.clone();
+            if let Some(object) = merged_item.as_object_mut() {
+                object.insert("labels".to_string(), Value::Array(combined));
+                policy_item = Some(merged_item);
+            }
+        }
+    }
+    let integrity = apply_post_integrity_adjustments(
+        policy_item.as_ref().unwrap_or(item),
+        "issue",
+        repo_full_name,
+        integrity,
+        ctx,
+    );
+    if labels_enrichment_attempted
+        && !labels_complete
+        && (!ctx.refusal_labels.is_empty() || !ctx.demotion_label.is_empty())
+    {
+        demote_to_none(
+            item,
+            "issue",
+            repo_full_name,
+            &integrity,
+            ctx,
+            "issue labels unavailable",
+        )
+    } else {
+        integrity
+    }
 }
 
 /// Determine integrity level for a commit.
@@ -5159,6 +5213,76 @@ mod tests {
             assert_eq!(integrity_rank("owner/repo", &result, &ctx), expected_rank);
         }
         let blocked = serde_json::json!({"number": 4, "title": "blocked issue"});
+        assert_eq!(
+            issue_integrity_with_callback(&blocked, "owner/repo", false, &ctx, callback),
+            blocked_integrity("owner/repo", &ctx)
+        );
+    }
+
+    #[test]
+    fn test_sparse_issue_integrity_uses_enriched_labels() {
+        fn callback(tool: &str, args: &str, buffer: &mut [u8]) -> Result<usize, i32> {
+            assert_eq!(tool, tool_names::ISSUE_READ);
+            let args: Value = serde_json::from_str(args).unwrap();
+            let labels = match args["issue_number"].as_str().unwrap() {
+                "1" => serde_json::json!(["spam"]),
+                "2" => serde_json::json!([{"name": "needs-review"}]),
+                "3" => serde_json::json!([]),
+                "4" => Value::Null,
+                "5" => serde_json::json!([{}]),
+                "6" => return Err(-1),
+                "7" => serde_json::json!(["approved"]),
+                "8" => serde_json::json!(["spam"]),
+                _ => panic!("unexpected issue number"),
+            };
+            let login = if args["issue_number"] == "8" {
+                "blocked-author"
+            } else {
+                "trusted-author"
+            };
+            let payload = serde_json::json!({
+                "issue": {
+                    "author_association": "NONE",
+                    "user": {"login": login},
+                    "labels": labels
+                }
+            })
+            .to_string();
+            buffer[..payload.len()].copy_from_slice(payload.as_bytes());
+            Ok(payload.len())
+        }
+
+        let ctx = PolicyContext {
+            trusted_users: vec!["trusted-author".to_string(), "blocked-author".to_string()],
+            blocked_users: vec!["blocked-author".to_string()],
+            refusal_labels: vec!["spam".to_string()],
+            demotion_label: "needs-review".to_string(),
+            approval_labels: vec!["approved".to_string()],
+            ..Default::default()
+        };
+        for (number, original_labels, expected_rank) in [
+            (1, None, 1),
+            (2, None, 1),
+            (3, None, 3),
+            (4, None, 1),
+            (5, None, 1),
+            (6, None, 1),
+            (4, Some(serde_json::json!([])), 3),
+            (7, Some(serde_json::json!(["spam"])), 1),
+            (1, Some(serde_json::json!(["approved"])), 1),
+        ] {
+            let mut item = serde_json::json!({"number": number});
+            if let Some(labels) = original_labels {
+                item["labels"] = labels;
+            }
+            let result = issue_integrity_with_callback(&item, "owner/repo", false, &ctx, callback);
+            assert_eq!(
+                integrity_rank("owner/repo", &result, &ctx),
+                expected_rank,
+                "issue {number}: {item}"
+            );
+        }
+        let blocked = serde_json::json!({"number": 8});
         assert_eq!(
             issue_integrity_with_callback(&blocked, "owner/repo", false, &ctx, callback),
             blocked_integrity("owner/repo", &ctx)
