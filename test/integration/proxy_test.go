@@ -16,9 +16,28 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func skipIfCredentialTestsDisabled(t *testing.T) {
+	t.Helper()
+	if os.Getenv("AWMG_SKIP_CREDENTIAL_TESTS") == "1" {
+		t.Skip("Skipping live credential test: AWMG_SKIP_CREDENTIAL_TESTS=1")
+	}
+}
+
+func TestProxyCredentialIsolation(t *testing.T) {
+	t.Setenv("AWMG_SKIP_CREDENTIAL_TESTS", "1")
+	t.Setenv("GITHUB_TOKEN", "synthetic")
+	t.Run("disabled", func(t *testing.T) {
+		skipIfNoGitHubToken(t)
+		t.Fatal("credential lookup was not skipped")
+	})
+	t.Setenv("AWMG_SKIP_CREDENTIAL_TESTS", "")
+	assert.Equal(t, "synthetic", skipIfNoGitHubToken(t))
+}
+
 // skipIfNoGitHubToken skips the test if no GitHub token is available.
 func skipIfNoGitHubToken(t *testing.T) string {
 	t.Helper()
+	skipIfCredentialTestsDisabled(t)
 	// Try several token sources in order
 	for _, env := range []string{"GITHUB_TOKEN", "GH_TOKEN", "GITHUB_PERSONAL_ACCESS_TOKEN"} {
 		if tok := os.Getenv(env); tok != "" {
