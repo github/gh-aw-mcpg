@@ -107,66 +107,62 @@ func missingFields(query string, fields []guardFieldSet) []string {
 	return missing
 }
 
-func injectGuardFields(body []byte, toolName string, parsed *graphQLParseCache) []byte {
+func injectGuardFields(body []byte, toolName string, parsed *graphQLParseCache) ([]byte, error) {
 	fields, safeParents := fieldsForTool(toolName)
 	if fields == nil {
 		logGraphQLRewrite.Printf("No guard field injection needed for tool=%s", toolName)
-		return body
+		return body, nil
 	}
 
 	var gql GraphQLRequest
 	if err := json.Unmarshal(body, &gql); err != nil {
 		logGraphQLRewrite.Printf("Failed to parse GraphQL body for field injection: tool=%s, err=%v", toolName, err)
-		return body
+		if toolName == "pull_request_read" {
+			return nil, err
+		}
+		return body, nil
 	}
 
 	if toolName == "pull_request_read" {
-		modified := injectPRGuardFieldsParsed(gql.Query, parsed)
+		modified, err := injectPRGuardFieldsParsed(gql.Query, parsed)
+		if err != nil {
+			return nil, err
+		}
 		if modified == gql.Query {
-			return body
+			return body, nil
 		}
 		gql.Query = modified
-		out, err := json.Marshal(gql)
-		if err != nil {
-			return body
-		}
-		return out
+		return json.Marshal(gql)
 	}
 
 	if gql.Query == "" || allFieldsPresent(gql.Query, fields) {
 		logGraphQLRewrite.Printf("Guard fields already present for tool=%s, skipping injection", toolName)
-		return body
+		return body, nil
 	}
 
 	missing := missingFields(gql.Query, fields)
 	modified := injectFieldsIntoQuery(gql.Query, missing, safeParents)
 	if modified == gql.Query {
 		logGraphQLRewrite.Printf("Field injection made no change for tool=%s, fields=%v", toolName, missing)
-		return body
+		return body, nil
 	}
 
 	logGraphQL.Printf("injected %v into GraphQL query for %s", missing, toolName)
 
 	gql.Query = modified
-	out, err := json.Marshal(gql)
-	if err != nil {
-		logGraphQLRewrite.Printf("Failed to re-marshal modified GraphQL body: tool=%s, err=%v", toolName, err)
-		return body
-	}
-	return out
+	return json.Marshal(gql)
 }
 
 // injectPRGuardFieldsParsed checks each resource selection independently: a nested
 // review's author fields must not satisfy the enclosing PR's requirements.
-// The handler rejects malformed queries before injection using the same parse cache.
-func injectPRGuardFieldsParsed(query string, parsed *graphQLParseCache) string {
+func injectPRGuardFieldsParsed(query string, parsed *graphQLParseCache) (string, error) {
 	doc, err := parsed.parse(query)
 	if err != nil {
-		return query
+		return "", err
 	}
 	tokens, err := graphQLTokens(query)
 	if err != nil {
-		return query
+		return "", err
 	}
 	spreadStarts := make(map[int]int)
 	var previous lexer.Token
@@ -265,7 +261,7 @@ func injectPRGuardFieldsParsed(query string, parsed *graphQLParseCache) string {
 		walk(operation.SelectionSet, "")
 	}
 	if len(insertions) == 0 {
-		return query
+		return query, nil
 	}
 	sort.Slice(insertions, func(i, j int) bool { return insertions[i].offset < insertions[j].offset })
 	// gqlparser positions are rune offsets, not byte offsets.
@@ -278,7 +274,7 @@ func injectPRGuardFieldsParsed(query string, parsed *graphQLParseCache) string {
 		start = edit.offset
 	}
 	rewritten.WriteString(string(source[start:]))
-	return rewritten.String()
+	return rewritten.String(), nil
 }
 
 // injectFieldsIntoQuery adds the given fields into the GraphQL query's node

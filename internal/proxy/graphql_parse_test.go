@@ -138,7 +138,8 @@ func TestGraphQLParserBracedUnicodeEscapes(t *testing.T) {
 			require.NoError(t, parseErr)
 			require.NoError(t, selectionErr)
 			assert.Equal(t, "😀", doc.Operations[0].VariableDefinitions.ForName("text").DefaultValue.Raw)
-			rewritten := injectGuardFields(selected, "pull_request_read", parsed)
+			rewritten, err := injectGuardFields(selected, "pull_request_read", parsed)
+			require.NoError(t, err)
 			var request GraphQLRequest
 			require.NoError(t, json.Unmarshal(rewritten, &request))
 			assert.Contains(t, request.Query, tc.escape, "rewrites must preserve the original escape")
@@ -164,16 +165,24 @@ func TestGraphQLParseCache(t *testing.T) {
 
 	for _, invalid := range []string{
 		`query {`,
+		`{ viewer { login } } ?`,
 		`{ viewer { ` + strings.Repeat("login ", graphqlTokenLimit) + `} }`,
 	} {
 		_, err := parsed.parse(invalid)
 		require.Error(t, err)
 		_, cachedErr := parsed.parse(invalid)
 		assert.Same(t, err, cachedErr, "failed parses must also be cached")
-		assert.Nil(t, matchGraphQL([]byte(`{"query":"query {"}`), parsed))
-		assert.Equal(t, "query {", injectPRGuardFieldsParsed("query {", parsed))
+		rewritten, err := injectPRGuardFieldsParsed(invalid, parsed)
+		require.Error(t, err)
+		assert.Empty(t, rewritten)
+		body, err := json.Marshal(GraphQLRequest{Query: invalid})
+		require.NoError(t, err)
+		out, err := injectGuardFields(body, "pull_request_read", parsed)
+		require.Error(t, err)
+		assert.Nil(t, out)
 	}
 
+	assert.Nil(t, matchGraphQL([]byte(`{"query":"query {"}`), parsed))
 	recovered, err := parsed.parse(query)
 	require.NoError(t, err)
 	assert.NotNil(t, recovered)
@@ -266,7 +275,8 @@ fragment Review on PullRequestReview { body }`
 				assert.Same(t, original, parsed.doc)
 			}
 			matchedDoc := parsed.doc
-			rewritten := injectGuardFields(selected, match.ToolName, parsed)
+			rewritten, err := injectGuardFields(selected, match.ToolName, parsed)
+			require.NoError(t, err)
 			assert.Equal(t, InjectGuardFields(selected, match.ToolName), rewritten)
 			assert.Same(t, matchedDoc, parsed.doc, "injection must reuse the routing parse")
 			assert.NotEqual(t, selected, rewritten)
