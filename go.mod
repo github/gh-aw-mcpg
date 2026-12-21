@@ -7,7 +7,7 @@ require (
 	github.com/gowebpki/jcs v1.0.2
 	github.com/modelcontextprotocol/go-sdk v1.9.1
 	github.com/spf13/cobra v1.10.2
-	github.com/vektah/gqlparser/v2 v2.5.65
+	github.com/vektah/gqlparser/v2 v2.5.67
 	go.yaml.in/yaml/v4 v4.0.0
 	golang.org/x/net v0.65.0
 	golang.org/x/sync v0.25.0

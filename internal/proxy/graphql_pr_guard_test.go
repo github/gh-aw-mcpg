@@ -265,13 +265,16 @@ func TestInjectPRGuardFieldsUnicodeOffsets(t *testing.T) {
 						}
 					}
 					"""détails 日本語 😀""" fragment Review on PullRequestReview { body }`
-			rewritten := injectPRGuardFields(query)
+			rewritten, err := injectPRGuardFieldsParsed(query, &graphQLParseCache{})
+			require.NoError(t, err)
 			expected := strings.Replace(query, "title reviews", "author{login},authorAssociation,number,merged,title reviews", 1)
 			expected = strings.Replace(expected, "nodes { ", "nodes { author{login},authorAssociation,", 1)
 			assert.Equal(t, expected, rewritten)
-			_, err := parser.ParseQueryWithTokenLimit(&ast.Source{Input: rewritten}, graphqlTokenLimit)
+			_, err = parser.ParseQueryWithTokenLimit(&ast.Source{Input: rewritten}, graphqlTokenLimit)
 			require.NoError(t, err)
-			assert.Equal(t, rewritten, injectPRGuardFields(rewritten), "injection must be idempotent")
+			again, err := injectPRGuardFieldsParsed(rewritten, &graphQLParseCache{})
+			require.NoError(t, err)
+			assert.Equal(t, rewritten, again, "injection must be idempotent")
 		})
 	}
 }
@@ -298,7 +301,9 @@ func BenchmarkGraphQLPullRequestGuardPath(b *testing.B) {
 				if match == nil || match.ToolName != "pull_request_read" {
 					b.Fatal("expected pull_request_read")
 				}
-				injectGuardFields(selected, match.ToolName, parsed)
+				if _, err := injectGuardFields(selected, match.ToolName, parsed); err != nil {
+					b.Fatal(err)
+				}
 			}
 		})
 	}

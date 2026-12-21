@@ -13,26 +13,30 @@ import (
 
 func TestGraphQLTokens(t *testing.T) {
 	query := "# préface 日本語 😀\n\"description\" # before operation\nquery Read { viewer { login } } # tail"
-	tokens, err := graphQLTokens(query)
-	require.NoError(t, err)
 	source := []rune(query)
 	var values []string
-	for _, token := range tokens {
+	err := graphQLTokens(query, func(token lexer.Token) {
 		assert.NotEqual(t, lexer.Comment, token.Kind)
 		assert.NotEqual(t, lexer.EOF, token.Kind)
 		values = append(values, string(source[token.Pos.Start:token.Pos.End]))
-	}
+	})
+	require.NoError(t, err)
 	assert.Equal(t, []string{`"description"`, "query", "Read", "{", "viewer", "{", "login", "}", "}"}, values)
 
 	for _, query := range []string{"", "# comment only"} {
-		tokens, err := graphQLTokens(query)
+		err := graphQLTokens(query, func(lexer.Token) { assert.Fail(t, "unexpected token") })
 		require.NoError(t, err)
-		assert.Empty(t, tokens)
 	}
 
-	tokens, err = graphQLTokens("{ viewer { login } } ?")
+	parsed := &graphQLParseCache{}
+	_, err = parsed.parse("{ viewer { login } }")
+	require.NoError(t, err)
+	parsed.query += " ?" // Simulate a lexer failure after successful parsing.
+	out, err := injectPRGuardFieldsParsed(parsed.query, parsed)
 	require.Error(t, err)
-	assert.Nil(t, tokens, "lexer errors must not return partial tokens")
+	assert.Empty(t, out)
+	assert.Nil(t, parsed.definitions)
+	assert.Nil(t, parsed.spreadStarts)
 }
 
 func TestGraphQLParserNestingDepthLimit(t *testing.T) {
@@ -103,7 +107,7 @@ func TestGraphQLDefinitionPositionsFailClosed(t *testing.T) {
 			selected, err := selectReadOnlyGraphQLOperationParsed(body, parsed)
 			require.ErrorIs(t, err, errReadOnlyDenied)
 			assert.Empty(t, selected)
-			text, ok := graphqlOperationText(query, doc.Operations[0], doc)
+			text, ok := graphqlOperationText(doc.Operations[0], parsed)
 			assert.False(t, ok)
 			assert.Empty(t, text)
 		})
@@ -138,7 +142,8 @@ func TestGraphQLParserBracedUnicodeEscapes(t *testing.T) {
 			require.NoError(t, parseErr)
 			require.NoError(t, selectionErr)
 			assert.Equal(t, "😀", doc.Operations[0].VariableDefinitions.ForName("text").DefaultValue.Raw)
-			rewritten := injectGuardFields(selected, "pull_request_read", parsed)
+			rewritten, err := injectGuardFields(selected, "pull_request_read", parsed)
+			require.NoError(t, err)
 			var request GraphQLRequest
 			require.NoError(t, json.Unmarshal(rewritten, &request))
 			assert.Contains(t, request.Query, tc.escape, "rewrites must preserve the original escape")
@@ -157,23 +162,39 @@ func TestGraphQLParseCache(t *testing.T) {
 	cached, err := parsed.parse(query)
 	require.NoError(t, err)
 	assert.Same(t, doc, cached)
+	defs, err := parsed.definitionSources()
+	require.NoError(t, err)
+	require.NotEmpty(t, defs[0].body)
+	again, err := parsed.definitionSources()
+	require.NoError(t, err)
+	assert.Same(t, &defs[0].body[0], &again[0].body[0])
 
 	changed, err := parsed.parse("# 日本語 😀\n" + query)
 	require.NoError(t, err)
 	assert.NotSame(t, doc, changed, "positions must belong to the exact source text")
+	assert.Nil(t, parsed.definitions)
+	assert.Nil(t, parsed.spreadStarts)
 
 	for _, invalid := range []string{
 		`query {`,
+		`{ viewer { login } } ?`,
 		`{ viewer { ` + strings.Repeat("login ", graphqlTokenLimit) + `} }`,
 	} {
 		_, err := parsed.parse(invalid)
 		require.Error(t, err)
 		_, cachedErr := parsed.parse(invalid)
 		assert.Same(t, err, cachedErr, "failed parses must also be cached")
-		assert.Nil(t, matchGraphQL([]byte(`{"query":"query {"}`), parsed))
-		assert.Equal(t, "query {", injectPRGuardFieldsParsed("query {", parsed))
+		rewritten, err := injectPRGuardFieldsParsed(invalid, parsed)
+		require.Error(t, err)
+		assert.Empty(t, rewritten)
+		body, err := json.Marshal(GraphQLRequest{Query: invalid})
+		require.NoError(t, err)
+		out, err := injectGuardFields(body, "pull_request_read", parsed)
+		require.Error(t, err)
+		assert.Nil(t, out)
 	}
 
+	assert.Nil(t, matchGraphQL([]byte(`{"query":"query {"}`), parsed))
 	recovered, err := parsed.parse(query)
 	require.NoError(t, err)
 	assert.NotNil(t, recovered)
@@ -266,7 +287,8 @@ fragment Review on PullRequestReview { body }`
 				assert.Same(t, original, parsed.doc)
 			}
 			matchedDoc := parsed.doc
-			rewritten := injectGuardFields(selected, match.ToolName, parsed)
+			rewritten, err := injectGuardFields(selected, match.ToolName, parsed)
+			require.NoError(t, err)
 			assert.Equal(t, InjectGuardFields(selected, match.ToolName), rewritten)
 			assert.Same(t, matchedDoc, parsed.doc, "injection must reuse the routing parse")
 			assert.NotEqual(t, selected, rewritten)

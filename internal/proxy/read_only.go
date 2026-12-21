@@ -176,8 +176,8 @@ func selectReadOnlyGraphQLOperationParsed(body []byte, parsed *graphQLParseCache
 		return nil, errReadOnlyDenied
 	}
 
-	definitions, ok := graphqlDefinitionSources(request.Query, doc)
-	if !ok {
+	definitions, err := parsed.definitionSources()
+	if err != nil {
 		return nil, errReadOnlyDenied
 	}
 	fragments := make(map[string]*ast.FragmentDefinition, len(doc.Fragments))

@@ -203,7 +203,12 @@ func (h *proxyHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 		// Inject guard-required fields (author{login}, authorAssociation) into
 		// the GraphQL query so the guard can label items without enrichment.
-		graphQLBody = injectGuardFields(graphQLBody, toolName, parsed)
+		graphQLBody, err = injectGuardFields(graphQLBody, toolName, parsed)
+		if err != nil {
+			rejectProxyRequest(w, oteltrace.SpanFromContext(r.Context()), http.StatusForbidden,
+				"github_api_route_denied", "access denied: failed to inject GraphQL guard fields", nil)
+			return
+		}
 	} else {
 		match := MatchRoute(rawPath)
 		if match == nil {
