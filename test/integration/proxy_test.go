@@ -31,7 +31,14 @@ func TestProxyCredentialIsolation(t *testing.T) {
 		t.Fatal("credential lookup was not skipped")
 	})
 	t.Setenv("AWMG_SKIP_CREDENTIAL_TESTS", "")
-	assert.Equal(t, "synthetic", skipIfNoGitHubToken(t))
+	var token string
+	lookupReturned := false
+	t.Run("enabled", func(t *testing.T) {
+		token = skipIfNoGitHubToken(t)
+		lookupReturned = true
+	})
+	assert.True(t, lookupReturned, "token lookup should not be skipped when credential tests are enabled")
+	assert.Equal(t, "synthetic", token)
 }
 
 // skipIfNoGitHubToken skips the test if no GitHub token is available.
@@ -96,6 +103,7 @@ type proxyTestEnv struct {
 func startProxy(t *testing.T, policyJSON string, port string) *proxyTestEnv {
 	t.Helper()
 
+	skipIfCredentialTestsDisabled(t)
 	binaryPath := findBinary(t)
 	wasmPath := findWasmGuard(t)
 	token := skipIfNoGitHubToken(t)
@@ -489,6 +497,7 @@ func TestProxyGraphQL(t *testing.T) {
 // TestProxyGhCLI validates that the actual gh CLI works through the proxy.
 // This is the highest-fidelity test — it uses real gh commands.
 func TestProxyGhCLI(t *testing.T) {
+	skipIfCredentialTestsDisabled(t)
 	if testing.Short() {
 		t.Skip("Skipping proxy gh CLI integration test in short mode")
 	}

@@ -18,6 +18,7 @@ import (
 func startProxyWithEnv(t *testing.T, policyJSON string, port string, extraArgs []string, extraEnv []string) *proxyTestEnv {
 	t.Helper()
 
+	skipIfCredentialTestsDisabled(t)
 	binaryPath := findBinary(t)
 	wasmPath := findWasmGuard(t)
 	token := skipIfNoGitHubToken(t)
@@ -212,6 +213,7 @@ func TestProxyForcePublicRepos_EnvVarDisabled(t *testing.T) {
 // TestProxyForcePublicRepos_NoGithubRepo verifies that when
 // GITHUB_REPOSITORY is not set, no override is applied.
 func TestProxyForcePublicRepos_NoGithubRepo(t *testing.T) {
+	skipIfCredentialTestsDisabled(t)
 	if testing.Short() {
 		t.Skip("Skipping proxy integration test in short mode")
 	}
