@@ -4,7 +4,21 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
+
+func TestParseArrayIndex(t *testing.T) {
+	for _, segment := range []string{"1", "01", "+1"} {
+		index, err := parseArrayIndex(segment, 2)
+		require.NoError(t, err)
+		assert.Equal(t, 1, index)
+	}
+
+	for _, segment := range []string{"", "x", "-1", "2", "9223372036854775808"} {
+		_, err := parseArrayIndex(segment, 2)
+		assert.EqualError(t, err, `invalid array index "`+segment+`"`)
+	}
+}
 
 func TestCanonicalJSONPointer(t *testing.T) {
 	tests := []struct {
