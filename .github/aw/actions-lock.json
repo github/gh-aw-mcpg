@@ -105,15 +105,15 @@
       "version": "v4.39.7",
       "sha": "536ab0cf61cdc964bbc218ac93b5274e7c297b2c"
     },
-    "github/gh-aw-actions/setup-cli@v1.5.0": {
+    "github/gh-aw-actions/setup-cli@v1.5.2": {
       "repo": "github/gh-aw-actions/setup-cli",
-      "version": "v1.5.0",
-      "sha": "6d77ef24e7a61c131f257a3ce1b03d7cca24e34b"
+      "version": "v1.5.2",
+      "sha": "4bcc7135c236032df66ab735a059a9e6f0c23ac2"
     },
-    "github/gh-aw-actions/setup@v1.5.0": {
+    "github/gh-aw-actions/setup@v1.5.2": {
       "repo": "github/gh-aw-actions/setup",
-      "version": "v1.5.0",
-      "sha": "6d77ef24e7a61c131f257a3ce1b03d7cca24e34b"
+      "version": "v1.5.2",
+      "sha": "4bcc7135c236032df66ab735a059a9e6f0c23ac2"
     },
     "haskell-actions/setup@v2.13.1": {
       "repo": "haskell-actions/setup",
@@ -937,10 +937,10 @@
       "digest": "sha256:1687680e9297b465b398c0143a0072bbd96e3d6fd466cc04638943c8a439c0c9",
       "pinned_image": "ghcr.io/github/github-mcp-server:v0.30.2@sha256:1687680e9297b465b398c0143a0072bbd96e3d6fd466cc04638943c8a439c0c9"
     },
-    "ghcr.io/github/github-mcp-server:v2.3.0": {
-      "image": "ghcr.io/github/github-mcp-server:v2.3.0",
-      "digest": "sha256:f8ee4dedc7d5c8cb32854ab91cc92a31c55a8a5510708cf8742e9f9427588ca6",
-      "pinned_image": "ghcr.io/github/github-mcp-server:v2.3.0@sha256:f8ee4dedc7d5c8cb32854ab91cc92a31c55a8a5510708cf8742e9f9427588ca6"
+    "ghcr.io/github/github-mcp-server:v2.4.1": {
+      "image": "ghcr.io/github/github-mcp-server:v2.4.1",
+      "digest": "sha256:7eae7f2c66ead4304e5695676cdcb17469fbf3eaa557c1fcb664adb934af7bf6",
+      "pinned_image": "ghcr.io/github/github-mcp-server:v2.4.1@sha256:7eae7f2c66ead4304e5695676cdcb17469fbf3eaa557c1fcb664adb934af7bf6"
     },
     "mcp/filesystem": {
       "image": "mcp/filesystem",

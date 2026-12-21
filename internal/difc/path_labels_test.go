@@ -440,6 +440,12 @@ func TestExtractIndexFromPath(t *testing.T) {
 			wantErr:   false,
 		},
 		{
+			name:      "index equal to collection length",
+			path:      "/items/11",
+			itemsPath: "/items",
+			wantErr:   true,
+		},
+		{
 			name:      "non-numeric index",
 			path:      "/items/foo",
 			itemsPath: "/items",
@@ -457,7 +463,7 @@ func TestExtractIndexFromPath(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			idx, err := pld.extractIndexFromPath(tt.path, tt.itemsPath)
+			idx, err := pld.extractIndexFromPath(tt.path, tt.itemsPath, 11)
 			if tt.wantErr {
 				assert.Error(t, err)
 			} else {
