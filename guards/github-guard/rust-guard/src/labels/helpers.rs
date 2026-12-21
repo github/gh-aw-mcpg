@@ -1838,6 +1838,24 @@ pub(crate) fn raise_integrity_to(
     )
 }
 
+/// Apply the repository-level integrity floors shared by PR labeling paths.
+pub(crate) fn apply_pr_repo_floor(
+    repo_id: &str,
+    integrity: Vec<String>,
+    repo_private: bool,
+    is_forked: Option<bool>,
+    is_merged: bool,
+    ctx: &PolicyContext,
+) -> Vec<String> {
+    let level = match (repo_private, is_forked) {
+        _ if is_merged => MinIntegrity::Merged,
+        (true, _) | (false, Some(false)) => MinIntegrity::Approved,
+        (false, Some(true)) => MinIntegrity::Unapproved,
+        (false, None) => return integrity,
+    };
+    raise_integrity_to(repo_id, &integrity, level, ctx)
+}
+
 /// Map a GitHub `author_association` value to initial integrity labels.
 ///
 /// Mapping (case-insensitive):
@@ -2316,40 +2334,14 @@ pub(crate) fn pr_integrity(
         );
     }
 
-    if repo_private {
-        integrity = max_integrity(
-            repo_full_name,
-            &integrity,
-            &writer_integrity(repo_full_name, ctx),
-            ctx,
-        );
-    } else {
-        integrity = match effective_is_forked {
-            Some(true) => max_integrity(
-                repo_full_name,
-                &integrity,
-                &reader_integrity(repo_full_name, ctx),
-                ctx,
-            ),
-            Some(false) => max_integrity(
-                repo_full_name,
-                &integrity,
-                &writer_integrity(repo_full_name, ctx),
-                ctx,
-            ),
-            None => integrity,
-        };
-    }
-
-    if is_merged {
-        integrity = max_integrity(
-            repo_full_name,
-            &integrity,
-            &merged_integrity(repo_full_name, ctx),
-            ctx,
-        );
-    }
-
+    let integrity = apply_pr_repo_floor(
+        repo_full_name,
+        integrity,
+        repo_private,
+        effective_is_forked,
+        is_merged,
+        ctx,
+    );
     let integrity = ensure_integrity_baseline(repo_full_name, &integrity, ctx);
 
     // Post-adjustments: approval/promotion/endorsement → refusal demotion → demotions.
@@ -4176,6 +4168,26 @@ mod tests {
             result, current,
             "cap higher than current should not change integrity"
         );
+    }
+
+    #[test]
+    fn test_apply_pr_repo_floor() {
+        let ctx = test_ctx();
+        let repo = "owner/repo";
+        for (private, forked, merged, expected) in [
+            (true, Some(true), false, writer_integrity(repo, &ctx)),
+            (false, Some(true), false, reader_integrity(repo, &ctx)),
+            (false, Some(false), false, writer_integrity(repo, &ctx)),
+            (false, None, false, vec![]),
+            (false, None, true, merged_integrity(repo, &ctx)),
+            (true, Some(false), true, merged_integrity(repo, &ctx)),
+        ] {
+            assert_eq!(
+                apply_pr_repo_floor(repo, vec![], private, forked, merged, &ctx),
+                expected,
+                "private={private}, forked={forked:?}, merged={merged}"
+            );
+        }
     }
 
     #[test]
