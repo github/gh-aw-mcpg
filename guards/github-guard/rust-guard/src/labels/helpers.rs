@@ -540,12 +540,7 @@ fn promote_to_writer(
         "[integrity] {resource_type}:{repo_full_name}#{} promoted to approved ({reason})",
         item_number(item)
     ));
-    max_integrity(
-        repo_full_name,
-        integrity,
-        &writer_integrity(repo_full_name, ctx),
-        ctx,
-    )
+    raise_integrity_to(repo_full_name, integrity, MinIntegrity::Approved, ctx)
 }
 
 fn demote_to_none(
@@ -964,12 +959,7 @@ fn apply_endorsement_promotion(
         crate::log_info(&format!(
             "[integrity] {resource_type}:{repo_full_name}#{number} promoted to approved (maintainer endorsement reaction)"
         ));
-        max_integrity(
-            repo_full_name,
-            &integrity,
-            &writer_integrity(repo_full_name, ctx),
-            ctx,
-        )
+        raise_integrity_to(repo_full_name, &integrity, MinIntegrity::Approved, ctx)
     } else {
         integrity
     }
@@ -1006,7 +996,7 @@ pub(crate) fn ensure_integrity_baseline(
     if integrity.is_empty() {
         none_integrity(scope, ctx)
     } else {
-        max_integrity(scope, integrity, &none_integrity(scope, ctx), ctx)
+        raise_integrity_to(scope, integrity, MinIntegrity::None, ctx)
     }
 }
 
@@ -1832,6 +1822,22 @@ pub(crate) fn max_integrity(
     )
 }
 
+/// Raise `current` to at least `level` for `scope`.
+pub(crate) fn raise_integrity_to(
+    scope: &str,
+    current: &[String],
+    level: MinIntegrity,
+    ctx: &PolicyContext,
+) -> Vec<String> {
+    let normalized_scope = normalize_scope(scope, ctx);
+    max_integrity(
+        scope,
+        current,
+        &build_integrity_labels(&normalized_scope, level.level_index()),
+        ctx,
+    )
+}
+
 /// Map a GitHub `author_association` value to initial integrity labels.
 ///
 /// Mapping (case-insensitive):
@@ -2267,10 +2273,10 @@ pub(crate) fn pr_integrity(
                     // Elevate trusted bots and trusted users
                     let enriched_floor = if let Some(ref login) = facts.author_login {
                         if is_any_trusted_actor(login, ctx) {
-                            max_integrity(
+                            raise_integrity_to(
                                 repo_full_name,
                                 &enriched_floor,
-                                &writer_integrity(repo_full_name, ctx),
+                                MinIntegrity::Approved,
                                 ctx,
                             )
                         } else {
@@ -2460,12 +2466,7 @@ fn issue_integrity_with_callback(
     }
 
     if repo_private {
-        integrity = max_integrity(
-            repo_full_name,
-            &integrity,
-            &writer_integrity(repo_full_name, ctx),
-            ctx,
-        );
+        integrity = raise_integrity_to(repo_full_name, &integrity, MinIntegrity::Approved, ctx);
     }
     let integrity = ensure_integrity_baseline(repo_full_name, &integrity, ctx);
 
@@ -2572,12 +2573,8 @@ pub(crate) fn commit_integrity_with_visibility(
     if repo_private == Some(false) {
         if let Some((owner, _repo)) = split_repo_id(repo_full_name) {
             if author_login.eq_ignore_ascii_case(owner) {
-                integrity = max_integrity(
-                    repo_full_name,
-                    &integrity,
-                    &writer_integrity(repo_full_name, ctx),
-                    ctx,
-                );
+                integrity =
+                    raise_integrity_to(repo_full_name, &integrity, MinIntegrity::Approved, ctx);
             }
         }
     }
@@ -2596,21 +2593,11 @@ pub(crate) fn commit_integrity_with_visibility(
     }
 
     if repo_private == Some(true) {
-        integrity = max_integrity(
-            repo_full_name,
-            &integrity,
-            &writer_integrity(repo_full_name, ctx),
-            ctx,
-        );
+        integrity = raise_integrity_to(repo_full_name, &integrity, MinIntegrity::Approved, ctx);
     }
 
     if is_default_branch {
-        integrity = max_integrity(
-            repo_full_name,
-            &integrity,
-            &merged_integrity(repo_full_name, ctx),
-            ctx,
-        );
+        integrity = raise_integrity_to(repo_full_name, &integrity, MinIntegrity::Merged, ctx);
     }
 
     ensure_integrity_baseline(repo_full_name, &integrity, ctx)
@@ -4188,6 +4175,17 @@ mod tests {
         assert_eq!(
             result, current,
             "cap higher than current should not change integrity"
+        );
+    }
+
+    #[test]
+    fn test_raise_integrity_to_preserves_higher_tiers() {
+        let ctx = test_ctx();
+        let scope = "owner/repo";
+        let writer = writer_integrity(scope, &ctx);
+        assert_eq!(
+            raise_integrity_to(scope, &writer, MinIntegrity::Unapproved, &ctx),
+            writer
         );
     }
 

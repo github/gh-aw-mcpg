@@ -18,8 +18,9 @@ use super::helpers::{
     file_content_integrity, format_repo_id, get_first_non_empty_field, get_str_or,
     is_any_trusted_actor, is_blocked_user, is_default_branch_commit_context, max_integrity,
     merged_integrity, none_integrity, org_advisory_integrity_scope, policy_private_scope_label,
-    private_scope_label, private_user_label, project_github_label, reader_integrity, short_sha,
-    split_repo_id, writer_integrity, PolicyContext, ScopeKind,
+    private_scope_label, private_user_label, project_github_label, raise_integrity_to,
+    reader_integrity, short_sha, split_repo_id, writer_integrity, MinIntegrity, PolicyContext,
+    ScopeKind,
 };
 use std::borrow::Cow;
 
@@ -224,7 +225,7 @@ fn resolve_author_integrity(
 
     if let Some(login) = author_login {
         if is_any_trusted_actor(login, ctx) {
-            floor = max_integrity(repo_id, &floor, &writer_integrity(repo_id, ctx), ctx);
+            floor = raise_integrity_to(repo_id, &floor, MinIntegrity::Approved, ctx);
         }
         let resource_id = format!("{}/{}#{}", resource.owner, resource.repo, resource.number);
         floor = elevate_via_collaborator_permission(
