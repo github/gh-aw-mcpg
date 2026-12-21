@@ -1,6 +1,8 @@
 package difc
 
 import (
+	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/github/gh-aw-mcpg/internal/logger"
@@ -18,6 +20,14 @@ func canonicalJSONPointer(path string) string {
 		canonical += "/" + escapeJSONPointerToken(part)
 	}
 	return canonical
+}
+
+func parseArrayIndex(segment string, length int) (int, error) {
+	index, err := strconv.Atoi(segment)
+	if err != nil || index < 0 || index >= length {
+		return -1, fmt.Errorf("invalid array index %q", segment)
+	}
+	return index, nil
 }
 
 // splitJSONPointer splits a JSON Pointer path into segments
