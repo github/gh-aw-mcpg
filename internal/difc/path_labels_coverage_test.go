@@ -93,7 +93,7 @@ func TestGetItems_ArrayIndexOutOfBounds(t *testing.T) {
 
 	_, err := NewPathLabeledData(data, pathLabels)
 	require.Error(t, err)
-	assert.ErrorContains(t, err, "out of bounds")
+	assert.ErrorContains(t, err, "invalid array index")
 }
 
 // TestGetItems_NonNumericArrayIndex covers the error path when an array
@@ -111,7 +111,7 @@ func TestGetItems_NonNumericArrayIndex(t *testing.T) {
 
 	_, err := NewPathLabeledData(data, pathLabels)
 	require.Error(t, err)
-	assert.ErrorContains(t, err, "expected array index")
+	assert.ErrorContains(t, err, "invalid array index")
 }
 
 // TestExtractRawItems_UnexpectedTypeAtPath covers the default case in extractRawItems where
@@ -300,7 +300,7 @@ func TestExtractIndexFromPath_NoSlashSeparator(t *testing.T) {
 	// path "items3" normalizes to "/items3", itemsPath "items" normalizes to "/items"
 	// "/items3" does not start with "/items/" → error: does not match items path
 	pld := &PathLabeledData{}
-	_, err := pld.extractIndexFromPath("items3", "items")
+	_, err := pld.extractIndexFromPath("items3", "items", 4)
 	require.Error(t, err)
 	assert.ErrorContains(t, err, "does not match items path")
 }
@@ -311,7 +311,7 @@ func TestExtractIndexFromPath_EmptyRemainder(t *testing.T) {
 	// Empty path "" with empty itemsPath "" → after normalization path="/"
 	// remainder = "/" → splitJSONPointer("/") = nil → len(parts) == 0 → error
 	pld := &PathLabeledData{}
-	_, err := pld.extractIndexFromPath("", "")
+	_, err := pld.extractIndexFromPath("", "", 1)
 	require.Error(t, err)
 	assert.ErrorContains(t, err, "no index in path")
 }

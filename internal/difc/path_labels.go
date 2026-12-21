@@ -159,7 +159,7 @@ func (p *PathLabeledData) resolve() error {
 	// Create a map of index -> labels for quick lookup
 	indexLabels := make(map[int]*PathLabelEntry)
 	for _, pl := range p.PathLabels.LabeledPaths {
-		idx, err := p.extractIndexFromPath(pl.Path, p.PathLabels.ItemsPath)
+		idx, err := p.extractIndexFromPath(pl.Path, p.PathLabels.ItemsPath, len(items))
 		if err != nil {
 			logPathLabels.Print("resolve: skipping invalid labeled path")
 			continue
@@ -234,12 +234,9 @@ func (p *PathLabeledData) extractValueAtPath(itemsPath string) (interface{}, err
 				return nil, fmt.Errorf("path %q not found in response", itemsPath)
 			}
 		case []interface{}:
-			idx, err := strconv.Atoi(part)
+			idx, err := parseArrayIndex(part, len(v))
 			if err != nil {
-				return nil, fmt.Errorf("expected array index at %q, got %q", itemsPath, part)
-			}
-			if idx < 0 || idx >= len(v) {
-				return nil, fmt.Errorf("array index %d out of bounds", idx)
+				return nil, fmt.Errorf("%w in items_path %q", err, itemsPath)
 			}
 			if p.PathLabels.ItemsPaths != nil && part != strconv.Itoa(idx) {
 				return nil, fmt.Errorf("non-canonical array index %q", part)
@@ -255,7 +252,7 @@ func (p *PathLabeledData) extractValueAtPath(itemsPath string) (interface{}, err
 
 // extractIndexFromPath extracts the array index from a JSON Pointer path
 // For example, "/items/5" with itemsPath "/items" returns 5
-func (p *PathLabeledData) extractIndexFromPath(path, itemsPath string) (int, error) {
+func (p *PathLabeledData) extractIndexFromPath(path, itemsPath string, length int) (int, error) {
 	// Normalize paths
 	if !strings.HasPrefix(path, "/") {
 		path = "/" + path
@@ -281,12 +278,7 @@ func (p *PathLabeledData) extractIndexFromPath(path, itemsPath string) (int, err
 		return -1, fmt.Errorf("no index in path %q", path)
 	}
 
-	idx, err := strconv.Atoi(parts[0])
-	if err != nil {
-		return -1, fmt.Errorf("expected array index in path %q, got %q", path, parts[0])
-	}
-
-	return idx, nil
+	return parseArrayIndex(parts[0], length)
 }
 
 // pathEntryToResource converts a PathLabelEntry to a LabeledResource
@@ -372,9 +364,9 @@ func replaceCollectionAtPath(data interface{}, path string, replacement []interf
 			}
 			current = next
 		case []interface{}:
-			index, err := strconv.Atoi(part)
-			if err != nil || index < 0 || index >= len(value) {
-				return nil, fmt.Errorf("invalid array index %q in items_path %q", part, path)
+			index, err := parseArrayIndex(part, len(value))
+			if err != nil {
+				return nil, fmt.Errorf("%w in items_path %q", err, path)
 			}
 			current = value[index]
 		default:
@@ -390,9 +382,9 @@ func replaceCollectionAtPath(data interface{}, path string, replacement []interf
 		}
 		value[last] = replacement
 	case []interface{}:
-		index, err := strconv.Atoi(last)
-		if err != nil || index < 0 || index >= len(value) {
-			return nil, fmt.Errorf("invalid array index %q in items_path %q", last, path)
+		index, err := parseArrayIndex(last, len(value))
+		if err != nil {
+			return nil, fmt.Errorf("%w in items_path %q", err, path)
 		}
 		value[index] = replacement
 	default:
