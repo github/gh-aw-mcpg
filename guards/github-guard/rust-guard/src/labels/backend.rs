@@ -232,11 +232,12 @@ pub struct PullRequestFacts {
     pub is_forked: Option<bool>,
 }
 
-/// Author information for an issue, including login and association.
+/// Issue information used for integrity evaluation.
 #[derive(Debug, Clone)]
 pub struct IssueAuthorInfo {
     pub author_association: Option<String>,
     pub author_login: Option<String>,
+    pub labels: Option<Value>,
 }
 
 /// Collaborator permission level from GitHub REST API.
@@ -519,6 +520,7 @@ pub(crate) fn get_issue_author_info_with_callback(
     Some(IssueAuthorInfo {
         author_association,
         author_login,
+        labels: issue.get("labels").cloned(),
     })
 }
 
