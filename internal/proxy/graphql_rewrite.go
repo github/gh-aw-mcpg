@@ -8,7 +8,6 @@ import (
 
 	"github.com/github/gh-aw-mcpg/internal/logger"
 	"github.com/vektah/gqlparser/v2/ast"
-	"github.com/vektah/gqlparser/v2/lexer"
 )
 
 var logGraphQLRewrite = logger.ForFile()
@@ -160,17 +159,8 @@ func injectPRGuardFieldsParsed(query string, parsed *graphQLParseCache) (string,
 	if err != nil {
 		return "", err
 	}
-	tokens, err := graphQLTokens(query)
-	if err != nil {
+	if _, err := parsed.definitionSources(); err != nil {
 		return "", err
-	}
-	spreadStarts := make(map[int]int)
-	var previous lexer.Token
-	for _, token := range tokens {
-		if previous.Kind == lexer.Spread {
-			spreadStarts[token.Pos.Start] = previous.Pos.Start
-		}
-		previous = token
 	}
 	type insertion struct {
 		offset int
@@ -216,7 +206,7 @@ func injectPRGuardFieldsParsed(query string, parsed *graphQLParseCache) (string,
 		}
 		if len(missing) > 0 {
 			offset := selections[0].GetPosition().Start
-			if spreadStart, ok := spreadStarts[offset]; ok {
+			if spreadStart, ok := parsed.spreadStarts[offset]; ok {
 				offset = spreadStart
 			}
 			if inserted[offset] {

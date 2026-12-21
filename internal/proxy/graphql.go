@@ -16,39 +16,42 @@ import (
 var logGraphQL = logger.ForFile()
 
 const graphqlTokenLimit = 100000
+const graphqlSourceName = "github-proxy.graphql"
 
 // graphQLParseCache is request-local and only reuses positions for identical
 // source text. Selecting an operation may rebuild the source and invalidate it.
 type graphQLParseCache struct {
-	query string
-	doc   *ast.QueryDocument
-	err   error
+	query        string
+	doc          *ast.QueryDocument
+	err          error
+	definitions  map[int]graphqlDefinitionSource
+	spreadStarts map[int]int
 }
 
 func (c *graphQLParseCache) parse(query string) (*ast.QueryDocument, error) {
 	if (c.doc == nil && c.err == nil) || c.query != query {
-		c.query = query
-		c.doc, c.err = parser.ParseQueryWithTokenLimit(&ast.Source{Input: query}, graphqlTokenLimit)
+		*c = graphQLParseCache{query: query}
+		c.doc, c.err = parser.ParseQueryWithTokenLimit(&ast.Source{Name: graphqlSourceName, Input: query}, graphqlTokenLimit)
 	}
 	return c.doc, c.err
 }
 
-// graphQLTokens returns non-comment tokens without EOF, preserving source positions.
-func graphQLTokens(query string) ([]lexer.Token, error) {
-	tokenLexer := lexer.New(&ast.Source{Input: query})
-	var tokens []lexer.Token
+// graphQLTokens visits non-comment tokens after ParseQueryWithTokenLimit has
+// bounded the exact same source. Callers must discard partial results on error.
+func graphQLTokens(query string, visit func(lexer.Token)) error {
+	tokenLexer := lexer.New(&ast.Source{Name: graphqlSourceName, Input: query})
 	for {
 		token, err := tokenLexer.ReadToken()
 		if err != nil {
-			return nil, err
+			return err
 		}
 		switch token.Kind {
 		case lexer.EOF:
-			return tokens, nil
+			return nil
 		case lexer.Comment:
 			continue
 		default:
-			tokens = append(tokens, token)
+			visit(token)
 		}
 	}
 }
@@ -155,7 +158,7 @@ func matchGraphQL(body []byte, parsed *graphQLParseCache) *GraphQLRouteMatch {
 	routingQuery := gql.Query
 	if parsedRootFields {
 		var ok bool
-		routingQuery, ok = graphqlRoutingText(gql.Query, gql.OperationName, operationQuery, parsed.doc)
+		routingQuery, ok = graphqlRoutingText(gql.OperationName, operationQuery, parsed)
 		if !ok {
 			return nil
 		}
@@ -252,9 +255,10 @@ func matchGraphQL(body []byte, parsed *graphQLParseCache) *GraphQLRouteMatch {
 	}
 }
 
-func graphqlRoutingText(query, operationName, operationQuery string, doc *ast.QueryDocument) (string, bool) {
-	definitions, ok := graphqlDefinitionSources(query, doc)
-	if !ok {
+func graphqlRoutingText(operationName, operationQuery string, parsed *graphQLParseCache) (string, bool) {
+	doc := parsed.doc
+	definitions, err := parsed.definitionSources()
+	if err != nil {
 		return "", false
 	}
 	var selected *ast.OperationDefinition
@@ -372,7 +376,7 @@ func graphqlRootFieldsParsed(query, operationName string, parsed *graphQLParseCa
 		logGraphQL.Printf("graphqlRootFields: non-query operation type: %s", operation.Operation)
 		return nil, false, "", false
 	}
-	operationQuery, ok := graphqlOperationText(query, operation, doc)
+	operationQuery, ok := graphqlOperationText(operation, parsed)
 	if !ok {
 		logGraphQL.Print("graphqlRootFields: failed to extract operation text")
 		return nil, false, "", false
@@ -391,13 +395,9 @@ func graphqlRootFieldsParsed(query, operationName string, parsed *graphQLParseCa
 	return fields, graphqlHasRepositoryFields(operation.SelectionSet, doc.Fragments), operationQuery, len(fields) != 0
 }
 
-func graphqlOperationText(
-	query string,
-	operation *ast.OperationDefinition,
-	doc *ast.QueryDocument,
-) (string, bool) {
-	definitions, ok := graphqlDefinitionSources(query, doc)
-	if !ok || operation.Position == nil {
+func graphqlOperationText(operation *ast.OperationDefinition, parsed *graphQLParseCache) (string, bool) {
+	definitions, err := parsed.definitionSources()
+	if err != nil || operation.Position == nil {
 		return "", false
 	}
 	def, ok := definitions[operation.Position.Start]
@@ -409,8 +409,15 @@ type graphqlDefinitionSource struct {
 	body []rune // starts at the operation or fragment token for routing
 }
 
-func graphqlDefinitionSources(query string, doc *ast.QueryDocument) (map[int]graphqlDefinitionSource, bool) {
-	source := []rune(query)
+func (c *graphQLParseCache) definitionSources() (map[int]graphqlDefinitionSource, error) {
+	if c.err != nil || c.doc == nil {
+		return nil, errReadOnlyDenied
+	}
+	if c.definitions != nil {
+		return c.definitions, nil
+	}
+	doc := c.doc
+	source := []rune(c.query)
 	defs := make(map[int]graphqlDefinitionSource, len(doc.Operations)+len(doc.Fragments))
 	add := func(pos *ast.Position) bool {
 		if pos == nil || pos.Start < 0 || pos.Start >= len(source) {
@@ -424,27 +431,24 @@ func graphqlDefinitionSources(query string, doc *ast.QueryDocument) (map[int]gra
 	}
 	for _, operation := range doc.Operations {
 		if !add(operation.Position) {
-			return nil, false
+			return nil, errReadOnlyDenied
 		}
 	}
 	for _, fragment := range doc.Fragments {
 		if !add(fragment.Position) {
-			return nil, false
+			return nil, errReadOnlyDenied
 		}
 	}
 
 	// AST descriptions have no span and an empty description looks like no
 	// description. Use the preceding non-comment token to find its rune offset.
-	l := lexer.New(&ast.Source{Input: query})
+	spreadStarts := make(map[int]int)
 	var previous lexer.Token
 	fullStart, bodyStart := 0, -1
-	for remaining := len(defs); remaining > 0; {
-		token, err := l.ReadToken()
-		if err != nil || token.Kind == lexer.EOF {
-			return nil, false
-		}
-		if token.Kind == lexer.Comment {
-			continue
+	remaining := len(defs)
+	err := graphQLTokens(c.query, func(token lexer.Token) {
+		if previous.Kind == lexer.Spread {
+			spreadStarts[token.Pos.Start] = previous.Pos.Start
 		}
 		if _, found := defs[token.Pos.Start]; found {
 			start := token.Pos.Start
@@ -458,11 +462,18 @@ func graphqlDefinitionSources(query string, doc *ast.QueryDocument) (map[int]gra
 			remaining--
 		}
 		previous = token
+	})
+	if err != nil {
+		return nil, err
+	}
+	if remaining != 0 {
+		return nil, errReadOnlyDenied
 	}
 	if bodyStart >= 0 {
 		defs[bodyStart] = graphqlDefinitionSource{source[fullStart:], source[bodyStart:]}
 	}
-	return defs, true
+	c.definitions, c.spreadStarts = defs, spreadStarts
+	return defs, nil
 }
 
 func graphqlHasRepositoryFields(

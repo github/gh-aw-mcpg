@@ -170,7 +170,7 @@ func TestGraphqlOperationText_Guards(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			text, ok := graphqlOperationText("{ a }", tt.op, doc)
+			text, ok := graphqlOperationText(tt.op, &graphQLParseCache{query: "{ a }", doc: doc})
 			assert.False(t, ok)
 			assert.Empty(t, text)
 		})

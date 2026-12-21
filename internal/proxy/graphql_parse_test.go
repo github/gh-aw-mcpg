@@ -13,26 +13,30 @@ import (
 
 func TestGraphQLTokens(t *testing.T) {
 	query := "# préface 日本語 😀\n\"description\" # before operation\nquery Read { viewer { login } } # tail"
-	tokens, err := graphQLTokens(query)
-	require.NoError(t, err)
 	source := []rune(query)
 	var values []string
-	for _, token := range tokens {
+	err := graphQLTokens(query, func(token lexer.Token) {
 		assert.NotEqual(t, lexer.Comment, token.Kind)
 		assert.NotEqual(t, lexer.EOF, token.Kind)
 		values = append(values, string(source[token.Pos.Start:token.Pos.End]))
-	}
+	})
+	require.NoError(t, err)
 	assert.Equal(t, []string{`"description"`, "query", "Read", "{", "viewer", "{", "login", "}", "}"}, values)
 
 	for _, query := range []string{"", "# comment only"} {
-		tokens, err := graphQLTokens(query)
+		err := graphQLTokens(query, func(lexer.Token) { assert.Fail(t, "unexpected token") })
 		require.NoError(t, err)
-		assert.Empty(t, tokens)
 	}
 
-	tokens, err = graphQLTokens("{ viewer { login } } ?")
+	parsed := &graphQLParseCache{}
+	_, err = parsed.parse("{ viewer { login } }")
+	require.NoError(t, err)
+	parsed.query += " ?" // Simulate a lexer failure after successful parsing.
+	out, err := injectPRGuardFieldsParsed(parsed.query, parsed)
 	require.Error(t, err)
-	assert.Nil(t, tokens, "lexer errors must not return partial tokens")
+	assert.Empty(t, out)
+	assert.Nil(t, parsed.definitions)
+	assert.Nil(t, parsed.spreadStarts)
 }
 
 func TestGraphQLParserNestingDepthLimit(t *testing.T) {
@@ -103,7 +107,7 @@ func TestGraphQLDefinitionPositionsFailClosed(t *testing.T) {
 			selected, err := selectReadOnlyGraphQLOperationParsed(body, parsed)
 			require.ErrorIs(t, err, errReadOnlyDenied)
 			assert.Empty(t, selected)
-			text, ok := graphqlOperationText(query, doc.Operations[0], doc)
+			text, ok := graphqlOperationText(doc.Operations[0], parsed)
 			assert.False(t, ok)
 			assert.Empty(t, text)
 		})
@@ -158,10 +162,18 @@ func TestGraphQLParseCache(t *testing.T) {
 	cached, err := parsed.parse(query)
 	require.NoError(t, err)
 	assert.Same(t, doc, cached)
+	defs, err := parsed.definitionSources()
+	require.NoError(t, err)
+	require.NotEmpty(t, defs[0].body)
+	again, err := parsed.definitionSources()
+	require.NoError(t, err)
+	assert.Same(t, &defs[0].body[0], &again[0].body[0])
 
 	changed, err := parsed.parse("# 日本語 😀\n" + query)
 	require.NoError(t, err)
 	assert.NotSame(t, doc, changed, "positions must belong to the exact source text")
+	assert.Nil(t, parsed.definitions)
+	assert.Nil(t, parsed.spreadStarts)
 
 	for _, invalid := range []string{
 		`query {`,
