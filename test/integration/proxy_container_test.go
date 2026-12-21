@@ -47,6 +47,7 @@ type containerProxyEnv struct {
 // skipIfNoDocker skips the test if docker is not available.
 func skipIfNoDocker(t *testing.T) {
 	t.Helper()
+	skipIfCredentialTestsDisabled(t)
 	if _, err := exec.LookPath("docker"); err != nil {
 		t.Skip("Skipping container test: docker not found in PATH")
 	}

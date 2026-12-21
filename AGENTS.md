@@ -245,7 +245,7 @@ This command runs the complete verification pipeline:
 1. **Format** - Auto-formats all Go code with gofmt
 2. **Build** - Ensures the project compiles successfully
 3. **Lint** - Runs go vet and golangci-lint when installed
-4. **Test All** - Runs `go test ./...` (including tests under `test/integration/`) and Rust guard unit tests when cargo is installed. Some integration tests may skip when optional credentials or services are unavailable. Use `make test-integration` for a targeted run of binary integration tests.
+4. **Test All** - Runs `go test ./...` (including binary integration tests) and Rust guard unit tests when cargo is installed. `make agent-finished` sets `AWMG_SKIP_CREDENTIAL_TESTS=1` so live GitHub, proxy and Tavily tests skip before looking up credentials or calling `gh auth token`. These skips are expected and do not block completion. Run `make test-integration` separately for live coverage only when credential use is authorized.
 
 **Requirements:**
 - **ALL failures must be fixed** before completion

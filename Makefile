@@ -125,7 +125,8 @@ agent-finished:
 	@echo "Linting complete!"
 	@echo ""
 	@echo "Running all tests..."
-	@go test ./...
+	@env -u GITHUB_MCP_SERVER_TOKEN -u GITHUB_TOKEN -u GH_TOKEN -u GITHUB_PERSONAL_ACCESS_TOKEN -u TAVILY_API_KEY \
+		AWMG_SKIP_CREDENTIAL_TESTS=1 go test ./...
 	@echo ""
 	@echo "Running Rust guard unit tests..."
 	@$(MAKE) test-rust

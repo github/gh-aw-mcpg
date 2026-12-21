@@ -231,6 +231,7 @@ func keys(m map[string]interface{}) []string {
 // This test requires GITHUB_PERSONAL_ACCESS_TOKEN environment variable to be set
 // It discovers all tools via tools/list and tests each one with a minimal call
 func TestGitHubMCPRealBackend(t *testing.T) {
+	skipIfCredentialTestsDisabled(t)
 	if testing.Short() {
 		t.Skip("Skipping real GitHub MCP connection test in short mode")
 	}

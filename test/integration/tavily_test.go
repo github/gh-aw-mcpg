@@ -438,6 +438,7 @@ func jsonNumber(v interface{}) string {
 // TestRealTavilyConnection tests connection to the actual Tavily MCP server
 // This test requires TAVILY_API_KEY environment variable to be set
 func TestRealTavilyConnection(t *testing.T) {
+	skipIfCredentialTestsDisabled(t)
 	if testing.Short() {
 		t.Skip("Skipping real Tavily connection test in short mode")
 	}
