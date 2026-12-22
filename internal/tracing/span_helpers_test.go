@@ -206,6 +206,17 @@ func TestStartBackendExecuteSpan(t *testing.T) {
 	assert.True(t, hasAttr(s.Attributes, GenAIAgentID, "srv1"))
 }
 
+func TestMCPMethodAttributesRedactsUnknownMethods(t *testing.T) {
+	const privateMethod = "private-method-data"
+
+	attrs := MCPMethodAttributes(privateMethod)
+	assert.Contains(t, attrs, MCPMethodName.String("unknown"))
+	assert.NotContains(t, attrs, MCPMethodName.String(privateMethod))
+
+	assert.Contains(t, MCPMethodAttributes("server/discover"), MCPMethodName.String("server/discover"))
+	assert.Contains(t, MCPMethodAttributes("tools/call"), GenAIOperationName.String("execute_tool"))
+}
+
 func TestStartDIFCPipelineSpan(t *testing.T) {
 	tracer, getSpans := newRecordingTracer(t)
 

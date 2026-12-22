@@ -69,11 +69,51 @@ func MCPMethodAttributes(method string) []attribute.KeyValue {
 	if method == "" {
 		return nil
 	}
+	if method != MCPMixedBatchMethod && !knownMCPMethods[method] {
+		method = "unknown"
+	}
 	attrs := []attribute.KeyValue{MCPMethodName.String(method)}
 	if method == "tools/call" {
 		attrs = append(attrs, GenAIOperationName.String("execute_tool"), GenAIAgentName.String("mcp-gateway"))
 	}
 	return attrs
+}
+
+var knownMCPMethods = map[string]bool{
+	"completion/complete":                      true,
+	"elicitation/create":                       true,
+	"initialize":                               true,
+	"logging/setLevel":                         true,
+	"notifications/cancelled":                  true,
+	"notifications/elicitation/complete":       true,
+	"notifications/initialized":                true,
+	"notifications/message":                    true,
+	"notifications/progress":                   true,
+	"notifications/prompts/list_changed":       true,
+	"notifications/resources/list_changed":     true,
+	"notifications/resources/updated":          true,
+	"notifications/roots/list_changed":         true,
+	"notifications/subscriptions/acknowledged": true,
+	"notifications/tasks/status":               true,
+	"notifications/tools/list_changed":         true,
+	"ping":                                     true,
+	"prompts/get":                              true,
+	"prompts/list":                             true,
+	"resources/list":                           true,
+	"resources/read":                           true,
+	"resources/subscribe":                      true,
+	"resources/templates/list":                 true,
+	"resources/unsubscribe":                    true,
+	"roots/list":                               true,
+	"sampling/createMessage":                   true,
+	"server/discover":                          true,
+	"subscriptions/listen":                     true,
+	"tasks/cancel":                             true,
+	"tasks/get":                                true,
+	"tasks/list":                               true,
+	"tasks/result":                             true,
+	"tools/call":                               true,
+	"tools/list":                               true,
 }
 
 func toolAttributes(serverID, toolName string) []attribute.KeyValue {

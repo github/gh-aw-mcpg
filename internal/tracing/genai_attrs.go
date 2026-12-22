@@ -6,6 +6,9 @@ package tracing
 
 import "go.opentelemetry.io/otel/attribute"
 
+// MCPMixedBatchMethod marks a JSON-RPC batch that contains multiple methods.
+const MCPMixedBatchMethod = "batch/mixed"
+
 // GenAISystem identifies the GenAI system family for MCP spans.
 // The key string is preserved for wire compatibility with observability backends
 // that still expect it.

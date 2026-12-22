@@ -53,8 +53,8 @@ func TestGatewayMCPSpanAttributes(t *testing.T) {
 
 	w := post(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_issues"}}`, func(w http.ResponseWriter, r *http.Request) {
 		result, _, err := us.callBackendTool(r.Context(), "test-server", "list_issues", map[string]interface{}{})
-		require.NoError(t, err)
-		require.NotNil(t, result)
+		assert.NoError(t, err)
+		assert.NotNil(t, result)
 		w.WriteHeader(http.StatusOK)
 	})
 	require.Equal(t, http.StatusOK, w.Code)
@@ -84,5 +84,59 @@ func TestGatewayMCPSpanAttributes(t *testing.T) {
 	for _, attr := range spans[0].Attributes {
 		assert.NotEqual(t, tracing.GenAIOperationName, attr.Key)
 		assert.NotEqual(t, tracing.GenAIAgentName, attr.Key)
+	}
+
+	for _, test := range []struct {
+		name        string
+		body        string
+		wantMethod  string
+		wantToolRun bool
+	}{
+		{
+			name:        "singleton batch",
+			body:        `[{"jsonrpc":"2.0","id":3,"method":"tools/call"}]`,
+			wantMethod:  "tools/call",
+			wantToolRun: true,
+		},
+		{
+			name:        "homogeneous batch",
+			body:        `[{"jsonrpc":"2.0","id":4,"method":"tools/call"},{"jsonrpc":"2.0","id":5,"method":"tools/call"}]`,
+			wantMethod:  "tools/call",
+			wantToolRun: true,
+		},
+		{
+			name:       "mixed batch",
+			body:       `[{"jsonrpc":"2.0","id":6,"method":"tools/call"},{"jsonrpc":"2.0","id":7,"method":"tools/list"}]`,
+			wantMethod: "batch/mixed",
+		},
+		{
+			name:       "unknown method",
+			body:       `{"jsonrpc":"2.0","id":8,"method":"private-method-data"}`,
+			wantMethod: "unknown",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			exporter.Reset()
+			w := post(test.body, func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(http.StatusOK)
+			})
+			require.Equal(t, http.StatusOK, w.Code)
+			spans := exporter.GetSpans()
+			require.Len(t, spans, 1)
+			assert.Equal(t, "gateway.request", spans[0].Name)
+			assert.Contains(t, spans[0].Attributes, tracing.MCPMethodName.String(test.wantMethod))
+			if test.wantToolRun {
+				assert.Contains(t, spans[0].Attributes, tracing.GenAIOperationName.String("execute_tool"))
+				assert.Contains(t, spans[0].Attributes, tracing.GenAIAgentName.String("mcp-gateway"))
+			} else {
+				assert.NotContains(t, spans[0].Attributes, tracing.GenAIOperationName.String("execute_tool"))
+				assert.NotContains(t, spans[0].Attributes, tracing.GenAIAgentName.String("mcp-gateway"))
+			}
+			if test.name == "unknown method" {
+				for _, attr := range spans[0].Attributes {
+					assert.NotContains(t, attr.Value.AsString(), "private-method-data")
+				}
+			}
+		})
 	}
 }

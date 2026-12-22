@@ -11,11 +11,43 @@ import (
 	"github.com/github/gh-aw-mcpg/internal/sanitize"
 	"github.com/github/gh-aw-mcpg/internal/tracing"
 	"github.com/github/gh-aw-mcpg/internal/util"
-	oteltrace "go.opentelemetry.io/otel/trace"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
+	oteltrace "go.opentelemetry.io/otel/trace"
 )
 
 var logSDK = logger.New("server:sdk-frontend")
+
+func requestMethod(requestBody []byte) string {
+	var request mcp.Request
+	if err := json.Unmarshal(requestBody, &request); err == nil {
+		if request.JSONRPC == "2.0" && request.Method != "" {
+			return request.Method
+		}
+		return ""
+	}
+
+	var batch []json.RawMessage
+	if err := json.Unmarshal(requestBody, &batch); err != nil || len(batch) == 0 {
+		return ""
+	}
+	method := ""
+	mixed := false
+	for _, rawRequest := range batch {
+		var request mcp.Request
+		if err := json.Unmarshal(rawRequest, &request); err != nil || request.JSONRPC != "2.0" || request.Method == "" {
+			return ""
+		}
+		if method == "" {
+			method = request.Method
+		} else if request.Method != method {
+			mixed = true
+		}
+	}
+	if mixed {
+		return tracing.MCPMixedBatchMethod
+	}
+	return method
+}
 
 // WithSDKLogging wraps an SDK StreamableHTTPHandler to log JSON-RPC translation results.
 // This captures the request/response at the HTTP boundary to understand what the SDK
@@ -51,22 +83,29 @@ func withSDKLogging(handler http.Handler, mode string, us *UnifiedServer, authEn
 		}
 		var jsonrpcReq mcp.Request
 		if err == nil && len(requestBody) > 0 {
-			// Parse JSON-RPC request
-			if err := json.Unmarshal(requestBody, &jsonrpcReq); err == nil {
-				if span := oteltrace.SpanFromContext(r.Context()); span.IsRecording() && jsonrpcReq.JSONRPC == "2.0" {
-					span.SetAttributes(tracing.MCPMethodAttributes(jsonrpcReq.Method)...)
+			if method := requestMethod(requestBody); method != "" {
+				jsonrpcReq.JSONRPC = "2.0"
+				jsonrpcReq.Method = method
+				if span := oteltrace.SpanFromContext(r.Context()); span.IsRecording() {
+					span.SetAttributes(tracing.MCPMethodAttributes(method)...)
 				}
 				logSDK.Printf("    JSON-RPC Request: method=%s id=%v", jsonrpcReq.Method, jsonrpcReq.ID)
 				logger.LogDebug("sdk-frontend", "JSON-RPC request parsed: mode=%s, method=%s, id=%v, session=%s",
 					mode, jsonrpcReq.Method, jsonrpcReq.ID, util.HashIdentifierForLog(sessionID))
 			} else {
-				payloadText := sanitize.PayloadTextForLog(requestBody, redactPayload)
-				if redactPayload {
-					logSDK.Printf("    Failed to parse JSON-RPC request: %s", sanitize.RedactErrorForLog(err))
-					logSDK.Printf("    Raw body: %s", payloadText)
+				if parseErr := json.Unmarshal(requestBody, &jsonrpcReq); parseErr == nil {
+					logSDK.Printf("    JSON-RPC Request: method=%s id=%v", jsonrpcReq.Method, jsonrpcReq.ID)
+					logger.LogDebug("sdk-frontend", "JSON-RPC request parsed: mode=%s, method=%s, id=%v, session=%s",
+						mode, jsonrpcReq.Method, jsonrpcReq.ID, util.HashIdentifierForLog(sessionID))
 				} else {
-					logSDK.Printf("    Failed to parse JSON-RPC request: %v", err)
-					logSDK.Printf("    Raw body (sanitized): %.500s", payloadText)
+					payloadText := sanitize.PayloadTextForLog(requestBody, redactPayload)
+					if redactPayload {
+						logSDK.Printf("    Failed to parse JSON-RPC request: %s", sanitize.RedactErrorForLog(parseErr))
+						logSDK.Printf("    Raw body: %s", payloadText)
+					} else {
+						logSDK.Printf("    Failed to parse JSON-RPC request: %v", parseErr)
+						logSDK.Printf("    Raw body (sanitized): %.500s", payloadText)
+					}
 				}
 			}
 		}
