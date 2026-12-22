@@ -334,14 +334,18 @@ func (p *rustScanner) is(i int, text string) bool {
 	return i < len(p.toks) && p.toks[i].Text == text && (p.toks[i].Kind == rIdent || p.toks[i].Kind == rPunct)
 }
 
-// match returns the index just past the bracket group that opens at i.
 func (p *rustScanner) match(i, end int) int {
+	return matchBracketIn(p.toks, i, end)
+}
+
+// matchBracketIn returns the index past the group opening at i, or end if unmatched.
+func matchBracketIn(toks []rTok, i, end int) int {
 	depth := 0
 	for j := i; j < end; j++ {
-		if p.toks[j].Kind != rPunct {
+		if toks[j].Kind != rPunct {
 			continue
 		}
-		switch p.toks[j].Text {
+		switch toks[j].Text {
 		case "(", "[", "{":
 			depth++
 		case ")", "]", "}":
