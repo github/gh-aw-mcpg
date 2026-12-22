@@ -260,8 +260,9 @@ func (us *UnifiedServer) callBackendTool(ctx context.Context, serverID, toolName
 	}
 
 	// Keep tool calls independently queryable by the request's conversation ID.
+	conversationIDAttribute := tracing.GenAIConversationID.String(conversationID(sessionID))
 	if toolSpan.IsRecording() {
-		toolSpan.SetAttributes(tracing.GenAIConversationID.String(conversationID(sessionID)))
+		toolSpan.SetAttributes(conversationIDAttribute)
 	}
 
 	// **Per-agent policy enforcement**: reject calls to servers/tools the
@@ -373,6 +374,7 @@ func (us *UnifiedServer) callBackendTool(ctx context.Context, serverID, toolName
 	// **Phase 3: Execute the backend call**
 	execCtx, execSpan := tracing.StartBackendExecuteSpan(ctx, us.GetTracer(), serverID, toolName)
 	defer execSpan.End()
+	execSpan.SetAttributes(conversationIDAttribute)
 	if guardianCall != nil && guardianCall.client.InspectResults() {
 		execCtx, release.credentials = mcp.WithCredentialCollector(execCtx)
 	}
