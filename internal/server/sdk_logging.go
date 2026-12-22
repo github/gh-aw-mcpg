@@ -12,6 +12,7 @@ import (
 	"github.com/github/gh-aw-mcpg/internal/tracing"
 	"github.com/github/gh-aw-mcpg/internal/util"
 	oteltrace "go.opentelemetry.io/otel/trace"
+	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 var logSDK = logger.New("server:sdk-frontend")
@@ -90,6 +91,9 @@ func withSDKLogging(handler http.Handler, mode string, us *UnifiedServer, authEn
 				if jsonrpcResp.Error != nil {
 					// Error response - this is what we're particularly interested in
 					errorCode := jsonrpcResp.Error.Code
+					if lw.StatusCode == http.StatusBadRequest && jsonrpcReq.Method == "server/discover" && errorCode == int(sdk.CodeUnsupportedProtocolVersion) {
+						tracing.MarkDiscoveryFallback(w)
+					}
 					errorMsg := jsonrpcResp.Error.Message
 					// Backend error messages routinely quote the failing request or response
 					// content, so enclave traffic logs only a correlatable token.

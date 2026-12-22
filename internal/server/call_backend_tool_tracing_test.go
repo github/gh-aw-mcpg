@@ -17,6 +17,8 @@ import (
 )
 
 func TestGatewayMCPSpanAttributes(t *testing.T) {
+	t.Setenv("GH_AW_CONVERSATION_ID", "")
+	t.Setenv("GITHUB_RUN_ID", "")
 	const sessionID = "sess-abc"
 
 	backend := newBackendWithToolResponse(t, "list_issues", defaultToolResponse)

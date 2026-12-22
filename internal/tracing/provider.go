@@ -21,9 +21,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"strings"
 	"time"
 
 	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp"
 	"go.opentelemetry.io/otel/propagation"
 	"go.opentelemetry.io/otel/sdk/resource"
@@ -209,9 +212,21 @@ func InitProvider(ctx context.Context, cfg *config.TracingConfig) (*Provider, er
 	// resource.WithContainer() are built-in detectors that use semconv/v1.45.0 internally.
 	// Keep tracing/semconv.go in lockstep with the otel/sdk pin in go.mod so resource
 	// detection doesn't hit the "conflicting Schema URL" error that drops attributes.
+	attrs := []attribute.KeyValue{ServiceNamespaceKey.String("gh-aw")}
+	for key, env := range map[string]string{
+		"github.run.id":      "GITHUB_RUN_ID",
+		"github.run.attempt": "GITHUB_RUN_ATTEMPT",
+		"github.repository":  "GITHUB_REPOSITORY",
+	} {
+		if value := strings.TrimSpace(os.Getenv(env)); value != "" {
+			attrs = append(attrs, attribute.String(key, value))
+		}
+	}
 	res, err := resource.New(ctx,
 		resource.WithTelemetrySDK(),
 		resource.WithContainer(),
+		resource.WithAttributes(attrs...),
+		resource.WithFromEnv(),
 		resource.WithAttributes(
 			ServiceName(serviceName),
 			ServiceVersion(version.Get()),

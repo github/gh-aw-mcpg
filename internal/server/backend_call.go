@@ -259,10 +259,10 @@ func (us *UnifiedServer) callBackendTool(ctx context.Context, serverID, toolName
 		logUnified.Printf("callBackendTool: args=%+v", args)
 	}
 
-	// Propagate a redacted, stable session attribution to the tool call span so it
-	// is queryable on child spans without exposing the raw authenticated identity.
-	conversationID := tracing.GenAIConversationID.String(util.HashIdentifierForLog(sessionID))
-	toolSpan.SetAttributes(conversationID)
+	// Keep tool calls independently queryable by the request's conversation ID.
+	if toolSpan.IsRecording() {
+		toolSpan.SetAttributes(tracing.GenAIConversationID.String(conversationID(sessionID)))
+	}
 
 	// **Per-agent policy enforcement**: reject calls to servers/tools the
 	// authenticated agent is not permitted to use. This is defense-in-depth

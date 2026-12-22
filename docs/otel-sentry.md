@@ -49,7 +49,10 @@ In Sentry's trace detail view, expand a span and look under **Tags & Attributes*
 | `gen_ai.operation.name` | string | GenAI operation name (`execute_tool`) | `mcp.tool_call` |
 | `gen_ai.agent.name` | string | Gateway GenAI agent name (`mcp-gateway`) | `mcp.tool_call` |
 | `gen_ai.agent.id` | string | Backend MCP server ID (e.g., `github`, `slack`) | `mcp.tool_call`, `gateway.backend.execute` |
-| `gen_ai.conversation.id` | string | Truncated session ID for correlation | `gateway.request`, `mcp.tool_call` |
+| `gen_ai.conversation.id` | string | `GH_AW_CONVERSATION_ID`, then `GITHUB_RUN_ID`, otherwise a hashed session ID | `gateway.request`, `mcp.tool_call` |
+| `mcp.stream.sse` | boolean | Response uses `text/event-stream` | `gateway.request` |
+| `mcp.discovery.fallback` | boolean | Expected HTTP 400 for `server/discover` with unsupported protocol version (`-32022`); span status remains unset | `gateway.request` |
+| `error.type` | string | HTTP status code for other 4xx and 5xx responses, which set span status to Error | `gateway.request` |
 
 ### `mcp` group
 
@@ -150,6 +153,8 @@ The gateway links into the workflow's trace via parent context:
 ## Service Identity
 
 - **Service name**: `mcp-gateway` (configurable via `service_name` / `serviceName`)
+- **Service namespace**: `gh-aw` by default. Override with `OTEL_RESOURCE_ATTRIBUTES=service.namespace=your-namespace`.
+- **Workflow resource attributes**: `github.run.id`, `github.run.attempt`, and `github.repository` come from `GITHUB_RUN_ID`, `GITHUB_RUN_ATTEMPT`, and `GITHUB_REPOSITORY` when present.
 - **Instrumentation scope**: `github.com/github/gh-aw-mcpg`
 - **Span kinds**: SERVER (HTTP handlers), INTERNAL (tool call pipeline), CLIENT (backend calls)
 - **Service version**: Binary version (e.g., `v0.3.16`)
