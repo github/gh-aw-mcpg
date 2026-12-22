@@ -1231,8 +1231,9 @@ func TestWrapHTTPHandler_RecordsExplicitStatusCode(t *testing.T) {
 	}
 	assert.True(t, found, "http.response.status_code attribute must be present on the span")
 
-	// 4xx must NOT set span status to Error
-	assert.Equal(t, codes.Unset, span.Status.Code, "4xx responses must not set span status to Error")
+	assert.Equal(t, codes.Error, span.Status.Code)
+	assert.Equal(t, "Not Found", span.Status.Description)
+	assert.Contains(t, span.Attributes, tracing.ErrorTypeKey.String("404"))
 }
 
 // TestWrapHTTPHandler_RecordsImplicit200 verifies that a handler that calls Write
@@ -1306,7 +1307,7 @@ func TestWrapHTTPHandler_5xxSetsSpanStatusError(t *testing.T) {
 	assert.Equal(t, http.StatusText(http.StatusInternalServerError), eventAttrs["exception.message"])
 	assert.NotContains(t, eventAttrs, "exception.stacktrace",
 		"synthetic HTTP status errors should not capture a middleware-only stack")
-	assert.Contains(t, span.Attributes, tracing.ErrorType(errors.New("status error")))
+	assert.Contains(t, span.Attributes, tracing.ErrorTypeKey.String("500"))
 
 	var found bool
 	for _, attr := range span.Attributes {

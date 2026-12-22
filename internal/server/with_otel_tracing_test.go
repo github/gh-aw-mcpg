@@ -13,6 +13,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 )
@@ -248,12 +250,8 @@ func TestWithOTELTracing_EmptyTag(t *testing.T) {
 	assert.Equal(t, http.StatusOK, w.Code)
 }
 
-func TestWithOTELTracing_AuthenticatedIdentityThroughSDKHandler(t *testing.T) {
-	const (
-		authenticatedID = "authenticated-agent"
-		spoofedID       = "spoofed-agent"
-	)
-
+func recordGatewaySpans(t *testing.T) *tracetest.InMemoryExporter {
+	t.Helper()
 	exporter := tracetest.NewInMemoryExporter()
 	tp := sdktrace.NewTracerProvider(
 		sdktrace.WithSyncer(exporter),
@@ -265,6 +263,49 @@ func TestWithOTELTracing_AuthenticatedIdentityThroughSDKHandler(t *testing.T) {
 		otel.SetTracerProvider(previousProvider)
 		_ = tp.Shutdown(context.Background())
 	})
+	return exporter
+}
+
+func TestWithOTELTracing_ResponseClassification(t *testing.T) {
+	exporter := recordGatewaySpans(t)
+	us, err := NewUnified(context.Background(), &config.Config{})
+	require.NoError(t, err)
+	defer us.Close()
+	handler := CreateHTTPServerForMCP("", us, nil, "").Handler
+	handler.ServeHTTP(httptest.NewRecorder(), mcpDiscoverRequest(t, "/mcp", "test-token"))
+	spans := exporter.GetSpans()
+	require.NotEmpty(t, spans)
+	span := spans[len(spans)-1]
+	assert.Equal(t, codes.Unset, span.Status.Code)
+	assert.Contains(t, span.Attributes, attribute.Bool("mcp.discovery.fallback", true))
+	assert.Contains(t, span.Attributes, tracing.HTTPResponseStatusCodeKey.Int(400))
+	assert.Empty(t, span.Events)
+
+	inner := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			w.Header().Set("Content-Type", "text/event-stream; charset=utf-8")
+			return
+		}
+		w.WriteHeader(http.StatusBadRequest)
+	})
+	exporter.Reset()
+	wrapped := WithOTELTracing(WithSDKLogging(inner, "test", us), "test")
+	wrapped.ServeHTTP(httptest.NewRecorder(), mcpDiscoverRequest(t, "/mcp", "test-token"))
+	wrapped.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/mcp", nil))
+	spans = exporter.GetSpans()
+	require.Len(t, spans, 2)
+	assert.Equal(t, codes.Error, spans[0].Status.Code)
+	assert.Contains(t, spans[0].Attributes, tracing.ErrorTypeKey.String("400"))
+	assert.Contains(t, spans[1].Attributes, attribute.Bool("mcp.stream.sse", true))
+	assert.Equal(t, codes.Unset, spans[1].Status.Code)
+}
+
+func TestWithOTELTracing_AuthenticatedIdentityThroughSDKHandler(t *testing.T) {
+	const (
+		authenticatedID = "authenticated-agent"
+		spoofedID       = "spoofed-agent"
+	)
+	exporter := recordGatewaySpans(t)
 
 	us, err := NewUnified(context.Background(), &config.Config{})
 	require.NoError(t, err)
