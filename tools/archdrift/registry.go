@@ -384,22 +384,7 @@ func rustRegistryCandidates(fn *rustFn) []Candidate {
 }
 
 func matchBracket(toks []rTok, i int) int {
-	depth := 0
-	for j := i; j < len(toks); j++ {
-		if toks[j].Kind != rPunct {
-			continue
-		}
-		switch toks[j].Text {
-		case "(", "[", "{":
-			depth++
-		case ")", "]", "}":
-			depth--
-			if depth == 0 {
-				return j + 1
-			}
-		}
-	}
-	return len(toks)
+	return matchBracketIn(toks, i, len(toks))
 }
 
 type rustArm struct {

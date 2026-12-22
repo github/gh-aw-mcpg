@@ -118,6 +118,16 @@ func TestBoundaryCoalesceUsesCouplingNotSize(t *testing.T) {
 	assert.InDelta(t, 1.0, coalesce[0].Metrics["cohesion"], 0.001)
 }
 
+func TestRustBracketBounds(t *testing.T) {
+	toks := lexRust(`call([{")"}]);`)
+	scanner := rustScanner{toks: toks}
+
+	assert.Equal(t, 8, matchBracket(toks, 1))
+	assert.Equal(t, 8, scanner.match(1, len(toks)))
+	assert.Equal(t, 6, scanner.match(1, 6))
+	assert.Equal(t, 6, matchBracket(toks[:6], 1))
+}
+
 func TestRustScannerSkipsCfgTestAndHandlesLexicalEdgeCases(t *testing.T) {
 	data, err := os.ReadFile(filepath.Join(fixtureRoot, "crate/src/lib.rs"))
 	require.NoError(t, err)
