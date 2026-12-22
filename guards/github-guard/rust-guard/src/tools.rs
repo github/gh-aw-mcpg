@@ -32,16 +32,16 @@ const WRITE_OPERATIONS: &[&str] = &[
     "create_pull_request",
     "create_pull_request_with_copilot",
     tool_names::CREATE_REPOSITORY,
-    "create_repository_ruleset", // creates a repository ruleset
+    tool_names::CREATE_REPOSITORY_RULESET, // creates a repository ruleset
     tool_names::DELETE_AUTOMATION,
     tool_names::DELETE_FILE,
     tool_names::DELETE_REPOSITORY,
     tool_names::DISCUSSION_COMMENT_WRITE, // creates or edits GitHub Discussion comments
-    "dismiss_notification",
-    "enable_pull_request_auto_merge", // enables GitHub auto-merge for a pull request
+    tool_names::DISMISS_NOTIFICATION,
+    tool_names::ENABLE_PULL_REQUEST_AUTO_MERGE, // enables GitHub auto-merge for a pull request
     tool_names::FORK_REPOSITORY,
     tool_names::LABEL_WRITE,
-    "mark_all_notifications_read",
+    tool_names::MARK_ALL_NOTIFICATIONS_READ,
     "projects_write",
     tool_names::PUSH_FILES,
     tool_names::REMOVE_ISSUE_COMMENT_REACTION, // DELETE /repos/.../issues/comments/{id}/reactions/{reaction_id}
@@ -121,7 +121,7 @@ const CLI_WRITE_OPERATIONS: &[&str] = &[
     "mark_pull_request_as_draft", // gh pr ready --undo (convert back to draft)
     "mark_pull_request_as_ready_for_review", // gh pr ready (mark ready for review)
     "pin_issue",    // gh issue pin
-    "rebuild_codespace", // gh codespace rebuild — Codespaces session RebuildContainer RPC
+    tool_names::REBUILD_CODESPACE, // gh codespace rebuild — Codespaces session RebuildContainer RPC
     tool_names::RENAME_GIST, // gh gist rename — POST /gists/{gist_id} (renames a gist file)
     tool_names::RENAME_REPOSITORY, // gh repo rename — blocked: breaks clone URLs and integrations
     tool_names::REOPEN_ISSUE, // gh issue reopen
@@ -143,7 +143,7 @@ const CLI_WRITE_OPERATIONS: &[&str] = &[
     "unmark_project_template", // gh project mark-template --undo — GraphQL unmarkProjectV2AsTemplate
     tool_names::UNPIN_ISSUE,   // gh issue unpin
     tool_names::UPDATE_CODESPACE, // gh codespace edit — PATCH /user/codespaces/{codespace_name}
-    "update_codespace_port_visibility", // gh codespace ports visibility — session UpdatePortVisibility RPC
+    tool_names::UPDATE_CODESPACE_PORT_VISIBILITY, // gh codespace ports visibility — session UpdatePortVisibility RPC
     "update_project", // gh project close/edit/reopen — updates Projects v2 metadata/status
     "upload_release_asset", // gh release upload
 ];
@@ -171,13 +171,13 @@ const READ_WRITE_OPERATIONS: &[&str] = &[
     "add_pull_request_review_comment", // POST /repos/.../pulls/{number}/comments
     "add_sub_issue",                   // POST  /repos/.../issues/{number}/sub_issues
     "create_pull_request_review",      // POST /repos/.../pulls/{number}/reviews
-    "custom_properties_write",         // updates repository/org custom properties
+    tool_names::CUSTOM_PROPERTIES_WRITE, // updates repository/org custom properties
     "delete_pending_pull_request_review", // DELETE /repos/.../pulls/{number}/reviews/{id}
     tool_names::ISSUE_ARTIFACT_WRITE,  // creates, updates, or deletes issue artifacts
     "issue_dependency_write", // GraphQL addBlockedBy/removeBlockedBy after resolving issue IDs
     "issue_dependency_write_ff_issue_dependencies", // current upstream feature-flagged issue dependency mutation
     "issue_write",
-    "manage_notification_subscription",
+    tool_names::MANAGE_NOTIFICATION_SUBSCRIPTION,
     "manage_repository_notification_subscription",
     "merge_pull_request",
     tool_names::PULL_REQUEST_ARTIFACT_WRITE, // upserts or deletes PR artifacts and returns untrusted content
