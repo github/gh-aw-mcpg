@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"time"
 
+	"go.opentelemetry.io/otel/propagation"
 	oteltrace "go.opentelemetry.io/otel/trace"
 
 	"github.com/github/gh-aw-mcpg/internal/logger"
@@ -128,7 +129,17 @@ func buildMCPHandler(serverFactory func(*http.Request) *sdk.Server, cfg mcpHandl
 		Logger:         logger.NewSlogLoggerWithHandler(cfg.handlerLog),
 		SessionTimeout: cfg.sessionTimeout,
 	})
-	handler := WrapWithSessionAutoInit(h)
+	handler := WrapWithSessionAutoInit(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Stateful SDK handlers inherit the initialize context, but RequestExtra
+		// carries each POST's headers. Pass the local gateway span, not its caller.
+		if r.Method == http.MethodPost && (oteltrace.SpanContextFromContext(r.Context()).IsValid() || r.Header.Get("Traceparent") != "") {
+			r = r.Clone(r.Context())
+			r.Header.Del("Traceparent")
+			r.Header.Del("Tracestate")
+			propagation.TraceContext{}.Inject(r.Context(), propagation.HeaderCarrier(r.Header))
+		}
+		h.ServeHTTP(w, r)
+	}))
 	if cfg.backendID != "" {
 		logServerHelpers.Printf("buildMCPHandler: requiring backend registration for backendID=%s", cfg.backendID)
 		handler = requireBackendRegistration(cfg.unifiedServer, cfg.backendID, handler)
