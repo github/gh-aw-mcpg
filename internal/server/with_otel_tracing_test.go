@@ -314,8 +314,23 @@ func TestWithOTELTracing_ToolCallsInSSESession(t *testing.T) {
 	defer backend.Close()
 	us := makeUnifiedWithGuard(t, "tracing-sse-guard", &difcTestGuard{}, backend, "filter")
 	defer us.Close()
-	handler := CreateHTTPServerForRoutedMode("", us, nil, "").Handler
-	const path = "/mcp/test-server"
+	for _, tc := range []struct {
+		name    string
+		handler http.Handler
+		path    string
+		tool    string
+	}{
+		{"routed", CreateHTTPServerForRoutedMode("", us, nil, "").Handler, "/mcp/test-server", "list_issues"},
+		{"unified", CreateHTTPServerForMCP("", us, nil, "").Handler, "/mcp", "test-server___list_issues"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			testToolCallsInSSESession(t, exporter, tc.handler, tc.path, tc.tool)
+		})
+	}
+}
+
+func testToolCallsInSSESession(t *testing.T, exporter *tracetest.InMemoryExporter, handler http.Handler, path, tool string) {
+	t.Helper()
 	init := httptest.NewRecorder()
 	handler.ServeHTTP(init, mcpInitializeRequest(t, path, "test-agent"))
 	require.Equal(t, http.StatusOK, init.Code, init.Body.String())
@@ -338,7 +353,7 @@ func TestWithOTELTracing_ToolCallsInSSESession(t *testing.T) {
 
 	for _, id := range []int{2, 3} {
 		exporter.Reset()
-		body := fmt.Sprintf(`{"jsonrpc":"2.0","id":%d,"method":"tools/call","params":{"name":"list_issues","arguments":{}}}`, id)
+		body := fmt.Sprintf(`{"jsonrpc":"2.0","id":%d,"method":"tools/call","params":{"name":%q,"arguments":{}}}`, id, tool)
 		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("Authorization", "test-agent")
