@@ -267,6 +267,8 @@ func recordGatewaySpans(t *testing.T) *tracetest.InMemoryExporter {
 }
 
 func TestWithOTELTracing_ResponseClassification(t *testing.T) {
+	t.Setenv("GH_AW_CONVERSATION_ID", "")
+	t.Setenv("GITHUB_RUN_ID", "12345")
 	exporter := recordGatewaySpans(t)
 	us, err := NewUnified(context.Background(), &config.Config{})
 	require.NoError(t, err)
@@ -278,6 +280,7 @@ func TestWithOTELTracing_ResponseClassification(t *testing.T) {
 	span := spans[len(spans)-1]
 	assert.Equal(t, codes.Unset, span.Status.Code)
 	assert.Contains(t, span.Attributes, attribute.Bool("mcp.discovery.fallback", true))
+	assert.Contains(t, span.Attributes, tracing.GenAIConversationID.String("12345"))
 	assert.Contains(t, span.Attributes, tracing.HTTPResponseStatusCodeKey.Int(400))
 	assert.Empty(t, span.Events)
 
@@ -301,6 +304,8 @@ func TestWithOTELTracing_ResponseClassification(t *testing.T) {
 }
 
 func TestWithOTELTracing_AuthenticatedIdentityThroughSDKHandler(t *testing.T) {
+	t.Setenv("GH_AW_CONVERSATION_ID", "")
+	t.Setenv("GITHUB_RUN_ID", "")
 	const (
 		authenticatedID = "authenticated-agent"
 		spoofedID       = "spoofed-agent"
