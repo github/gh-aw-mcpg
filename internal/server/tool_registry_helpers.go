@@ -15,6 +15,8 @@ import (
 	"github.com/github/gh-aw-mcpg/internal/mcp"
 	"github.com/github/gh-aw-mcpg/internal/util"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
+	"go.opentelemetry.io/otel/propagation"
+	oteltrace "go.opentelemetry.io/otel/trace"
 )
 
 var logToolRegistryHelpers = logger.ForFile()
@@ -57,6 +59,11 @@ type launchResult struct {
 func registerToolWithoutValidation(server *sdk.Server, tool *sdk.Tool, handler func(context.Context, *sdk.CallToolRequest, interface{}) (*sdk.CallToolResult, interface{}, error)) {
 	logToolRegistryHelpers.Printf("Registering tool without validation: %s", tool.Name)
 	server.AddTool(tool, func(ctx context.Context, req *sdk.CallToolRequest) (*sdk.CallToolResult, error) {
+		if req.Extra != nil && req.Extra.Header.Get("Traceparent") != "" {
+			// Restore buildMCPHandler's local parent without replacing SDK session values or cancellation.
+			parent := propagation.TraceContext{}.Extract(context.Background(), propagation.HeaderCarrier(req.Extra.Header))
+			ctx = oteltrace.ContextWithSpanContext(ctx, oteltrace.SpanContextFromContext(parent).WithRemote(false))
+		}
 		result, _, err := handler(ctx, req, nil)
 		return result, err
 	})

@@ -2,10 +2,12 @@ package server
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/github/gh-aw-mcpg/internal/config"
 	"github.com/github/gh-aw-mcpg/internal/tracing"
@@ -15,6 +17,7 @@ import (
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/propagation"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 )
@@ -303,6 +306,84 @@ func TestWithOTELTracing_ResponseClassification(t *testing.T) {
 	assert.Equal(t, codes.Unset, spans[1].Status.Code)
 }
 
+func TestWithOTELTracing_ToolCallsInSSESession(t *testing.T) {
+	exporter := recordGatewaySpans(t)
+	defer otel.SetTextMapPropagator(otel.GetTextMapPropagator())
+	otel.SetTextMapPropagator(propagation.TraceContext{})
+	backend := newBackendWithToolResponse(t, "list_issues", defaultToolResponse)
+	defer backend.Close()
+	us := makeUnifiedWithGuard(t, "tracing-sse-guard", &difcTestGuard{}, backend, "filter")
+	defer us.Close()
+	for _, tc := range []struct {
+		name    string
+		handler http.Handler
+		path    string
+		tool    string
+	}{
+		{"routed", CreateHTTPServerForRoutedMode("", us, nil, "").Handler, "/mcp/test-server", "list_issues"},
+		{"unified", CreateHTTPServerForMCP("", us, nil, "").Handler, "/mcp", "test-server___list_issues"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			testToolCallsInSSESession(t, exporter, tc.handler, tc.path, tc.tool)
+		})
+	}
+}
+
+func testToolCallsInSSESession(t *testing.T, exporter *tracetest.InMemoryExporter, handler http.Handler, path, tool string) {
+	t.Helper()
+	init := httptest.NewRecorder()
+	handler.ServeHTTP(init, mcpInitializeRequest(t, path, "test-agent"))
+	require.Equal(t, http.StatusOK, init.Code, init.Body.String())
+	session := init.Header().Get("Mcp-Session-Id")
+	require.NotEmpty(t, session)
+
+	srv := httptest.NewServer(handler)
+	defer srv.Close()
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	get, err := http.NewRequestWithContext(ctx, http.MethodGet, srv.URL+path, nil)
+	require.NoError(t, err)
+	get.Header.Set("Accept", "text/event-stream")
+	get.Header.Set("Authorization", "test-agent")
+	get.Header.Set("Mcp-Session-Id", session)
+	stream, err := srv.Client().Do(get)
+	require.NoError(t, err)
+	defer stream.Body.Close()
+	require.Equal(t, http.StatusOK, stream.StatusCode)
+
+	for _, id := range []int{2, 3} {
+		exporter.Reset()
+		body := fmt.Sprintf(`{"jsonrpc":"2.0","id":%d,"method":"tools/call","params":{"name":%q,"arguments":{}}}`, id, tool)
+		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Authorization", "test-agent")
+		req.Header.Set("Accept", "application/json, text/event-stream")
+		req.Header.Set("Mcp-Session-Id", session)
+		if id == 3 {
+			req.Header.Set("Traceparent", "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01")
+		}
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, req)
+		require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+
+		spans := make(map[string]tracetest.SpanStub)
+		for _, span := range exporter.GetSpans() {
+			spans[span.Name] = span
+		}
+		require.Contains(t, spans, "gateway.request")
+		require.Contains(t, spans, "mcp.tool_call", w.Body.String())
+		require.Contains(t, spans, "gateway.backend.execute")
+		request, tool := spans["gateway.request"], spans["mcp.tool_call"]
+		if id == 3 {
+			assert.Equal(t, "00f067aa0ba902b7", request.Parent.SpanID().String())
+		}
+		assert.Equal(t, request.SpanContext.TraceID(), tool.Parent.TraceID())
+		assert.Equal(t, request.SpanContext.SpanID(), tool.Parent.SpanID())
+		assert.False(t, tool.Parent.IsRemote())
+		assert.Equal(t, tool.SpanContext.SpanID(), spans["gateway.backend.execute"].Parent.SpanID())
+	}
+}
+
 func TestWithOTELTracing_AuthenticatedIdentityThroughSDKHandler(t *testing.T) {
 	t.Setenv("GH_AW_CONVERSATION_ID", "")
 	t.Setenv("GITHUB_RUN_ID", "")
@@ -310,8 +391,8 @@ func TestWithOTELTracing_AuthenticatedIdentityThroughSDKHandler(t *testing.T) {
 		authenticatedID = "authenticated-agent"
 		spoofedID       = "spoofed-agent"
 	)
-	exporter := recordGatewaySpans(t)
 
+	exporter := recordGatewaySpans(t)
 	us, err := NewUnified(context.Background(), &config.Config{})
 	require.NoError(t, err)
 	defer us.Close()
