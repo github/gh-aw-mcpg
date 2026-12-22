@@ -105,15 +105,15 @@
       "version": "v4.39.7",
       "sha": "536ab0cf61cdc964bbc218ac93b5274e7c297b2c"
     },
-    "github/gh-aw-actions/setup-cli@v1.5.2": {
+    "github/gh-aw-actions/setup-cli@v1.5.4": {
       "repo": "github/gh-aw-actions/setup-cli",
-      "version": "v1.5.2",
-      "sha": "4bcc7135c236032df66ab735a059a9e6f0c23ac2"
+      "version": "v1.5.4",
+      "sha": "b959b7721ff6511c0401902140e351b7c20220cf"
     },
-    "github/gh-aw-actions/setup@v1.5.2": {
+    "github/gh-aw-actions/setup@v1.5.4": {
       "repo": "github/gh-aw-actions/setup",
-      "version": "v1.5.2",
-      "sha": "4bcc7135c236032df66ab735a059a9e6f0c23ac2"
+      "version": "v1.5.4",
+      "sha": "b959b7721ff6511c0401902140e351b7c20220cf"
     },
     "haskell-actions/setup@v2.13.1": {
       "repo": "haskell-actions/setup",
