@@ -2,6 +2,8 @@ package server
 
 import (
 	"net/http"
+	"os"
+	"strings"
 	"time"
 
 	oteltrace "go.opentelemetry.io/otel/trace"
@@ -44,8 +46,18 @@ func buildDefaultHandlerConfig(unifiedServer *UnifiedServer, sessionTimeout time
 	}
 }
 
+func conversationID(sessionID string) string {
+	if id := strings.TrimSpace(os.Getenv("GH_AW_CONVERSATION_ID")); id != "" {
+		return id
+	}
+	if runID := strings.TrimSpace(os.Getenv("GITHUB_RUN_ID")); runID != "" {
+		return runID
+	}
+	return util.HashIdentifierForLog(sessionID)
+}
+
 // WithOTELTracing wraps an http.Handler with an OpenTelemetry span for each request.
-// The span covers the full HTTP handler lifecycle and includes session ID, HTTP path,
+// The span covers the full HTTP handler lifecycle and includes conversation ID, HTTP path,
 // and method as span attributes. The span context is propagated into the request context
 // so that nested spans (e.g. tool call spans) are automatically parented to it.
 //
@@ -62,7 +74,7 @@ func withOTELTracing(next http.Handler, tag string, authEnabled bool) http.Handl
 		sessionID := resolveRequestIdentity(r, authEnabled)
 		next.ServeHTTP(w, r)
 		span := oteltrace.SpanFromContext(r.Context())
-		span.SetAttributes(tracing.GenAIConversationID.String(util.HashIdentifierForLog(sessionID)))
+		span.SetAttributes(tracing.GenAIConversationID.String(conversationID(sessionID)))
 	})
 	return tracing.WrapHTTPHandler(enriched, "gateway.request", tracing.GatewayTag.String(tag))
 }

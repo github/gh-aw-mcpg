@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/baggage"
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/propagation"
@@ -399,6 +400,7 @@ func TestInitProvider_WithEndpoint_ReturnsSdkProvider(t *testing.T) {
 func TestInitProvider_ResourceContainsServiceName(t *testing.T) {
 	ctx := context.Background()
 	t.Setenv("GH_AW_OTLP_ENDPOINTS", "")
+	t.Setenv("OTEL_RESOURCE_ATTRIBUTES", "")
 
 	const wantServiceName = "mcp-gateway-test"
 	cfg := &config.TracingConfig{
@@ -418,6 +420,7 @@ func TestInitProvider_ResourceContainsServiceName(t *testing.T) {
 
 	res := provider.Resource()
 	require.NotNil(t, res, "SDK provider must have a non-nil resource")
+	assert.Contains(t, res.Attributes(), tracing.ServiceNamespaceKey.String("gh-aw"))
 
 	// Find service.name in the resource attributes.
 	var gotServiceName string
@@ -429,6 +432,26 @@ func TestInitProvider_ResourceContainsServiceName(t *testing.T) {
 	}
 	assert.Equalf(t, wantServiceName, gotServiceName,
 		"resource must contain service.name=%q; got %q", wantServiceName, gotServiceName)
+}
+
+func TestInitProvider_WorkflowResource(t *testing.T) {
+	t.Setenv("GH_AW_OTLP_ENDPOINTS", "")
+	t.Setenv("GITHUB_RUN_ID", "12345")
+	t.Setenv("GITHUB_RUN_ATTEMPT", "2")
+	t.Setenv("GITHUB_REPOSITORY", "owner/repo")
+	t.Setenv("OTEL_RESOURCE_ATTRIBUTES", "service.namespace=custom,team=tools%20team,service.name=other")
+	provider, err := tracing.InitProvider(t.Context(), &config.TracingConfig{
+		Endpoint: "http://localhost:14318", ServiceName: "configured",
+	})
+	require.NoError(t, err)
+	defer provider.Shutdown(t.Context())
+	attrs := provider.Resource().Attributes()
+	assert.Contains(t, attrs, tracing.ServiceNameKey.String("configured"))
+	assert.Contains(t, attrs, tracing.ServiceNamespaceKey.String("custom"))
+	assert.Contains(t, attrs, attribute.String("team", "tools team"))
+	assert.Contains(t, attrs, attribute.String("github.run.id", "12345"))
+	assert.Contains(t, attrs, attribute.String("github.run.attempt", "2"))
+	assert.Contains(t, attrs, attribute.String("github.repository", "owner/repo"))
 }
 
 func TestTracer_ReturnsNonNil(t *testing.T) {
@@ -1231,8 +1254,9 @@ func TestWrapHTTPHandler_RecordsExplicitStatusCode(t *testing.T) {
 	}
 	assert.True(t, found, "http.response.status_code attribute must be present on the span")
 
-	// 4xx must NOT set span status to Error
-	assert.Equal(t, codes.Unset, span.Status.Code, "4xx responses must not set span status to Error")
+	assert.Equal(t, codes.Error, span.Status.Code)
+	assert.Equal(t, "Not Found", span.Status.Description)
+	assert.Contains(t, span.Attributes, tracing.ErrorTypeKey.String("404"))
 }
 
 // TestWrapHTTPHandler_RecordsImplicit200 verifies that a handler that calls Write
@@ -1306,7 +1330,7 @@ func TestWrapHTTPHandler_5xxSetsSpanStatusError(t *testing.T) {
 	assert.Equal(t, http.StatusText(http.StatusInternalServerError), eventAttrs["exception.message"])
 	assert.NotContains(t, eventAttrs, "exception.stacktrace",
 		"synthetic HTTP status errors should not capture a middleware-only stack")
-	assert.Contains(t, span.Attributes, tracing.ErrorType(errors.New("status error")))
+	assert.Contains(t, span.Attributes, tracing.ErrorTypeKey.String("500"))
 
 	var found bool
 	for _, attr := range span.Attributes {

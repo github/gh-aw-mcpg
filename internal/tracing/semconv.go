@@ -44,6 +44,8 @@ const (
 const (
 	// ServiceNameKey is the logical name of the service.
 	ServiceNameKey = semconv.ServiceNameKey
+	// ServiceNamespaceKey groups related services.
+	ServiceNamespaceKey = semconv.ServiceNamespaceKey
 )
 
 // Error semantic convention keys.

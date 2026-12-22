@@ -5,11 +5,14 @@ package tracing
 import (
 	"errors"
 	"fmt"
+	"mime"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/propagation"
 	oteltrace "go.opentelemetry.io/otel/trace"
 
@@ -23,14 +26,16 @@ var logHTTP = logger.ForFile()
 // status code. It embeds httputil.BaseResponseWriter which provides WriteHeader,
 // Write (with implicit-200 capture), and Unwrap for transparent interface
 // delegation (e.g. http.Flusher, http.Hijacker).
-//
-// statusResponseWriter is a pure embed — it adds no methods of its own.
-// All status-capture logic lives in httputil.BaseResponseWriter, which is the
-// canonical embed base for package-specific ResponseWriter wrappers across the
-// codebase. See internal/server/response_writer.go for the server-side variant
-// that additionally buffers the response body for debug logging.
 type statusResponseWriter struct {
 	httputil.BaseResponseWriter
+	discoveryFallback bool
+}
+
+// MarkDiscoveryFallback identifies an expected MCP version rejection confirmed by the SDK middleware.
+func MarkDiscoveryFallback(w http.ResponseWriter) {
+	if srw, ok := w.(*statusResponseWriter); ok {
+		srw.discoveryFallback = true
+	}
 }
 
 // WrapHTTPHandler wraps an http.Handler with an OpenTelemetry server span.
@@ -98,14 +103,21 @@ func wrapHTTPHandler(next http.Handler, spanName string, includePath bool, extra
 		srw := &statusResponseWriter{BaseResponseWriter: httputil.BaseResponseWriter{ResponseWriter: w, StatusCode: http.StatusOK}}
 		defer func() {
 			span.SetAttributes(HTTPResponseStatusCodeKey.Int(srw.StatusCode))
-			if srw.StatusCode >= 500 {
+			if mediaType, _, _ := mime.ParseMediaType(srw.Header().Get("Content-Type")); mediaType == "text/event-stream" {
+				span.SetAttributes(attribute.Bool("mcp.stream.sse", true))
+			}
+			if srw.StatusCode == http.StatusBadRequest && srw.discoveryFallback {
+				span.SetAttributes(attribute.Bool("mcp.discovery.fallback", true))
+			} else if srw.StatusCode >= 400 {
 				msg := http.StatusText(srw.StatusCode)
 				if msg == "" {
 					msg = fmt.Sprintf("HTTP %d", srw.StatusCode)
 				}
-				logHTTP.Printf("5xx response observed: span=%s, statusCode=%d, msg=%s", spanName, srw.StatusCode, msg)
+				logHTTP.Printf("HTTP error observed: span=%s, statusCode=%d, msg=%s", spanName, srw.StatusCode, msg)
 				// A status-only error has no failure-site stack to capture.
-				recordSpanError(span, errors.New(msg), msg, false)
+				span.RecordError(errors.New(msg))
+				span.SetAttributes(ErrorTypeKey.String(strconv.Itoa(srw.StatusCode)))
+				span.SetStatus(codes.Error, msg)
 			}
 		}()
 		next.ServeHTTP(srw, r.WithContext(ctx))
