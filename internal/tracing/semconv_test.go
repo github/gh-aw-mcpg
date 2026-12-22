@@ -149,6 +149,7 @@ func TestGenAIConstantsHaveExpectedKeys(t *testing.T) {
 		// Custom MCP attribute keys from genai_attrs.go
 		{"GenAISystem", string(GenAISystem), "gen_ai.system"},
 		{"MCPMethod", string(MCPMethod), "mcp.method"},
+		{"MCPMethodName", string(MCPMethodName), "mcp.method.name"},
 		{"MCPResponseStatus", string(MCPResponseStatus), "mcp.response.status"},
 		{"RateLimitHit", string(RateLimitHit), "rate_limit.hit"},
 		{"GatewayTag", string(GatewayTag), "gateway.tag"},

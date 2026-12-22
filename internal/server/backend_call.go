@@ -261,9 +261,8 @@ func (us *UnifiedServer) callBackendTool(ctx context.Context, serverID, toolName
 
 	// Propagate a redacted, stable session attribution to the tool call span so it
 	// is queryable on child spans without exposing the raw authenticated identity.
-	if toolSpan.IsRecording() {
-		toolSpan.SetAttributes(tracing.GenAIConversationID.String(util.HashIdentifierForLog(sessionID)))
-	}
+	conversationID := tracing.GenAIConversationID.String(util.HashIdentifierForLog(sessionID))
+	toolSpan.SetAttributes(conversationID)
 
 	// **Per-agent policy enforcement**: reject calls to servers/tools the
 	// authenticated agent is not permitted to use. This is defense-in-depth
@@ -374,6 +373,7 @@ func (us *UnifiedServer) callBackendTool(ctx context.Context, serverID, toolName
 	// **Phase 3: Execute the backend call**
 	execCtx, execSpan := tracing.StartBackendExecuteSpan(ctx, us.GetTracer(), serverID, toolName)
 	defer execSpan.End()
+	execSpan.SetAttributes(conversationID)
 	if guardianCall != nil && guardianCall.client.InspectResults() {
 		execCtx, release.credentials = mcp.WithCredentialCollector(execCtx)
 	}

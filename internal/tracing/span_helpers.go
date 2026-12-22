@@ -64,28 +64,35 @@ func startSpan(ctx context.Context, tracer oteltrace.Tracer, spanName string, ki
 	)
 }
 
+// MCPMethodAttributes describes a decoded MCP request without recording its parameters.
+func MCPMethodAttributes(method string) []attribute.KeyValue {
+	if method == "" {
+		return nil
+	}
+	attrs := []attribute.KeyValue{MCPMethodName.String(method)}
+	if method == "tools/call" {
+		attrs = append(attrs, GenAIOperationName.String("execute_tool"), GenAIAgentName.String("mcp-gateway"))
+	}
+	return attrs
+}
+
+func toolAttributes(serverID, toolName string) []attribute.KeyValue {
+	return append(MCPMethodAttributes("tools/call"), GenAIAgentID.String(serverID), GenAIToolName.String(toolName))
+}
+
 // StartToolCallSpan starts the outer tool-call OTEL span with standard gen_ai attributes.
 // It covers the full tool call lifecycle (all DIFC pipeline phases) in unified server mode.
 func StartToolCallSpan(ctx context.Context, tracer oteltrace.Tracer, serverID, toolName string) (context.Context, oteltrace.Span) {
 	logTracing.Printf("Starting tool call span: serverID=%s, toolName=%s", serverID, toolName)
-	return startSpan(ctx, tracer, "mcp.tool_call", oteltrace.SpanKindInternal,
-		GenAISystem.String("mcp"),
-		GenAIOperationName.String("execute_tool"),
-		GenAIAgentName.String("mcp-gateway"),
-		GenAIAgentID.String(serverID),
-		MCPMethod.String("tools/call"),
-		GenAIToolName.String(toolName),
-	)
+	attrs := append(toolAttributes(serverID, toolName), GenAISystem.String("mcp"), MCPMethod.String("tools/call"))
+	return startSpan(ctx, tracer, "mcp.tool_call", oteltrace.SpanKindInternal, attrs...)
 }
 
 // StartBackendExecuteSpan starts the backend execution child span for the unified server.
 // It is a client-kind span that covers the actual RPC to the backend MCP server.
 func StartBackendExecuteSpan(ctx context.Context, tracer oteltrace.Tracer, serverID, toolName string) (context.Context, oteltrace.Span) {
 	logTracing.Printf("Starting backend execute span: serverID=%s, toolName=%s", serverID, toolName)
-	return startSpan(ctx, tracer, "gateway.backend.execute", oteltrace.SpanKindClient,
-		GenAIToolName.String(toolName),
-		GenAIAgentID.String(serverID),
-	)
+	return startSpan(ctx, tracer, "gateway.backend.execute", oteltrace.SpanKindClient, toolAttributes(serverID, toolName)...)
 }
 
 // StartDIFCPipelineSpan starts the DIFC pipeline OTEL span for the proxy handler.

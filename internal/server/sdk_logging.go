@@ -9,7 +9,9 @@ import (
 	"github.com/github/gh-aw-mcpg/internal/logger"
 	"github.com/github/gh-aw-mcpg/internal/mcp"
 	"github.com/github/gh-aw-mcpg/internal/sanitize"
+	"github.com/github/gh-aw-mcpg/internal/tracing"
 	"github.com/github/gh-aw-mcpg/internal/util"
+	oteltrace "go.opentelemetry.io/otel/trace"
 )
 
 var logSDK = logger.New("server:sdk-frontend")
@@ -50,6 +52,9 @@ func withSDKLogging(handler http.Handler, mode string, us *UnifiedServer, authEn
 		if err == nil && len(requestBody) > 0 {
 			// Parse JSON-RPC request
 			if err := json.Unmarshal(requestBody, &jsonrpcReq); err == nil {
+				if span := oteltrace.SpanFromContext(r.Context()); span.IsRecording() && jsonrpcReq.JSONRPC == "2.0" {
+					span.SetAttributes(tracing.MCPMethodAttributes(jsonrpcReq.Method)...)
+				}
 				logSDK.Printf("    JSON-RPC Request: method=%s id=%v", jsonrpcReq.Method, jsonrpcReq.ID)
 				logger.LogDebug("sdk-frontend", "JSON-RPC request parsed: mode=%s, method=%s, id=%v, session=%s",
 					mode, jsonrpcReq.Method, jsonrpcReq.ID, util.HashIdentifierForLog(sessionID))
