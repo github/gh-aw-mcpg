@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -483,7 +484,7 @@ func TestPhase6LabeledData(t *testing.T) {
 
 	assert.Same(filtered, Phase6LabeledData(filtered, labeled))
 	assert.Same(labeled, Phase6LabeledData(nil, labeled))
-	assert.Equal(nil, Phase6LabeledData(nil, nil), "resource fallback requires a nil interface")
+	assert.Nil(reflect.TypeOf(Phase6LabeledData(nil, nil)), "resource fallback requires a nil interface")
 }
 
 func TestRunPipelinePhase6_NoAccumulationInStrictMode(t *testing.T) {
