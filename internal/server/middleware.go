@@ -20,13 +20,14 @@ import (
 // self-documenting and eliminates the risk of swapping the logTag, apiKey,
 // and hmacSecret string arguments.
 type mcpHandlerConfig struct {
-	handlerLog     *logger.Logger
-	sessionTimeout time.Duration
-	logTag         string
-	unifiedServer  *UnifiedServer
-	apiKeys        []string
-	hmacSecret     string
-	backendID      string
+	handlerLog      *logger.Logger
+	sessionTimeout  time.Duration
+	streamKeepAlive time.Duration
+	logTag          string
+	unifiedServer   *UnifiedServer
+	apiKeys         []string
+	hmacSecret      string
+	backendID       string
 }
 
 type defaultHandlerConfigOptions struct {
@@ -38,12 +39,13 @@ type defaultHandlerConfigOptions struct {
 
 func buildDefaultHandlerConfig(unifiedServer *UnifiedServer, sessionTimeout time.Duration, opts defaultHandlerConfigOptions) mcpHandlerConfig {
 	return mcpHandlerConfig{
-		handlerLog:     opts.handlerLog,
-		sessionTimeout: sessionTimeout,
-		logTag:         opts.logTag,
-		unifiedServer:  unifiedServer,
-		apiKeys:        opts.apiKeys,
-		hmacSecret:     opts.hmacSecret,
+		handlerLog:      opts.handlerLog,
+		sessionTimeout:  sessionTimeout,
+		streamKeepAlive: sdk.DefaultStreamKeepAlive,
+		logTag:          opts.logTag,
+		unifiedServer:   unifiedServer,
+		apiKeys:         opts.apiKeys,
+		hmacSecret:      opts.hmacSecret,
 	}
 }
 
@@ -137,9 +139,10 @@ func wrapWithMiddleware(handler http.Handler, logTag string, unifiedServer *Unif
 func buildMCPHandler(serverFactory func(*http.Request) *sdk.Server, cfg mcpHandlerConfig) http.Handler {
 	logServerHelpers.Printf("buildMCPHandler: logTag=%s, backendID=%s, sessionTimeout=%s", cfg.logTag, cfg.backendID, cfg.sessionTimeout)
 	h := sdk.NewStreamableHTTPHandler(serverFactory, &sdk.StreamableHTTPOptions{
-		Stateless:      false,
-		Logger:         logger.NewSlogLoggerWithHandler(cfg.handlerLog),
-		SessionTimeout: cfg.sessionTimeout,
+		Stateless:       false,
+		Logger:          logger.NewSlogLoggerWithHandler(cfg.handlerLog),
+		SessionTimeout:  cfg.sessionTimeout,
+		StreamKeepAlive: cfg.streamKeepAlive,
 	})
 	handler := WrapWithSessionAutoInit(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Stateful SDK handlers inherit the initialize context, but RequestExtra

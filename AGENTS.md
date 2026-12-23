@@ -540,11 +540,12 @@ is preserved. Unlike v1.8.0, the gateway now rejects `prompts/get` requests miss
 required arguments with `-32602` before forwarding. Do not enable the temporary
 `disablepromptargsvalidation=1` opt-out.
 
-`CommandTransport.MaxLineLength` still defaults to 16 MiB, matching the gateway's
-HTTP `MaxEventSize` limit. Evaluate setting it explicitly and enabling
-`StreamableHTTPOptions.StreamKeepAlive` separately. SSE keepalive comments may
-help long tool calls behind
-idle-timeout proxies; they are distinct from client keepalive pings.
+`CommandTransport.MaxLineLength` and HTTP `MaxEventSize` share an explicit
+16 MiB limit. Both gateway modes use `sdk.DefaultStreamKeepAlive` (30 seconds)
+for idle SSE POST responses. Set proxy idle timeouts above this interval and
+disable response buffering. These comments are distinct from client keepalive
+pings and do not cover JSON responses or standalone GET streams.
+
 No `MCPGODEBUG` settings were found in the repository during this review.
 Check deployment environments for obsolete `MCPGODEBUG` options
 scheduled for removal in v1.9.0, including those added in v1.7.0:
@@ -567,12 +568,13 @@ Before upgrading `github.com/modelcontextprotocol/go-sdk`, verify these tests st
 | `TestIntegerArgumentCanary` | `internal/server/tool_registry_test.go` | Integral decimal and exponent arguments reach a typed backend as integers |
 | `TestPromptArgumentValidationCanary` | `internal/server/register_prompts_test.go` | Missing required prompt arguments fail with `-32602`; valid requests reach the backend |
 | `TestNewSDKServer_PrivateCacheScope` | `internal/server/http_server_test.go` | Cache scope stays private even when backend results are public |
+| `TestStreamKeepAliveThroughIdleProxy` | `internal/server/http_server_test.go` | Slow tool calls survive a proxy idle timeout with SSE comments enabled |
 
 Run them explicitly after bumping the version:
 
 ```bash
 go test ./internal/mcp/      -run 'TestMaxRetriesSentinelCanary|TestDisableStandaloneSSECanary|TestKeepAliveProtocolCanary|TestNewHTTPConnection_RejectsRedirects' -v
-go test ./internal/server/   -run 'TestArgumentValidationBypassCanary|TestIntegerArgumentCanary|TestPromptArgumentValidationCanary|TestNewSDKServer_PrivateCacheScope' -v
+go test ./internal/server/   -run 'TestArgumentValidationBypassCanary|TestIntegerArgumentCanary|TestPromptArgumentValidationCanary|TestNewSDKServer_PrivateCacheScope|TestStreamKeepAliveThroughIdleProxy' -v
 ```
 
 If any canary fails after an upgrade, **stop and investigate** before merging:
