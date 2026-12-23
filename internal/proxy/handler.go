@@ -560,12 +560,7 @@ func (h *proxyHandler) handleWithDIFC(w http.ResponseWriter, r *http.Request, pa
 	}
 
 	// **Phase 6: Label accumulation (propagate mode)**
-	var phase6Data difc.LabeledData
-	if filterResult.Filtered != nil {
-		phase6Data = filterResult.Filtered
-	} else {
-		phase6Data = labeledData
-	}
+	phase6Data := guard.Phase6LabeledData(filterResult.Filtered, labeledData)
 	guard.RunPipelinePhase6(pre, phase6Data, s.Mode)
 
 	// Write the filtered response

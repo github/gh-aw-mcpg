@@ -233,6 +233,14 @@ func RunPipelinePhase5(evaluator *difc.Evaluator, pre *PipelinePreResult, labele
 	)
 }
 
+// Phase6LabeledData selects the filtered collection when present, otherwise the original labeled data.
+func Phase6LabeledData(filtered *difc.FilteredCollectionLabeledData, labeled difc.LabeledData) difc.LabeledData {
+	if filtered != nil {
+		return filtered
+	}
+	return labeled
+}
+
 // RunPipelinePhase6 executes Phase 6 of the DIFC pipeline: label accumulation.
 //
 // When ShouldAccumulateReadLabels returns true for the operation and enforcement mode,

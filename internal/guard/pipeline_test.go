@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -475,6 +476,16 @@ func TestRunPipelinePhase5_ReturnsConversionError(t *testing.T) {
 }
 
 // --- RunPipelinePhase6 tests ---
+
+func TestPhase6LabeledData(t *testing.T) {
+	assert := assert.New(t)
+	labeled := &difc.CollectionLabeledData{}
+	filtered := &difc.FilteredCollectionLabeledData{}
+
+	assert.Same(filtered, Phase6LabeledData(filtered, labeled))
+	assert.Same(labeled, Phase6LabeledData(nil, labeled))
+	assert.Nil(reflect.TypeOf(Phase6LabeledData(nil, nil)), "resource fallback requires a nil interface")
+}
 
 func TestRunPipelinePhase6_NoAccumulationInStrictMode(t *testing.T) {
 	registry := difc.NewAgentRegistry()
