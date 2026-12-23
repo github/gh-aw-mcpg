@@ -311,6 +311,10 @@ mod tests {
         assert_eq!(tool_names::CREATE_AGENT_TASK, "create_agent_task");
         assert_eq!(tool_names::LIST_PROJECTS, "list_projects");
         assert_eq!(tool_names::ENABLE_TOOLSET, "enable_toolset");
+        assert_eq!(
+            tool_names::ENABLE_PULL_REQUEST_AUTO_MERGE,
+            "enable_pull_request_auto_merge"
+        );
         assert_eq!(tool_names::ISSUE_DEPENDENCY_READ, "issue_dependency_read");
         assert_eq!(tool_names::LIST_ISSUE_TYPES, "list_issue_types");
         assert_eq!(tool_names::LIST_ISSUE_FIELDS, "list_issue_fields");
@@ -658,6 +662,7 @@ pub mod tool_names {
     pub const CREATE_AGENT_TASK: &str = "create_agent_task";
     pub const LIST_PROJECTS: &str = "list_projects";
     pub const ENABLE_TOOLSET: &str = "enable_toolset";
+    pub const ENABLE_PULL_REQUEST_AUTO_MERGE: &str = "enable_pull_request_auto_merge";
     pub const ISSUE_DEPENDENCY_READ: &str = "issue_dependency_read";
     pub const LIST_ISSUE_TYPES: &str = "list_issue_types";
     pub const LIST_ISSUE_FIELDS: &str = "list_issue_fields";

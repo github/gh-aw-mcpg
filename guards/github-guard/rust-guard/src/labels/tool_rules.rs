@@ -924,7 +924,7 @@ pub fn apply_tool_labels(
         | "create_pull_request_with_copilot"
         | "update_pull_request"
         | "merge_pull_request"
-        | "enable_pull_request_auto_merge"
+        | tool_names::ENABLE_PULL_REQUEST_AUTO_MERGE
         | "add_comment_to_pending_review"
         | "add_reply_to_pull_request_comment"
         // Discussion
@@ -1016,7 +1016,7 @@ pub fn apply_tool_labels(
         | "upload_release_asset" => {
             secrecy = apply_repo_visibility_secrecy(owner, repo, repo_id, secrecy, ctx);
             integrity = writer_integrity(repo_id, ctx);
-            if tool_name == "enable_pull_request_auto_merge" && !owner.is_empty() && !repo.is_empty() {
+            if tool_name == tool_names::ENABLE_PULL_REQUEST_AUTO_MERGE && !owner.is_empty() && !repo.is_empty() {
                 if let Some(number) = extract_number_as_string(tool_args, field_names::PULL_NUMBER)
                     .and_then(|number| number.parse::<i32>().ok())
                     .filter(|number| *number > 0)
