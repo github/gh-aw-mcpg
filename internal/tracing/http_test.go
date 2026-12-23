@@ -9,6 +9,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 
@@ -152,6 +154,86 @@ func TestWrapHTTPHandlerWithoutPath_OmitsPathAndRouteAttributes(t *testing.T) {
 		assert.NotEqual(t, URLPathKey, attr.Key)
 		assert.NotEqual(t, HTTPRouteKey, attr.Key)
 	}
+}
+
+func TestWrapHTTPHandler_DiscoveryFallbackMarking(t *testing.T) {
+	tests := []struct {
+		name            string
+		status          int
+		markFallback    bool
+		wantFallbackSet bool
+		wantErrorStatus bool
+	}{
+		{
+			name:            "marked 400 sets discovery fallback and no error status",
+			status:          http.StatusBadRequest,
+			markFallback:    true,
+			wantFallbackSet: true,
+			wantErrorStatus: false,
+		},
+		{
+			name:            "unmarked 400 is recorded as an error",
+			status:          http.StatusBadRequest,
+			markFallback:    false,
+			wantFallbackSet: false,
+			wantErrorStatus: true,
+		},
+		{
+			name:            "marked non-400 is still recorded as an error",
+			status:          http.StatusInternalServerError,
+			markFallback:    true,
+			wantFallbackSet: false,
+			wantErrorStatus: true,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			exporter := tracetest.NewInMemoryExporter()
+			tp := sdktrace.NewTracerProvider(
+				sdktrace.WithSpanProcessor(sdktrace.NewSimpleSpanProcessor(exporter)),
+				sdktrace.WithSampler(sdktrace.AlwaysSample()),
+			)
+			previousProvider := otel.GetTracerProvider()
+			otel.SetTracerProvider(tp)
+			t.Cleanup(func() {
+				otel.SetTracerProvider(previousProvider)
+				require.NoError(t, tp.Shutdown(context.Background()))
+			})
+
+			inner := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				if tt.markFallback {
+					MarkDiscoveryFallback(w)
+				}
+				w.WriteHeader(tt.status)
+			})
+
+			rr := httptest.NewRecorder()
+			WrapHTTPHandler(inner, "test.discovery").ServeHTTP(rr, httptest.NewRequest(http.MethodPost, "/mcp", nil))
+			require.Equal(t, tt.status, rr.Code)
+
+			spans := exporter.GetSpans()
+			require.Len(t, spans, 1, "expected exactly one span")
+			span := spans[0]
+
+			assert.Equal(t, tt.wantFallbackSet, hasBoolAttr(span.Attributes, "mcp.discovery.fallback"),
+				"mcp.discovery.fallback attribute presence mismatch")
+			if tt.wantErrorStatus {
+				assert.Equal(t, codes.Error, span.Status.Code)
+			} else {
+				assert.NotEqual(t, codes.Error, span.Status.Code)
+			}
+		})
+	}
+}
+
+func hasBoolAttr(attrs []attribute.KeyValue, key string) bool {
+	for _, attr := range attrs {
+		if string(attr.Key) == key && attr.Value.AsBool() {
+			return true
+		}
+	}
+	return false
 }
 
 func TestStatusResponseWriter_Unwrap_ExposesOptionalInterfaces(t *testing.T) {
