@@ -411,7 +411,7 @@ func TestAgenticWorkflowsGuardCoverageUsesDefaultBranchForCLISource(t *testing.T
 	assert.Contains(t, string(lock), `"threat_detection":{"mode":"enabled"}`)
 	assert.Contains(t, string(lock), `"GITHUB_READ_ONLY": "1"`)
 	assert.Contains(t, string(lock), "GH_AW_GITHUB_MIN_INTEGRITY: 'unapproved'")
-	assert.Contains(t, string(lock), "GH_AW_MIN_INTEGRITY: unapproved")
+	assert.Contains(t, string(lock), `GH_AW_MIN_INTEGRITY: "unapproved"`)
 	assert.Contains(t, string(lock), "key: memory-unapproved-")
 	assert.NotContains(t, string(lock), "memory-none-")
 }
