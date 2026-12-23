@@ -4,8 +4,12 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/http/httputil"
+	"net/url"
 	"testing"
 	"time"
 
@@ -45,6 +49,85 @@ func mcpInitializeRequest(t *testing.T, path, authHeader string) *http.Request {
 		req.Header.Set("Authorization", authHeader)
 	}
 	return req
+}
+
+// idleProxyConn resets the proxy's upstream deadline whenever bytes arrive.
+type idleProxyConn struct {
+	net.Conn
+	timeout time.Duration
+}
+
+func (c idleProxyConn) Read(p []byte) (int, error) {
+	if err := c.SetReadDeadline(time.Now().Add(c.timeout)); err != nil {
+		return 0, err
+	}
+	return c.Conn.Read(p)
+}
+
+func TestStreamKeepAliveThroughIdleProxy(t *testing.T) {
+	const idle = 500 * time.Millisecond
+	server := newSDKServer("slow-tool", logTransport)
+	sdk.AddTool(server, &sdk.Tool{Name: "slow"}, func(ctx context.Context, _ *sdk.CallToolRequest, _ struct{}) (*sdk.CallToolResult, any, error) {
+		select {
+		case <-ctx.Done():
+			return nil, nil, ctx.Err()
+		case <-time.After(2 * idle):
+			return &sdk.CallToolResult{Content: []sdk.Content{&sdk.TextContent{Text: "finished"}}}, nil, nil
+		}
+	})
+
+	cfg := buildDefaultHandlerConfig(&UnifiedServer{}, time.Minute, defaultHandlerConfigOptions{handlerLog: logTransport})
+	require.Equal(t, 30*time.Second, cfg.streamKeepAlive)
+	for _, tc := range []struct {
+		name     string
+		interval time.Duration
+	}{
+		{"disabled", -1},
+		{"enabled", idle / 10},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg.streamKeepAlive = tc.interval
+			gateway := httptest.NewServer(buildMCPHandler(func(*http.Request) *sdk.Server { return server }, cfg))
+			defer gateway.Close()
+			target, err := url.Parse(gateway.URL)
+			require.NoError(t, err)
+			proxy := httputil.NewSingleHostReverseProxy(target)
+			proxy.ErrorHandler = func(w http.ResponseWriter, _ *http.Request, err error) {
+				var netErr net.Error
+				if errors.As(err, &netErr) && netErr.Timeout() {
+					http.Error(w, "proxy idle timeout", http.StatusGatewayTimeout)
+					return
+				}
+				http.Error(w, err.Error(), http.StatusBadGateway)
+			}
+			proxy.Transport = &http.Transport{DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+				conn, err := (&net.Dialer{}).DialContext(ctx, network, addr)
+				if err != nil {
+					return nil, err
+				}
+				return idleProxyConn{conn, idle}, nil
+			}}
+			front := httptest.NewServer(proxy)
+			defer front.Close()
+
+			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+			defer cancel()
+			client := sdk.NewClient(&sdk.Implementation{Name: "proxy-test", Version: "1"}, nil)
+			session, err := client.Connect(ctx, &sdk.StreamableClientTransport{
+				Endpoint: front.URL + "/mcp", DisableStandaloneSSE: true, MaxRetries: -1,
+			}, nil)
+			require.NoError(t, err)
+			defer session.Close()
+			result, err := session.CallTool(ctx, &sdk.CallToolParams{Name: "slow"})
+			if tc.interval < 0 {
+				require.ErrorContains(t, err, http.StatusText(http.StatusGatewayTimeout))
+				return
+			}
+			require.NoError(t, err)
+			require.Len(t, result.Content, 1)
+			assert.Equal(t, &sdk.TextContent{Text: "finished"}, result.Content[0])
+		})
+	}
 }
 
 func TestNewHTTPServer(t *testing.T) {

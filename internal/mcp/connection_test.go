@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -20,6 +21,13 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestNewCommandTransport(t *testing.T) {
+	cmd := &exec.Cmd{}
+	transport := newCommandTransport(cmd)
+	assert.Same(t, cmd, transport.Command)
+	assert.Equal(t, 16<<20, transport.MaxLineLength)
+}
 
 // TestHTTPRequest_SessionIDHeader tests that the Mcp-Session-Id header is added to HTTP requests
 func TestHTTPRequest_SessionIDHeader(t *testing.T) {

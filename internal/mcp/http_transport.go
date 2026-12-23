@@ -50,7 +50,8 @@ const streamableMaxRetries = -1
 
 // sseMaxEventSize bounds the number of bytes buffered while reading a single
 // server-sent event on SSE-capable transports (StreamableClientTransport's
-// standalone SSE stream and SSEClientTransport). The gateway sets this
+// standalone SSE stream and SSEClientTransport) or a single stdio JSON-RPC
+// line on CommandTransport. The gateway sets this
 // explicitly to the SDK's own default (sdk.DefaultMaxEventSize) rather than
 // relying on the zero-value default, so an SDK change to that default does
 // not silently alter the gateway's memory-exhaustion protection against
