@@ -120,6 +120,10 @@ func (c *Connection) getHTTPSessionID() string {
 	return id
 }
 
+func newCommandTransport(cmd *exec.Cmd) *sdk.CommandTransport {
+	return &sdk.CommandTransport{Command: cmd, MaxLineLength: sseMaxEventSize}
+}
+
 // NewConnection creates a new MCP connection using the official SDK
 func NewConnection(ctx context.Context, serverID, command string, args []string, env map[string]string) (*Connection, error) {
 	logger.LogInfo("backend", "Creating new MCP backend connection, command=%s, args=%v", command, sanitize.SanitizeArgs(args))
@@ -167,7 +171,7 @@ func NewConnection(ctx context.Context, serverID, command string, args []string,
 	}()
 
 	logger.LogInfo("backend", "Starting MCP backend server, command=%s, args=%v", command, sanitize.SanitizeArgs(expandedArgs))
-	transport := &sdk.CommandTransport{Command: cmd}
+	transport := newCommandTransport(cmd)
 
 	// Connect to the server (this handles the initialization handshake automatically)
 	logConn.Print("Initiating MCP server connection and handshake")
