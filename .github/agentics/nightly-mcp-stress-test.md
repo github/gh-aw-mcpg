@@ -1,4 +1,3 @@
-<!-- This prompt will be imported in the agentic workflow .github/workflows/nightly-mcp-stress-test.md at runtime. -->
 <!-- You can edit this file to modify the agent behavior without recompiling the workflow. -->
 
 <!-- NOTATION GUIDE:
