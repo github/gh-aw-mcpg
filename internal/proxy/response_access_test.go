@@ -336,6 +336,6 @@ func TestProxyResponseLabelingFallbackAccumulatesLabels(t *testing.T) {
 	h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/repos/org/repo/issues/1", nil))
 
 	assert.Equal(t, http.StatusOK, w.Code)
-	assert.JSONEq(t, `{"id":1}`, w.Body.String())
+	assert.Equal(t, `{"id":1}`+"\n", w.Body.String(), "preserve the upstream encoder's trailing newline")
 	assert.Contains(t, s.AgentRegistry.GetOrCreate(proxyAgentID).GetSecrecyTags(), difc.Tag("private:test-org/test-repo"))
 }
