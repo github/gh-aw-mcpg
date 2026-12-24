@@ -50,7 +50,7 @@ in `docs/CONFIGURATION.md`:
    - Check if `command` field is mentioned - it should NOT be supported for JSON stdin format (only TOML)
 
 3. **Validate configuration field descriptions:**
-   - Read the "Server Configuration Fields" section
+   - Read the "Server Configuration Fields" section in `docs/CONFIGURATION.md`
    - Cross-reference each described field with actual struct tags and validation code
    - Check that constraints (required/optional) match the JSON schema validation in `internal/config/validation_schema.go` (and `internal/config/schema/mcp-gateway-config.schema.json`), plus rule-based checks in `internal/config/validation_server.go`, `internal/config/validation_gateway.go`, and `internal/config/validation_rules.go`
 
