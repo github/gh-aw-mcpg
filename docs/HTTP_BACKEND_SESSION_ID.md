@@ -180,4 +180,4 @@ This will show log messages like:
 ## References
 
 - [MCP Protocol Specification](https://github.com/modelcontextprotocol/specification)
-- [MCP Gateway Specification](docs/src/content/docs/reference/mcp-gateway.md)
+- [MCP Gateway Specification](https://github.com/github/gh-aw/blob/main/docs/src/content/docs/reference/mcp-gateway.md)
