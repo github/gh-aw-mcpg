@@ -1,5 +1,3 @@
-<!-- You can edit this file to modify the agent behavior without recompiling the workflow. -->
-
 <!-- NOTATION GUIDE:
      - {PLACEHOLDER} format = markdown template placeholders for the agent to substitute (e.g., {TEST_SESSION}, {DATE})
      - ${VARIABLE} format = shell environment variables or JSON variable expressions (e.g., ${API_KEY}, ${GITHUB_TOKEN})
