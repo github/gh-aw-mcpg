@@ -16,9 +16,10 @@ Test and validate that all documentation (README.md, CONTRIBUTING.md, and quicks
 - **Workflow Run:** [§${{ github.run_id }}](https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }})
 - **Triggered by:** Nightly schedule
 
-## Step 1: Validate README.md Examples 📖
+## Step 1: Validate Documentation Examples 📖
 
-Test all code examples and instructions in `README.md`:
+Test all code examples and instructions in `README.md` and the configuration examples
+in `docs/CONFIGURATION.md`:
 
 ### 1.1 Docker Quick Start Validation
 
@@ -37,7 +38,7 @@ Test all code examples and instructions in `README.md`:
 ### 1.2 Configuration Format Validation
 
 1. **Test TOML format examples:**
-   - Read the TOML configuration example in README.md
+   - Read the TOML Format example in `docs/CONFIGURATION.md`
    - Check that field names (command, args, servers) match the TOML parsing logic in `internal/config/config_core.go`
    - Verify the example would actually work if used
 
