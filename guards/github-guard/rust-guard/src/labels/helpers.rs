@@ -1731,6 +1731,12 @@ pub(crate) fn extract_number_as_string(tool_args: &Value, field: &str) -> Option
     })
 }
 
+/// Extract the PR number for labeling, preferring snake_case.
+pub(crate) fn extract_pull_number(tool_args: &Value) -> Option<String> {
+    extract_number_as_string(tool_args, field_names::PULL_NUMBER)
+        .or_else(|| extract_number_as_string(tool_args, field_names::PULL_NUMBER_CAMEL))
+}
+
 // ============================================================================
 // Integrity Scope Helpers
 // ============================================================================
@@ -2006,7 +2012,7 @@ fn pull_request_content_integrity_with_callback(
     }
     let owner = get_str_or(tool_args, field_names::OWNER, "");
     let repo = get_str_or(tool_args, field_names::REPO, "");
-    let number = extract_number_as_string(tool_args, "pullNumber")
+    let number = extract_number_as_string(tool_args, field_names::PULL_NUMBER_CAMEL)
         .or_else(|| extract_number_as_string(tool_args, field_names::PULL_NUMBER))
         .unwrap_or_default();
     let facts =
@@ -2667,6 +2673,24 @@ mod tests {
 
     fn test_ctx() -> PolicyContext {
         PolicyContext::default()
+    }
+
+    #[test]
+    fn extract_pull_number_prefers_snake_case_for_labels() {
+        for (args, expected) in [
+            (
+                serde_json::json!({"pull_number": 1, "pullNumber": 2}),
+                Some("1"),
+            ),
+            (serde_json::json!({"pullNumber": "2"}), Some("2")),
+            (
+                serde_json::json!({"pull_number": null, "pullNumber": 3}),
+                Some("3"),
+            ),
+            (serde_json::json!({"issue_number": 4}), None),
+        ] {
+            assert_eq!(extract_pull_number(&args).as_deref(), expected, "{args}");
+        }
     }
 
     #[test]
