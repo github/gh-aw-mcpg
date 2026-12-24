@@ -365,6 +365,7 @@ pub mod field_names {
     pub const ORGANIZATION_NAME: &str = "organization_name";
     pub const ISSUE_NUMBER: &str = "issue_number";
     pub const PULL_NUMBER: &str = "pull_number";
+    pub const PULL_NUMBER_CAMEL: &str = "pullNumber";
     pub const SHA: &str = "sha";
     pub const MERGED_AT: &str = "merged_at";
     pub const MERGED: &str = "merged";
