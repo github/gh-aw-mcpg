@@ -954,7 +954,7 @@ mod tests {
                 let required = (payload_len as u32).to_le_bytes();
                 buffer[..4].copy_from_slice(&required);
             }
-            return Err(-2);
+            return Err(BACKEND_BUFFER_TOO_SMALL);
         }
         copy_payload(payload, buffer)
     }
@@ -990,7 +990,7 @@ mod tests {
         if call == 0 {
             let required = (payload.to_string().len() as u32).to_le_bytes();
             buffer[..4].copy_from_slice(&required);
-            return Err(-2);
+            return Err(BACKEND_BUFFER_TOO_SMALL);
         }
         copy_payload(payload, buffer)
     }
@@ -1004,7 +1004,7 @@ mod tests {
             .saturating_add(1)
             .to_le_bytes();
         buffer[..4].copy_from_slice(&required);
-        Err(-2)
+        Err(BACKEND_BUFFER_TOO_SMALL)
     }
 
     fn repo_private_search_fallback_callback(
@@ -1013,7 +1013,7 @@ mod tests {
         buffer: &mut [u8],
     ) -> Result<usize, i32> {
         match tool {
-            "search_repositories" => copy_payload(
+            tool_names::SEARCH_REPOSITORIES => copy_payload(
                 serde_json::json!({
                     "items": [
                         {
@@ -1034,7 +1034,7 @@ mod tests {
         buffer: &mut [u8],
     ) -> Result<usize, i32> {
         match tool {
-            "search_repositories" => {
+            tool_names::SEARCH_REPOSITORIES => {
                 let args: Value = serde_json::from_str(args).expect("valid search arguments");
                 assert_eq!(
                     args.get("query").and_then(Value::as_str),
@@ -1063,7 +1063,7 @@ mod tests {
         buffer: &mut [u8],
     ) -> Result<usize, i32> {
         match tool {
-            "search_repositories" => copy_payload(
+            tool_names::SEARCH_REPOSITORIES => copy_payload(
                 serde_json::json!({
                     "items": [
                         {
@@ -1086,7 +1086,7 @@ mod tests {
         _args: &str,
         buffer: &mut [u8],
     ) -> Result<usize, i32> {
-        if tool != "search_repositories" {
+        if tool != tool_names::SEARCH_REPOSITORIES {
             return Err(-1);
         }
 
@@ -1125,7 +1125,7 @@ mod tests {
         buffer: &mut [u8],
     ) -> Result<usize, i32> {
         match tool {
-            "search_repositories" => copy_payload(
+            tool_names::SEARCH_REPOSITORIES => copy_payload(
                 serde_json::json!({
                     "items": [
                         {
@@ -1145,7 +1145,7 @@ mod tests {
         _args: &str,
         buffer: &mut [u8],
     ) -> Result<usize, i32> {
-        if tool != "search_repositories" {
+        if tool != tool_names::SEARCH_REPOSITORIES {
             return Err(-1);
         }
 
