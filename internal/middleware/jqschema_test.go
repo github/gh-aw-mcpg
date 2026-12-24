@@ -212,6 +212,15 @@ func TestApplyToolResponseFilter_HaltError(t *testing.T) {
 		require.Nil(t, filtered)
 		require.ErrorContains(t, err, "halted with error (exit code 2)")
 	})
+
+	for _, filter := range []string{"null | halt_error(256)", "null | halt_error(nan)"} {
+		t.Run(filter, func(t *testing.T) {
+			filtered, err := ApplyToolResponseFilter(context.Background(), filter, map[string]interface{}{})
+			require.Nil(t, filtered)
+			require.ErrorContains(t, err, "halted with error (exit code ")
+			assert.NotContains(t, err.Error(), "exit code 0)")
+		})
+	}
 }
 
 func TestSavePayload(t *testing.T) {

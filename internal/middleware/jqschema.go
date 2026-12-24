@@ -207,7 +207,7 @@ func runJqCode(
 		var haltErr *gojq.HaltError
 		if errors.As(err, &haltErr) {
 			logMiddleware.Printf("runJqCode: %s halted: exitCode=%d, hasValue=%v", errPrefix, haltErr.ExitCode(), haltErr.Value() != nil)
-			if haltErr.Value() == nil {
+			if haltErr.ExitCode() == 0 && haltErr.Value() == nil {
 				return nil, fmt.Errorf("%s halted cleanly with no output", errPrefix)
 			}
 			return nil, fmt.Errorf("%s halted with error (exit code %d): %w", errPrefix, haltErr.ExitCode(), err)
