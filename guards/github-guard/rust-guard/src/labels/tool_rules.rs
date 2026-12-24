@@ -3161,7 +3161,7 @@ mod tests {
         // Seed the cache with a PRIVATE repo so apply_repo_visibility_secrecy takes
         // the Some(true) path and returns policy_private_scope_label.
         fn private_vis_callback(tool: &str, _args: &str, buf: &mut [u8]) -> Result<usize, i32> {
-            if tool != "search_repositories" {
+            if tool != tool_names::SEARCH_REPOSITORIES {
                 return Err(-1);
             }
             let payload = serde_json::json!({
@@ -3213,7 +3213,7 @@ mod tests {
         // Seed the cache with a PUBLIC repo so apply_repo_visibility_secrecy takes
         // the Some(false) path and returns an empty secrecy vec.
         fn public_vis_callback(tool: &str, _args: &str, buf: &mut [u8]) -> Result<usize, i32> {
-            if tool != "search_repositories" {
+            if tool != tool_names::SEARCH_REPOSITORIES {
                 return Err(-1);
             }
             let payload = serde_json::json!({

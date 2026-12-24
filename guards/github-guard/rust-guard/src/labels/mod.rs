@@ -6614,7 +6614,7 @@ mod tests {
         // Pre-populate the repo visibility cache so apply_repo_visibility_secrecy receives
         // Some(true) (private) without needing a live backend.
         fn private_repo_callback(tool: &str, _args: &str, buffer: &mut [u8]) -> Result<usize, i32> {
-            if tool != "search_repositories" {
+            if tool != tool_names::SEARCH_REPOSITORIES {
                 return Err(-1);
             }
             let payload = serde_json::json!({
@@ -6712,7 +6712,7 @@ mod tests {
             _args: &str,
             buffer: &mut [u8],
         ) -> Result<usize, i32> {
-            if tool != "search_repositories" {
+            if tool != tool_names::SEARCH_REPOSITORIES {
                 return Err(-1);
             }
             let payload = json!({
