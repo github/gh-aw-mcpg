@@ -198,6 +198,9 @@ func (us *UnifiedServer) withToolTimeout(ctx context.Context, serverID, operatio
 
 const securityAlertResponseWithheldMessage = "The security alert update was sent, but its response was withheld by data access policy. Verify the alert state before retrying."
 
+// backendResponseError withholds read-response failures without exposing the cause,
+// returning a non-error result and leaving httpStatusCode unchanged. For non-read
+// responses, it sets HTTP 500 and returns an error result wrapping err with message.
 func backendResponseError(pre *guard.PipelinePreResult, httpStatusCode *int, err error, message string) (*sdk.CallToolResult, any, error) {
 	if pre.ResponseIsRead {
 		return mcp.NewTextCallToolResult(securityAlertResponseWithheldMessage, false), nil, nil
