@@ -658,6 +658,36 @@ func TestCallBackendTool_SecurityAlertUpdateWithheldResponseIsDistinct(t *testin
 	}
 }
 
+func TestBackendResponseError(t *testing.T) {
+	cause := fmt.Errorf("backend detail")
+	for _, tc := range []struct {
+		name   string
+		read   bool
+		status int
+		text   string
+	}{
+		{"read withholds details", true, http.StatusOK, securityAlertResponseWithheldMessage},
+		{"non-read wraps cause", false, http.StatusInternalServerError, "failed to convert result: backend detail"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			status := http.StatusOK
+			pre := &guard.PipelinePreResult{ResponseIsRead: tc.read}
+			result, data, err := backendResponseError(pre, &status, cause, "failed to convert result")
+			if tc.read {
+				require.NoError(t, err)
+				assert.False(t, result.IsError)
+			} else {
+				require.ErrorIs(t, err, cause)
+				assert.True(t, result.IsError)
+			}
+			assert.Nil(t, data)
+			assert.Equal(t, tc.status, status)
+			require.Len(t, result.Content, 1)
+			assert.Equal(t, tc.text, result.Content[0].(*sdk.TextContent).Text)
+		})
+	}
+}
+
 func TestCallBackendTool_SecurityAlertUpdateLabelingFailureReportsWithheldResponse(t *testing.T) {
 	var calls atomic.Int32
 	backend := newBackendWithToolResponseAndCounter(t, "update_dependabot_alert", defaultToolResponse, &calls)

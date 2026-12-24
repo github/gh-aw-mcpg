@@ -198,6 +198,14 @@ func (us *UnifiedServer) withToolTimeout(ctx context.Context, serverID, operatio
 
 const securityAlertResponseWithheldMessage = "The security alert update was sent, but its response was withheld by data access policy. Verify the alert state before retrying."
 
+func backendResponseError(pre *guard.PipelinePreResult, httpStatusCode *int, err error, message string) (*sdk.CallToolResult, any, error) {
+	if pre.ResponseIsRead {
+		return mcp.NewTextCallToolResult(securityAlertResponseWithheldMessage, false), nil, nil
+	}
+	*httpStatusCode = 500
+	return mcp.NewErrorCallToolResult(fmt.Errorf("%s: %w", message, err))
+}
+
 // callBackendTool calls a tool on a backend server with DIFC enforcement
 func (us *UnifiedServer) callBackendTool(ctx context.Context, serverID, toolName string, args interface{}) (outputResult *sdk.CallToolResult, outputData interface{}, outputErr error) {
 	// Note: Session validation happens at the tool registration level via closures
@@ -436,11 +444,7 @@ func (us *UnifiedServer) callBackendTool(ctx context.Context, serverID, toolName
 	labeledData, err := guard.RunPipelinePhase4(ctx, pipelineIn, pre, backendResult)
 	if err != nil {
 		logger.LogWarn("difc", "Response labeling failed: %s", sanitize.RedactErrorForLogIf(err, redactEnclave || mcp.BackendResponseLoggingSuppressed(ctx)))
-		if pre.ResponseIsRead {
-			return mcp.NewTextCallToolResult(securityAlertResponseWithheldMessage, false), nil, nil
-		}
-		httpStatusCode = 500
-		return mcp.NewErrorCallToolResult(fmt.Errorf("response labeling failed: %w", err))
+		return backendResponseError(pre, &httpStatusCode, err, "response labeling failed")
 	}
 
 	// **Phase 5: Reference Monitor performs fine-grained filtering (if applicable)**
@@ -448,11 +452,7 @@ func (us *UnifiedServer) callBackendTool(ctx context.Context, serverID, toolName
 	var difcFiltered *difc.FilteredCollectionLabeledData // tracks items removed in filter/propagate mode
 	filterResult, err := guard.RunPipelinePhase5(requestEvaluator, pre, labeledData, enforcementMode)
 	if err != nil {
-		if pre.ResponseIsRead {
-			return mcp.NewTextCallToolResult(securityAlertResponseWithheldMessage, false), nil, nil
-		}
-		httpStatusCode = 500
-		return mcp.NewErrorCallToolResult(fmt.Errorf("failed to convert labeled data: %w", err))
+		return backendResponseError(pre, &httpStatusCode, err, "failed to convert labeled data")
 	}
 	if filterResult.Filtered != nil {
 		difcFiltered = filterResult.Filtered
@@ -521,11 +521,7 @@ func (us *UnifiedServer) callBackendTool(ctx context.Context, serverID, toolName
 	callResult, err := mcp.ConvertToCallToolResult(finalResult)
 	if err != nil {
 		release.labels = nil
-		if pre.ResponseIsRead {
-			return mcp.NewTextCallToolResult(securityAlertResponseWithheldMessage, false), nil, nil
-		}
-		httpStatusCode = 500
-		return mcp.NewErrorCallToolResult(fmt.Errorf("failed to convert result: %w", err))
+		return backendResponseError(pre, &httpStatusCode, err, "failed to convert result")
 	}
 
 	// If items were filtered by DIFC policy in filter/propagate mode, append a notice so
