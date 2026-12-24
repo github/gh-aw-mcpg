@@ -54,10 +54,10 @@ in `docs/CONFIGURATION.md`:
    - Cross-reference each described field with actual struct tags and validation code
    - Check that constraints (required/optional) match the JSON schema validation in `internal/config/validation_schema.go` (and `internal/config/schema/mcp-gateway-config.schema.json`), plus rule-based checks in `internal/config/validation_server.go`, `internal/config/validation_gateway.go`, and `internal/config/validation_rules.go`
 
-### 1.3 Feature List Accuracy
+### 1.3 Feature Claim Accuracy
 
-1. **Review the Features section:**
-   - Read the feature list in README.md
+1. **Review the Architecture section:**
+   - Read the architecture overview in `README.md`
    - Verify each claimed feature exists in the codebase:
      - Configuration modes (TOML/JSON) - check `internal/cmd/` for flags
      - Variable expansion - check `internal/config/expand.go`
