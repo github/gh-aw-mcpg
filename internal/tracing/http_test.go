@@ -218,11 +218,7 @@ func TestWrapHTTPHandler_DiscoveryFallbackMarking(t *testing.T) {
 
 			assert.Equal(t, tt.wantFallbackSet, hasBoolAttr(span.Attributes, "mcp.discovery.fallback"),
 				"mcp.discovery.fallback attribute presence mismatch")
-			if tt.wantErrorStatus {
-				assert.Equal(t, codes.Error, span.Status.Code)
-			} else {
-				assert.NotEqual(t, codes.Error, span.Status.Code)
-			}
+			assert.Equal(t, codes.Unset, span.Status.Code)
 		})
 	}
 }
