@@ -16,9 +16,10 @@ Test and validate that all documentation (README.md, CONTRIBUTING.md, and quicks
 - **Workflow Run:** [§${{ github.run_id }}](https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }})
 - **Triggered by:** Nightly schedule
 
-## Step 1: Validate README.md Examples 📖
+## Step 1: Validate Documentation Examples 📖
 
-Test all code examples and instructions in `README.md`:
+Test all code examples and instructions in `README.md` and the configuration examples
+in `docs/CONFIGURATION.md`:
 
 ### 1.1 Docker Quick Start Validation
 
@@ -37,7 +38,7 @@ Test all code examples and instructions in `README.md`:
 ### 1.2 Configuration Format Validation
 
 1. **Test TOML format examples:**
-   - Read the TOML configuration example in README.md
+   - Read the TOML Format example in `docs/CONFIGURATION.md`
    - Check that field names (command, args, servers) match the TOML parsing logic in `internal/config/config_core.go`
    - Verify the example would actually work if used
 
@@ -49,14 +50,14 @@ Test all code examples and instructions in `README.md`:
    - Check if `command` field is mentioned - it should NOT be supported for JSON stdin format (only TOML)
 
 3. **Validate configuration field descriptions:**
-   - Read the "Server Configuration Fields" section
+   - Read the "Server Configuration Fields" section in `docs/CONFIGURATION.md`
    - Cross-reference each described field with actual struct tags and validation code
    - Check that constraints (required/optional) match the JSON schema validation in `internal/config/validation_schema.go` (and `internal/config/schema/mcp-gateway-config.schema.json`), plus rule-based checks in `internal/config/validation_server.go`, `internal/config/validation_gateway.go`, and `internal/config/validation_rules.go`
 
-### 1.3 Feature List Accuracy
+### 1.3 Feature Claim Accuracy
 
-1. **Review the Features section:**
-   - Read the feature list in README.md
+1. **Review the Architecture section:**
+   - Read the architecture overview in `README.md`
    - Verify each claimed feature exists in the codebase:
      - Configuration modes (TOML/JSON) - check `internal/cmd/` for flags
      - Variable expansion - check `internal/config/expand.go`
