@@ -310,8 +310,12 @@ func (h *proxyHandler) handleUnrecognizedPassthrough(w http.ResponseWriter, r *h
 			IntegrityToDrop: []difc.Tag{},
 		},
 	}
-	guard.RunPipelinePhase6(pre, nil, h.server.Mode)
+	h.passthroughCoarseAllowed(w, r, pre, resp, respBody)
+}
 
+// passthroughCoarseAllowed accumulates resource labels before forwarding an allowed response without per-item filtering.
+func (h *proxyHandler) passthroughCoarseAllowed(w http.ResponseWriter, r *http.Request, pre *guard.PipelinePreResult, resp *http.Response, respBody []byte) {
+	guard.RunPipelinePhase6(pre, nil, h.server.Mode)
 	h.writeResponse(w, r, resp, respBody)
 }
 
@@ -430,8 +434,7 @@ func (h *proxyHandler) handleWithDIFC(w http.ResponseWriter, r *http.Request, pa
 			h.denyResponseAccess(w, r, difcSpan, "response requires resource access")
 			return
 		}
-		guard.RunPipelinePhase6(pre, nil, s.Mode)
-		h.writeResponse(w, r, resp, respBody)
+		h.passthroughCoarseAllowed(w, r, pre, resp, respBody)
 		return
 	}
 
@@ -465,8 +468,7 @@ func (h *proxyHandler) handleWithDIFC(w http.ResponseWriter, r *http.Request, pa
 			h.denyResponseAccess(w, r, difcSpan, "response requires resource access")
 			return
 		}
-		guard.RunPipelinePhase6(pre, nil, s.Mode)
-		h.writeResponse(w, r, resp, respBody)
+		h.passthroughCoarseAllowed(w, r, pre, resp, respBody)
 		return
 	}
 
@@ -480,8 +482,7 @@ func (h *proxyHandler) handleWithDIFC(w http.ResponseWriter, r *http.Request, pa
 		logHandler.Printf("[DIFC] Phase 4 failed: %v", err)
 		// On labeling failure, fall back to coarse-grained result
 		if pre.EvalResult.IsAllowed() {
-			guard.RunPipelinePhase6(pre, nil, s.Mode)
-			h.writeResponse(w, r, resp, respBody)
+			h.passthroughCoarseAllowed(w, r, pre, resp, respBody)
 		} else {
 			h.writeEmptyResponse(w, r, resp, responseData)
 		}
