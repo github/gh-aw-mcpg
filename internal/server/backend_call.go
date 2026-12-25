@@ -198,12 +198,16 @@ func (us *UnifiedServer) withToolTimeout(ctx context.Context, serverID, operatio
 
 const securityAlertResponseWithheldMessage = "The security alert update was sent, but its response was withheld by data access policy. Verify the alert state before retrying."
 
+func withheldReadResult() (*sdk.CallToolResult, any, error) {
+	return mcp.NewTextCallToolResult(securityAlertResponseWithheldMessage, false), nil, nil
+}
+
 // backendResponseError withholds read-response failures without exposing the cause,
 // returning a non-error result and leaving httpStatusCode unchanged. For non-read
 // responses, it sets HTTP 500 and returns an error result wrapping err with message.
 func backendResponseError(pre *guard.PipelinePreResult, httpStatusCode *int, err error, message string) (*sdk.CallToolResult, any, error) {
 	if pre.ResponseIsRead {
-		return mcp.NewTextCallToolResult(securityAlertResponseWithheldMessage, false), nil, nil
+		return withheldReadResult()
 	}
 	*httpStatusCode = 500
 	return mcp.NewErrorCallToolResult(fmt.Errorf("%s: %w", message, err))
@@ -462,15 +466,12 @@ func (us *UnifiedServer) callBackendTool(ctx context.Context, serverID, toolName
 		logUnified.Printf("[DIFC] Filtered collection: %d/%d items accessible",
 			difcFiltered.GetAccessibleCount(), difcFiltered.TotalCount)
 
-		if pre.ResponseIsRead && difcFiltered.GetFilteredCount() > 0 {
-			return mcp.NewTextCallToolResult(securityAlertResponseWithheldMessage, false), nil, nil
+		if pre.ResponseIsRead && (difcFiltered.GetFilteredCount() > 0 || filterResult.Blocked) {
+			return withheldReadResult()
 		}
 
 		// **Strict mode: block entire response if ANY item is filtered**
 		if filterResult.Blocked {
-			if pre.ResponseIsRead {
-				return mcp.NewTextCallToolResult(securityAlertResponseWithheldMessage, false), nil, nil
-			}
 			logger.LogWarn("difc", "STRICT MODE: Blocking entire response - %d/%d items violate DIFC policy",
 				difcFiltered.GetFilteredCount(), difcFiltered.TotalCount)
 			blockErr := fmt.Errorf("DIFC policy violation: %d of %d items in response are not accessible to this agent",
