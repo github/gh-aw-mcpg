@@ -618,6 +618,7 @@ func TestRunPipelineResponse_Errors(t *testing.T) {
 
 	result, err := RunPipelineResponse(t.Context(), in, pre, "response")
 	require.ErrorIs(t, err, labelErr)
+	assert.Same(t, labelErr, errors.Unwrap(err))
 	assert.True(t, result.LabelingFailed)
 	assert.Nil(t, result.Accumulate)
 
@@ -627,6 +628,7 @@ func TestRunPipelineResponse_Errors(t *testing.T) {
 	}
 	result, err = RunPipelineResponse(t.Context(), in, pre, "response")
 	require.ErrorIs(t, err, conversionErr)
+	assert.Same(t, conversionErr, err)
 	assert.False(t, result.LabelingFailed)
 	assert.Nil(t, result.Accumulate)
 }
