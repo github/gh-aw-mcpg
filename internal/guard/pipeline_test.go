@@ -609,7 +609,29 @@ func TestRunPipelinePhase6_IntersectsCollectionIntegrity(t *testing.T) {
 	}
 }
 
-func TestRunPipelinePhase5ThenPhase6_UsesAccessibleItems(t *testing.T) {
+func TestRunPipelineResponse_Errors(t *testing.T) {
+	labelErr := errors.New("label failed")
+	conversionErr := errors.New("conversion failed")
+	g := &pipelineGuard{labelResponseErr: labelErr}
+	in := newPipelineInput(g, difc.OperationRead, difc.EnforcementFilter)
+	pre := &PipelinePreResult{Operation: difc.OperationRead, AgentLabels: difc.NewAgentLabels("test-agent")}
+
+	result, err := RunPipelineResponse(t.Context(), in, pre, "response")
+	require.ErrorIs(t, err, labelErr)
+	assert.True(t, result.LabelingFailed)
+	assert.Nil(t, result.Accumulate)
+
+	g.labelResponseErr = nil
+	g.labelResponseData = &difc.CollectionLabeledData{
+		Rebuild: func([]difc.FilteredItemDetail) (any, error) { return nil, conversionErr },
+	}
+	result, err = RunPipelineResponse(t.Context(), in, pre, "response")
+	require.ErrorIs(t, err, conversionErr)
+	assert.False(t, result.LabelingFailed)
+	assert.Nil(t, result.Accumulate)
+}
+
+func TestRunPipelineResponse_UsesAccessibleItemsOnRelease(t *testing.T) {
 	agent := difc.NewAgentLabels("test-agent")
 	agent.AddIntegrityTags([]difc.Tag{"approved"})
 	accessible := difc.NewLabeledResource("accessible")
@@ -628,15 +650,19 @@ func TestRunPipelinePhase5ThenPhase6_UsesAccessibleItems(t *testing.T) {
 		AgentLabels: agent,
 		Operation:   difc.OperationRead,
 	}
-	evaluator := difc.NewEvaluatorWithMode(difc.EnforcementPropagate).
-		WithSecrecyPropagationMax("private:allowed")
+	in := newPipelineInput(&pipelineGuard{labelResponseData: collection}, difc.OperationRead, difc.EnforcementPropagate)
+	in.Evaluator = in.Evaluator.WithSecrecyPropagationMax("private:allowed")
 
-	filterResult, err := RunPipelinePhase5(evaluator, pre, collection, difc.EnforcementPropagate)
+	response, err := RunPipelineResponse(t.Context(), in, pre, "response")
 	require.NoError(t, err)
+	assert.Same(t, collection, response.LabeledData)
+	filterResult := response.FilterResult
+	require.NotNil(t, filterResult)
 	require.NotNil(t, filterResult.Filtered)
 	assert.Equal(t, 1, filterResult.Filtered.GetFilteredCount())
+	assert.Empty(t, agent.GetSecrecyTags())
 
-	RunPipelinePhase6(pre, filterResult.Filtered, difc.EnforcementPropagate)
+	response.Accumulate()
 
 	assert.ElementsMatch(t, []difc.Tag{"approved"}, agent.GetIntegrityTags())
 	assert.ElementsMatch(t, []difc.Tag{"private:allowed"}, agent.GetSecrecyTags())
