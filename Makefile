@@ -103,9 +103,12 @@ agent-finished:
 		AWMG_SKIP_CREDENTIAL_TESTS=1 $(MAKE) agent-finished-checks
 
 agent-finished-checks:
-	@test "$$AWMG_SKIP_CREDENTIAL_TESTS" = 1 && \
-		test -z "$${GITHUB_MCP_SERVER_TOKEN+x}$${GITHUB_TOKEN+x}$${GH_TOKEN+x}$${GITHUB_PERSONAL_ACCESS_TOKEN+x}$${TAVILY_API_KEY+x}" || \
-		{ echo "Credential isolation required; use make agent-finished"; exit 1; }
+ifneq ($(AWMG_SKIP_CREDENTIAL_TESTS),1)
+	$(error Credential isolation required; use make agent-finished)
+endif
+ifneq ($(filter-out undefined,$(origin GITHUB_MCP_SERVER_TOKEN) $(origin GITHUB_TOKEN) $(origin GH_TOKEN) $(origin GITHUB_PERSONAL_ACCESS_TOKEN) $(origin GH_ENTERPRISE_TOKEN) $(origin GITHUB_ENTERPRISE_TOKEN) $(origin TAVILY_API_KEY)),)
+	$(error Credential isolation required; use make agent-finished)
+endif
 	@echo "Running agent-finished checks..."
 	@echo ""
 	@go mod tidy
