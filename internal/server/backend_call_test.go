@@ -21,7 +21,7 @@ func TestFailCall(t *testing.T) {
 			result, data, err := failCall(&status, code, cause)
 
 			assert.Equal(t, code, status)
-			assert.ErrorIs(t, err, cause)
+			require.ErrorIs(t, err, cause)
 			assert.Nil(t, data)
 			require.NotNil(t, result)
 			assert.True(t, result.IsError)
