@@ -68,21 +68,20 @@ func (us *UnifiedServer) callBackendPrompt(ctx context.Context, serverID, prompt
 		return nil, err
 	}
 
-	response, err := guard.RunPipelineResponse(ctx, pipelineIn, pre, backendResult)
-	if err != nil {
-		if response.LabelingFailed {
-			return nil, fmt.Errorf("response labeling failed: %w", err)
-		}
-		return nil, fmt.Errorf("failed to convert labeled data: %w", err)
+	filterResult, labelErr, filterErr := guard.RunPipelineResponse(ctx, pipelineIn, pre, backendResult)
+	if labelErr != nil {
+		return nil, fmt.Errorf("response labeling failed: %w", labelErr)
 	}
-	filterResult := response.FilterResult
+	if filterErr != nil {
+		return nil, fmt.Errorf("failed to convert labeled data: %w", filterErr)
+	}
 	if filterResult.Blocked {
 		logUnified.Printf("callBackendPrompt: response blocked by DIFC filter: serverID=%s, promptName=%s", serverID, promptName)
 		return nil, fmt.Errorf("DIFC policy violation: prompt response contains data that is not accessible to this agent")
 	}
 
 	finalResult := backendResult
-	if labeledData := response.LabeledData; labeledData != nil {
+	if labeledData := filterResult.Labeled; labeledData != nil {
 		finalResult = filterResult.FinalResult
 		if _, ok := labeledData.(*difc.CollectionLabeledData); ok {
 			resultMap, mapOK := backendResult.(map[string]interface{})
@@ -107,7 +106,7 @@ func (us *UnifiedServer) callBackendPrompt(ctx context.Context, serverID, prompt
 		return nil, err
 	}
 
-	response.Accumulate()
+	filterResult.Accumulate()
 
 	resultJSON, err := json.Marshal(finalResult)
 	if err != nil {

@@ -472,13 +472,13 @@ func (h *proxyHandler) handleWithDIFC(w http.ResponseWriter, r *http.Request, pa
 		return
 	}
 
-	response, err := guard.RunPipelineResponse(ctx, pipelineIn, pre, responseData)
-	if err != nil && response.LabelingFailed {
+	filterResult, labelErr, filterErr := guard.RunPipelineResponse(ctx, pipelineIn, pre, responseData)
+	if labelErr != nil {
 		if s.enclave != nil {
 			writeEnclaveDenied(w)
 			return
 		}
-		logHandler.Printf("[DIFC] Phase 4 failed: %v", err)
+		logHandler.Printf("[DIFC] Phase 4 failed: %v", labelErr)
 		// On labeling failure, fall back to coarse-grained result
 		if pre.EvalResult.IsAllowed() {
 			h.passthroughCoarseAllowed(w, r, pre, resp, respBody)
@@ -488,8 +488,8 @@ func (h *proxyHandler) handleWithDIFC(w http.ResponseWriter, r *http.Request, pa
 		return
 	}
 
-	if err != nil {
-		logHandler.Printf("[DIFC] Phase 5 ToResult failed: %v", err)
+	if filterErr != nil {
+		logHandler.Printf("[DIFC] Phase 5 ToResult failed: %v", filterErr)
 		if s.enclave != nil {
 			writeEnclaveDenied(w)
 			return
@@ -500,8 +500,7 @@ func (h *proxyHandler) handleWithDIFC(w http.ResponseWriter, r *http.Request, pa
 
 	var finalData interface{}
 	var useOriginalBody bool // GraphQL responses need original format preserved
-	filterResult := response.FilterResult
-	if labeledData := response.LabeledData; labeledData != nil {
+	if labeledData := filterResult.Labeled; labeledData != nil {
 		if filtered := filterResult.Filtered; filtered != nil {
 
 			logHandler.Printf("[DIFC] Phase 5: %d/%d items accessible",
@@ -558,7 +557,8 @@ func (h *proxyHandler) handleWithDIFC(w http.ResponseWriter, r *http.Request, pa
 		}
 	}
 
-	response.Accumulate()
+	// **Phase 6: Label accumulation (propagate mode)**
+	filterResult.Accumulate()
 
 	// Write the filtered response
 	if useOriginalBody {

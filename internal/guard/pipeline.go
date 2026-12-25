@@ -193,36 +193,6 @@ func RunPipelinePrePhases(ctx context.Context, in PipelineInput) (context.Contex
 	}, nil
 }
 
-// PipelineResponse holds the response phases' results. Call Accumulate only
-// after accepting the response, at the caller's normal release point.
-type PipelineResponse struct {
-	LabeledData    difc.LabeledData
-	FilterResult   *difc.FilterResult
-	Accumulate     func()
-	LabelingFailed bool
-}
-
-// RunPipelineResponse labels and filters a response, deferring Phase 6 until
-// release. Errors are returned unchanged; LabelingFailed distinguishes Phase 4
-// failures from Phase 5 conversion errors for caller-specific error handling.
-func RunPipelineResponse(ctx context.Context, in PipelineInput, pre *PipelinePreResult, data any) (PipelineResponse, error) {
-	labeled, err := RunPipelinePhase4(ctx, in, pre, data)
-	if err != nil {
-		return PipelineResponse{LabelingFailed: true}, err
-	}
-	mode := in.EnforcementMode
-	filter, err := RunPipelinePhase5(in.Evaluator, pre, labeled, mode)
-	if err != nil {
-		return PipelineResponse{LabeledData: labeled}, err
-	}
-	labels := Phase6LabeledData(filter.Filtered, labeled)
-	return PipelineResponse{
-		LabeledData:  labeled,
-		FilterResult: filter,
-		Accumulate:   func() { RunPipelinePhase6(pre, labels, mode) },
-	}, nil
-}
-
 // RunPipelinePhase4 executes Phase 4 of the DIFC pipeline: guard labels the response.
 //
 // When ShouldCallLabelResponse returns false for the given operation and enforcement mode,
@@ -247,6 +217,34 @@ func RunPipelinePhase4(ctx context.Context, in PipelineInput, pre *PipelinePreRe
 	}
 	logPipeline.Printf("[DIFC] Phase 4: LabelResponse completed, hasLabeledData=%v", labeledData != nil)
 	return labeledData, nil
+}
+
+// PipelineResponse holds the filtered response and its pending label update.
+// Call Accumulate only after the caller's response checks permit release.
+type PipelineResponse struct {
+	*difc.FilterResult
+	Labeled    difc.LabeledData
+	Accumulate func()
+}
+
+// RunPipelineResponse runs phases 4 and 5 and prepares phase 6. Only labeling
+// failures can trigger the proxy's coarse fallback, so errors are kept separate.
+func RunPipelineResponse(ctx context.Context, in PipelineInput, pre *PipelinePreResult, data any) (response *PipelineResponse, labelErr, filterErr error) {
+	labeled, err := RunPipelinePhase4(ctx, in, pre, data)
+	if err != nil {
+		return nil, err, nil
+	}
+	mode := in.EnforcementMode
+	result, err := RunPipelinePhase5(in.Evaluator, pre, labeled, mode)
+	if err != nil {
+		return nil, nil, err
+	}
+	labels := Phase6LabeledData(result.Filtered, labeled)
+	return &PipelineResponse{
+		FilterResult: result,
+		Labeled:      labeled,
+		Accumulate:   func() { RunPipelinePhase6(pre, labels, mode) },
+	}, nil, nil
 }
 
 // RunPipelinePhase5 executes Phase 5 of the DIFC pipeline: fine-grained filtering

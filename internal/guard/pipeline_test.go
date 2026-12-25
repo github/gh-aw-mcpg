@@ -609,31 +609,30 @@ func TestRunPipelinePhase6_IntersectsCollectionIntegrity(t *testing.T) {
 	}
 }
 
-func TestRunPipelineResponse_Errors(t *testing.T) {
-	labelErr := errors.New("label failed")
-	conversionErr := errors.New("conversion failed")
-	g := &pipelineGuard{labelResponseErr: labelErr}
+func TestRunPipelineResponse_SeparatesFailures(t *testing.T) {
+	cause := errors.New("response failure")
+	g := &pipelineGuard{labelResponseErr: cause}
 	in := newPipelineInput(g, difc.OperationRead, difc.EnforcementFilter)
-	pre := &PipelinePreResult{Operation: difc.OperationRead, AgentLabels: difc.NewAgentLabels("test-agent")}
+	pre := &PipelinePreResult{AgentLabels: difc.NewAgentLabels("test-agent"), Operation: difc.OperationRead}
 
-	result, err := RunPipelineResponse(t.Context(), in, pre, "response")
-	require.ErrorIs(t, err, labelErr)
-	assert.Same(t, labelErr, errors.Unwrap(err))
-	assert.True(t, result.LabelingFailed)
-	assert.Nil(t, result.Accumulate)
+	result, labelErr, filterErr := RunPipelineResponse(t.Context(), in, pre, "response")
+	require.ErrorIs(t, labelErr, cause)
+	assert.Same(t, cause, errors.Unwrap(labelErr))
+	require.NoError(t, filterErr)
+	assert.Nil(t, result)
 
 	g.labelResponseErr = nil
 	g.labelResponseData = &difc.CollectionLabeledData{
-		Rebuild: func([]difc.FilteredItemDetail) (any, error) { return nil, conversionErr },
+		Rebuild: func([]difc.FilteredItemDetail) (any, error) { return nil, cause },
 	}
-	result, err = RunPipelineResponse(t.Context(), in, pre, "response")
-	require.ErrorIs(t, err, conversionErr)
-	assert.Same(t, conversionErr, err)
-	assert.False(t, result.LabelingFailed)
-	assert.Nil(t, result.Accumulate)
+	result, labelErr, filterErr = RunPipelineResponse(t.Context(), in, pre, "response")
+	require.NoError(t, labelErr)
+	require.ErrorIs(t, filterErr, cause)
+	assert.Same(t, cause, filterErr)
+	assert.Nil(t, result)
 }
 
-func TestRunPipelineResponse_UsesAccessibleItemsOnRelease(t *testing.T) {
+func TestRunPipelineResponse_DefersAccumulationOfAccessibleItems(t *testing.T) {
 	agent := difc.NewAgentLabels("test-agent")
 	agent.AddIntegrityTags([]difc.Tag{"approved"})
 	accessible := difc.NewLabeledResource("accessible")
@@ -655,16 +654,15 @@ func TestRunPipelineResponse_UsesAccessibleItemsOnRelease(t *testing.T) {
 	in := newPipelineInput(&pipelineGuard{labelResponseData: collection}, difc.OperationRead, difc.EnforcementPropagate)
 	in.Evaluator = in.Evaluator.WithSecrecyPropagationMax("private:allowed")
 
-	response, err := RunPipelineResponse(t.Context(), in, pre, "response")
-	require.NoError(t, err)
-	assert.Same(t, collection, response.LabeledData)
-	filterResult := response.FilterResult
-	require.NotNil(t, filterResult)
+	filterResult, labelErr, filterErr := RunPipelineResponse(t.Context(), in, pre, "response")
+	require.NoError(t, labelErr)
+	require.NoError(t, filterErr)
+	require.Same(t, collection, filterResult.Labeled)
 	require.NotNil(t, filterResult.Filtered)
 	assert.Equal(t, 1, filterResult.Filtered.GetFilteredCount())
 	assert.Empty(t, agent.GetSecrecyTags())
 
-	response.Accumulate()
+	filterResult.Accumulate()
 
 	assert.ElementsMatch(t, []difc.Tag{"approved"}, agent.GetIntegrityTags())
 	assert.ElementsMatch(t, []difc.Tag{"private:allowed"}, agent.GetSecrecyTags())

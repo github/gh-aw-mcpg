@@ -109,9 +109,9 @@ func checkCoarseResponseAccess(ctx context.Context, serverID, toolName string, p
 	if pre.EvalResult.IsAllowed() {
 		return nil
 	}
-	denied, err := guard.CoarseDenialError(pre)
+	denied, detailedErr := guard.CoarseDenialError(pre)
 	logCoarseDIFCDenial(ctx, serverID, toolName, denied)
-	return err
+	return detailedErr
 }
 
 func logCoarseDIFCDenial(ctx context.Context, serverID, toolName string, denied *guard.PipelineAccessDenied) {
