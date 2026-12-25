@@ -472,14 +472,13 @@ func (h *proxyHandler) handleWithDIFC(w http.ResponseWriter, r *http.Request, pa
 		return
 	}
 
-	// **Phase 4: Guard labels the response**
-	labeledData, err := guard.RunPipelinePhase4(ctx, pipelineIn, pre, responseData)
-	if err != nil {
+	filterResult, labelErr, filterErr := guard.RunPipelineResponse(ctx, pipelineIn, pre, responseData)
+	if labelErr != nil {
 		if s.enclave != nil {
 			writeEnclaveDenied(w)
 			return
 		}
-		logHandler.Printf("[DIFC] Phase 4 failed: %v", err)
+		logHandler.Printf("[DIFC] Phase 4 failed: %v", labelErr)
 		// On labeling failure, fall back to coarse-grained result
 		if pre.EvalResult.IsAllowed() {
 			h.passthroughCoarseAllowed(w, r, pre, resp, respBody)
@@ -489,12 +488,8 @@ func (h *proxyHandler) handleWithDIFC(w http.ResponseWriter, r *http.Request, pa
 		return
 	}
 
-	// **Phase 5: Fine-grained filtering**
-	var finalData interface{}
-	var useOriginalBody bool // GraphQL responses need original format preserved
-	filterResult, err := guard.RunPipelinePhase5(pipelineIn.Evaluator, pre, labeledData, s.Mode)
-	if err != nil {
-		logHandler.Printf("[DIFC] Phase 5 ToResult failed: %v", err)
+	if filterErr != nil {
+		logHandler.Printf("[DIFC] Phase 5 ToResult failed: %v", filterErr)
 		if s.enclave != nil {
 			writeEnclaveDenied(w)
 			return
@@ -503,7 +498,9 @@ func (h *proxyHandler) handleWithDIFC(w http.ResponseWriter, r *http.Request, pa
 		return
 	}
 
-	if labeledData != nil {
+	var finalData interface{}
+	var useOriginalBody bool // GraphQL responses need original format preserved
+	if labeledData := filterResult.Labeled; labeledData != nil {
 		if filtered := filterResult.Filtered; filtered != nil {
 
 			logHandler.Printf("[DIFC] Phase 5: %d/%d items accessible",
@@ -561,8 +558,7 @@ func (h *proxyHandler) handleWithDIFC(w http.ResponseWriter, r *http.Request, pa
 	}
 
 	// **Phase 6: Label accumulation (propagate mode)**
-	phase6Data := guard.Phase6LabeledData(filterResult.Filtered, labeledData)
-	guard.RunPipelinePhase6(pre, phase6Data, s.Mode)
+	filterResult.Accumulate()
 
 	// Write the filtered response
 	if useOriginalBody {
