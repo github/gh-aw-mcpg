@@ -631,7 +631,18 @@ func TestCallBackendTool_SecurityAlertUpdateWithheldResponseIsDistinct(t *testin
 			labels := difc.NewLabeledResource("private alert")
 			labels.Secrecy.Label.Add(difc.Tag("private:restricted/repo"))
 			g := &difcTestGuard{
-				name:                "security-alert-withheld-" + mode,
+				name: "security-alert-withheld-" + mode,
+				labelAgentResult: &guard.LabelAgentResult{
+					Agent: guard.AgentLabelsPayload{
+						Secrecy:   []string{},
+						Integrity: []string{},
+					},
+					DIFCMode: mode,
+					NormalizedPolicy: map[string]interface{}{
+						"scope_kind":    "all",
+						"min-integrity": "none",
+					},
+				},
 				labelResourceResult: difc.NewLabeledResource("repository"),
 				labelResourceOp:     difc.OperationWrite,
 				labelResponseResult: &difc.CollectionLabeledData{
