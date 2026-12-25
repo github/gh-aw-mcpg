@@ -362,7 +362,10 @@ pub mod scope_names {
 pub mod field_names {
     pub const OWNER: &str = "owner";
     pub const REPO: &str = "repo";
+    pub const LEVEL: &str = "level";
+    pub const ORGANIZATION: &str = "organization";
     pub const ORGANIZATION_NAME: &str = "organization_name";
+    pub const ENTERPRISE: &str = "enterprise";
     pub const ISSUE_NUMBER: &str = "issue_number";
     pub const PULL_NUMBER: &str = "pull_number";
     pub const PULL_NUMBER_CAMEL: &str = "pullNumber";
@@ -479,9 +482,12 @@ pub const URL_FALLBACK_FIELDS: &[&str] = &["repository_url", "html_url", "url"];
 pub const ORG_FIELD_ALIASES: &[&str] = &[
     "org",
     "org_name",
-    "organization",
+    field_names::ORGANIZATION,
     field_names::ORGANIZATION_NAME,
 ];
+
+/// Enterprise identifiers accepted by governance tools, in lookup order.
+pub const ENTERPRISE_FIELD_ALIASES: &[&str] = &[field_names::ENTERPRISE, "enterprise_name"];
 
 /// Buffer size constants for backend calls
 pub const SMALL_BUFFER_SIZE: usize = 256 * 1024; // 256KB

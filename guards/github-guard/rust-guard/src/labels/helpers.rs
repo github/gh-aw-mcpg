@@ -11,7 +11,8 @@ use serde_json::Value;
 use super::backend::GithubMcpCallback;
 use super::constants::{
     field_names, label_constants, matches_any_ci, method_values, scope_names, tool_names,
-    AuthorAssociation, UNKNOWN_LABEL_FALLBACK, URL_FALLBACK_FIELDS,
+    AuthorAssociation, ENTERPRISE_FIELD_ALIASES, ORG_FIELD_ALIASES, UNKNOWN_LABEL_FALLBACK,
+    URL_FALLBACK_FIELDS,
 };
 
 /// Ensures the endorsement gateway-mode warning is emitted at most once per process lifetime.
@@ -1222,6 +1223,15 @@ pub(crate) fn get_first_non_empty_field<'a>(tool_args: &'a Value, fields: &[&str
         .map(|field_name| get_str_or(tool_args, field_name, ""))
         .find(|value| !value.is_empty())
         .unwrap_or("")
+}
+
+/// Return the explicit governance target, or an empty string for repository fallback.
+pub(crate) fn governance_target_scope(tool_args: &Value) -> &str {
+    match get_str_or(tool_args, field_names::LEVEL, "") {
+        field_names::ORGANIZATION => get_first_non_empty_field(tool_args, ORG_FIELD_ALIASES),
+        field_names::ENTERPRISE => get_first_non_empty_field(tool_args, ENTERPRISE_FIELD_ALIASES),
+        _ => "",
+    }
 }
 
 /// Extract a nested string field (e.g., user.login) from a JSON value
