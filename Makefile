@@ -99,7 +99,8 @@ test-container-proxy:
 # Run format, build, lint, and all tests (for agents before completion)
 .PHONY: agent-finished-checks
 agent-finished:
-	@env -u GITHUB_MCP_SERVER_TOKEN -u GITHUB_TOKEN -u GH_TOKEN -u GITHUB_PERSONAL_ACCESS_TOKEN -u TAVILY_API_KEY \
+	@env -u GITHUB_MCP_SERVER_TOKEN -u GITHUB_TOKEN -u GH_TOKEN -u GITHUB_PERSONAL_ACCESS_TOKEN \
+		-u GH_ENTERPRISE_TOKEN -u GITHUB_ENTERPRISE_TOKEN -u TAVILY_API_KEY \
 		AWMG_SKIP_CREDENTIAL_TESTS=1 $(MAKE) agent-finished-checks
 
 agent-finished-checks:
