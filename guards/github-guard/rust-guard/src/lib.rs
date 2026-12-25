@@ -18,6 +18,7 @@ use labels::constants::policy_integrity;
 use labels::constants::scope_names;
 use labels::constants::tool_names;
 use labels::constants::ORG_FIELD_ALIASES;
+use labels::helpers::governance_target_scope;
 use labels::{
     blocked_integrity, extract_repo_id, extract_repo_info_from_search_query,
     get_first_non_empty_field, get_str_or, MinIntegrity, PolicyContext, PolicyScopeEntry,
@@ -598,17 +599,12 @@ fn infer_scope_for_baseline<'a>(
         | tool_names::CUSTOM_PROPERTIES_READ
         | tool_names::CUSTOM_PROPERTIES_WRITE
         | tool_names::CREATE_REPOSITORY_RULESET => {
-            let scope_field = match tool_args.get("level").and_then(Value::as_str) {
-                Some("organization") => "org",
-                Some("enterprise") => "enterprise",
-                _ => return Cow::Borrowed(repo_id),
-            };
-            tool_args
-                .get(scope_field)
-                .and_then(Value::as_str)
-                .filter(|value| !value.is_empty())
-                .map(|value| Cow::Owned(value.to_string()))
-                .unwrap_or_else(|| Cow::Borrowed(repo_id))
+            let scope = governance_target_scope(tool_args);
+            if scope.is_empty() {
+                Cow::Borrowed(repo_id)
+            } else {
+                Cow::Owned(scope.to_string())
+            }
         }
         tool_names::SEARCH_CODE
         | tool_names::SEARCH_CODE_FF_FIELDS_PARAM
@@ -2246,6 +2242,40 @@ mod tests {
                 ),
                 "github-enterprise",
                 "{tool} should infer enterprise scope"
+            );
+        }
+    }
+
+    #[test]
+    fn infer_scope_for_baseline_preserves_governance_aliases() {
+        let ctx = PolicyContext::default();
+        let tool = tool_names::CUSTOM_PROPERTIES_READ;
+        for (args, scope) in [
+            (
+                json!({"level": "organization", "organization_name": "github"}),
+                "github",
+            ),
+            (
+                json!({"level": "organization", "org": "", "organization_name": "github"}),
+                "github",
+            ),
+            (
+                json!({"level": "enterprise", "enterprise_name": "ent"}),
+                "ent",
+            ),
+        ] {
+            assert_eq!(infer_scope_for_baseline(tool, &args, ""), scope);
+            let output = build_label_resource_output(
+                &LabelResourceInput {
+                    tool_name: tool.to_string(),
+                    tool_args: args,
+                },
+                &ctx,
+            );
+            assert_eq!(&*output.resource.secrecy, &[format!("private:{scope}")]);
+            assert_eq!(
+                &*output.resource.integrity,
+                labels::writer_integrity(scope, &ctx)
             );
         }
     }

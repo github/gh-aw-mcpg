@@ -16,11 +16,12 @@ use super::helpers::{
     apply_pr_repo_floor, author_association_floor_from_str, blocked_integrity,
     elevate_via_collaborator_permission, ensure_integrity_baseline, extract_number_as_string,
     extract_pull_number, extract_repo_info_from_search_query, file_content_integrity,
-    format_repo_id, get_first_non_empty_field, get_str_or, is_any_trusted_actor, is_blocked_user,
-    is_default_branch_commit_context, max_integrity, merged_integrity, none_integrity,
-    org_advisory_integrity_scope, policy_private_scope_label, private_scope_label,
-    private_user_label, project_github_label, raise_integrity_to, reader_integrity, short_sha,
-    split_repo_id, writer_integrity, MinIntegrity, PolicyContext, ScopeKind,
+    format_repo_id, get_first_non_empty_field, get_str_or, governance_target_scope,
+    is_any_trusted_actor, is_blocked_user, is_default_branch_commit_context, max_integrity,
+    merged_integrity, none_integrity, org_advisory_integrity_scope, policy_private_scope_label,
+    private_scope_label, private_user_label, project_github_label, raise_integrity_to,
+    reader_integrity, short_sha, split_repo_id, writer_integrity, MinIntegrity, PolicyContext,
+    ScopeKind,
 };
 use std::borrow::Cow;
 
@@ -134,11 +135,7 @@ fn apply_governance_labels<'a>(
     baseline_scope: Cow<'a, str>,
     ctx: &PolicyContext,
 ) -> GovernanceLabels<'a> {
-    let scope = match get_str_or(tool_args, "level", "") {
-        "organization" => get_first_non_empty_field(tool_args, ORG_FIELD_ALIASES),
-        "enterprise" => get_first_non_empty_field(tool_args, &["enterprise", "enterprise_name"]),
-        _ => "",
-    };
+    let scope = governance_target_scope(tool_args);
 
     let mut baseline_scope = baseline_scope;
     let (secrecy, integrity) = if scope.is_empty() {
