@@ -2263,20 +2263,81 @@ mod tests {
                 json!({"level": "enterprise", "enterprise_name": "ent"}),
                 "ent",
             ),
+            (
+                json!({
+                    "level": "organization",
+                    "organization_name": "github",
+                    "owner": "octocat",
+                    "repo": "hello-world"
+                }),
+                "github",
+            ),
+            (
+                json!({"owner": "octocat", "repo": "hello-world"}),
+                "octocat/hello-world",
+            ),
+            (
+                json!({"level": "organization", "owner": "octocat", "repo": "hello-world"}),
+                "octocat/hello-world",
+            ),
+            (
+                json!({"level": "enterprise", "owner": "octocat", "repo": "hello-world"}),
+                "octocat/hello-world",
+            ),
         ] {
-            assert_eq!(infer_scope_for_baseline(tool, &args, ""), scope);
-            let output = build_label_resource_output(
-                &LabelResourceInput {
+            let repo_id = extract_repo_id(&args);
+            let _guard = labels::backend::cache_repo_visibility_for_tests(&repo_id, true);
+            for tool in [
+                tool_names::REPOSITORY_RULESET_READ,
+                tool,
+                tool_names::CUSTOM_PROPERTIES_WRITE,
+                tool_names::CREATE_REPOSITORY_RULESET,
+            ] {
+                assert_eq!(
+                    infer_scope_for_baseline(tool, &args, &repo_id),
+                    scope,
+                    "{tool} baseline"
+                );
+                let output = build_label_resource_output(
+                    &LabelResourceInput {
+                        tool_name: tool.to_string(),
+                        tool_args: args.clone(),
+                    },
+                    &ctx,
+                );
+                assert_eq!(
+                    &*output.resource.secrecy,
+                    &[format!("private:{scope}")],
+                    "{tool} resource secrecy"
+                );
+                assert_eq!(
+                    &*output.resource.integrity,
+                    labels::writer_integrity(scope, &ctx),
+                    "{tool} resource integrity"
+                );
+
+                let input = LabelResponseInput {
                     tool_name: tool.to_string(),
-                    tool_args: args,
-                },
-                &ctx,
-            );
-            assert_eq!(&*output.resource.secrecy, &[format!("private:{scope}")]);
-            assert_eq!(
-                &*output.resource.integrity,
-                labels::writer_integrity(scope, &ctx)
-            );
+                    tool_args: args.clone(),
+                    tool_result: json!({"id": 1}),
+                };
+                let mut items = Vec::new();
+                assert!(matches!(
+                    apply_singleton_fallback_if_needed(&input, &ctx, &mut items),
+                    FallbackAction::ContinueProcessing
+                ));
+                assert_eq!(items.len(), 1, "{tool} singleton count");
+                assert_eq!(
+                    &*items[0].labels.secrecy,
+                    &[format!("private:{scope}")],
+                    "{tool} singleton secrecy"
+                );
+                assert_eq!(
+                    &*items[0].labels.integrity,
+                    labels::writer_integrity(scope, &ctx),
+                    "{tool} singleton integrity"
+                );
+            }
         }
     }
 
