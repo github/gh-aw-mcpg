@@ -50,7 +50,6 @@ func (us *UnifiedServer) callBackendPrompt(ctx context.Context, serverID, prompt
 
 	enforcementMode := pipelineIn.EnforcementMode
 	logUnified.Printf("callBackendPrompt: guard initialized: serverID=%s, enforcementMode=%v", serverID, enforcementMode)
-	requestEvaluator := pipelineIn.Evaluator
 	ctx, pre, err := guard.RunPipelinePrePhases(ctx, pipelineIn)
 	if err != nil {
 		if denied, detailedErr := guard.HandlePrePhaseError(err); denied != nil {
@@ -69,13 +68,12 @@ func (us *UnifiedServer) callBackendPrompt(ctx context.Context, serverID, prompt
 		return nil, err
 	}
 
-	labeledData, err := guard.RunPipelinePhase4(ctx, pipelineIn, pre, backendResult)
-	if err != nil {
-		return nil, fmt.Errorf("response labeling failed: %w", err)
+	filterResult, labelErr, filterErr := guard.RunPipelineResponse(ctx, pipelineIn, pre, backendResult)
+	if labelErr != nil {
+		return nil, fmt.Errorf("response labeling failed: %w", labelErr)
 	}
-	filterResult, err := guard.RunPipelinePhase5(requestEvaluator, pre, labeledData, enforcementMode)
-	if err != nil {
-		return nil, fmt.Errorf("failed to convert labeled data: %w", err)
+	if filterErr != nil {
+		return nil, fmt.Errorf("failed to convert labeled data: %w", filterErr)
 	}
 	if filterResult.Blocked {
 		logUnified.Printf("callBackendPrompt: response blocked by DIFC filter: serverID=%s, promptName=%s", serverID, promptName)
@@ -83,7 +81,7 @@ func (us *UnifiedServer) callBackendPrompt(ctx context.Context, serverID, prompt
 	}
 
 	finalResult := backendResult
-	if labeledData != nil {
+	if labeledData := filterResult.Labeled; labeledData != nil {
 		finalResult = filterResult.FinalResult
 		if _, ok := labeledData.(*difc.CollectionLabeledData); ok {
 			resultMap, mapOK := backendResult.(map[string]interface{})
@@ -104,14 +102,11 @@ func (us *UnifiedServer) callBackendPrompt(ctx context.Context, serverID, prompt
 			filteredMap["messages"] = filterResult.FinalResult
 			finalResult = filteredMap
 		}
-	} else if !pre.EvalResult.IsAllowed() {
-		denied, detailedErr := guard.CoarseDenialError(pre)
-		logCoarseDIFCDenial(ctx, serverID, promptName, denied)
-		return nil, detailedErr
+	} else if err := checkCoarseResponseAccess(ctx, serverID, promptName, pre); err != nil {
+		return nil, err
 	}
 
-	phase6Data := guard.Phase6LabeledData(filterResult.Filtered, labeledData)
-	guard.RunPipelinePhase6(pre, phase6Data, enforcementMode)
+	filterResult.Accumulate()
 
 	resultJSON, err := json.Marshal(finalResult)
 	if err != nil {
