@@ -2,13 +2,33 @@ package server
 
 import (
 	"context"
+	"errors"
+	"net/http"
 	"testing"
 	"time"
 
 	"github.com/github/gh-aw-mcpg/internal/config"
+	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestFailCall(t *testing.T) {
+	for _, code := range []int{http.StatusForbidden, http.StatusTooManyRequests, http.StatusInternalServerError} {
+		t.Run(http.StatusText(code), func(t *testing.T) {
+			status := http.StatusOK
+			cause := errors.New("tool call failed")
+			result, data, err := failCall(&status, code, cause)
+
+			assert.Equal(t, code, status)
+			require.ErrorIs(t, err, cause)
+			assert.Nil(t, data)
+			require.NotNil(t, result)
+			assert.True(t, result.IsError)
+			assert.Equal(t, []sdk.Content{&sdk.TextContent{Text: cause.Error()}}, result.Content)
+		})
+	}
+}
 
 func TestWithToolTimeout(t *testing.T) {
 	tests := []struct {
