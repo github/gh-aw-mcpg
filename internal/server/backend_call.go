@@ -234,6 +234,10 @@ func (us *UnifiedServer) callBackendTool(ctx context.Context, serverID, toolName
 	// It starts at 200 and is updated to 500 (error), 403 (access denied), or 429 (budget
 	// exhaustion) before each exit.
 	httpStatusCode := 200
+	failCall := func(status int, err error) (*sdk.CallToolResult, any, error) {
+		httpStatusCode = status
+		return mcp.NewErrorCallToolResult(err)
+	}
 	sessionID := us.getSessionID(ctx)
 	release, managedRelease := ctx.Value(resultReleaseKey{}).(*resultRelease)
 	if !managedRelease {
@@ -253,15 +257,13 @@ func (us *UnifiedServer) callBackendTool(ctx context.Context, serverID, toolName
 	}
 	guardianCall, err := us.newGuardianCall(sessionID, serverID, toolName)
 	if err != nil {
-		httpStatusCode = 403
-		return mcp.NewErrorCallToolResult(err)
+		return failCall(403, err)
 	}
 	release.guardian = guardianCall
 	ctx, err = us.authorizeDelegatedToolCall(ctx, serverID, toolName, args)
 	if err != nil {
-		httpStatusCode = 403
 		tracing.RecordSpanError(toolSpan, err, "delegation denied")
-		return mcp.NewErrorCallToolResult(err)
+		return failCall(403, err)
 	}
 	// Resolve the redaction decision after delegation authorization, which is where a
 	// delegated executor acquires the enclave marker, so every log site below (including
@@ -289,10 +291,9 @@ func (us *UnifiedServer) callBackendTool(ctx context.Context, serverID, toolName
 		if !us.agentCanUseTool(agentIdentity, serverID, toolName) {
 			logger.LogWarn("client", "tools/call denied by per-agent policy: agent=%s tool=%q server=%s",
 				util.HashIdentifierForLog(agentIdentity), toolName, serverID)
-			httpStatusCode = 403
 			deniedErr := fmt.Errorf("tool %q on server %q is not permitted for this agent", toolName, serverID)
 			tracing.RecordSpanError(toolSpan, deniedErr, "agent policy denied")
-			return mcp.NewErrorCallToolResult(deniedErr)
+			return failCall(403, deniedErr)
 		}
 
 	}
@@ -301,8 +302,7 @@ func (us *UnifiedServer) callBackendTool(ctx context.Context, serverID, toolName
 	// Multi-agent gateways therefore use an isolated instance per agent/server.
 	g, err := us.guardForSession(ctx, sessionID, serverID)
 	if err != nil {
-		httpStatusCode = 500
-		return mcp.NewErrorCallToolResult(fmt.Errorf("failed to create isolated guard session: %w", err))
+		return failCall(500, fmt.Errorf("failed to create isolated guard session: %w", err))
 	}
 
 	// **Allowed-tools enforcement**: reject calls for tools not in the configured list.
@@ -311,26 +311,20 @@ func (us *UnifiedServer) callBackendTool(ctx context.Context, serverID, toolName
 	if !us.isToolAllowed(serverID, toolName) {
 		logger.LogWarn("client", "tools/call denied: tool=%q not in allowed-tools for server=%s",
 			toolName, serverID)
-		httpStatusCode = 403
 		deniedErr := fmt.Errorf("tool %q is not in the allowed-tools list for this server", toolName)
 		tracing.RecordSpanError(toolSpan, deniedErr, "tool not allowed")
-		return mcp.NewErrorCallToolResult(deniedErr)
+		return failCall(403, deniedErr)
 	}
 
 	// Initialize policy-driven guard session state (label_agent) before first guarded call.
 	pipelineIn, err := us.buildPipelineInput(ctx, sessionID, serverID, toolName, args, g)
 	if err != nil {
-		httpStatusCode = 500
-		return mcp.NewErrorCallToolResult(fmt.Errorf("guard session initialization failed: %w", err))
+		return failCall(500, fmt.Errorf("guard session initialization failed: %w", err))
 	}
 	if err := us.enforceToolCallLimit(sessionID, serverID, toolName); err != nil {
-		httpStatusCode = 429
 		tracing.RecordSpanError(toolSpan, err, "tool call limit reached")
-		return mcp.NewErrorCallToolResult(err)
+		return failCall(429, err)
 	}
-
-	requestEvaluator := pipelineIn.Evaluator
-	enforcementMode := pipelineIn.EnforcementMode
 
 	// **Phases 0–2: Get agent labels, label resource, coarse access check**
 	agentID := pipelineIn.AgentID
@@ -358,12 +352,10 @@ func (us *UnifiedServer) callBackendTool(ctx context.Context, serverID, toolName
 			} else {
 				tracing.RecordSpanError(toolSpan, detailedErr, "access denied: "+deniedReason)
 			}
-			httpStatusCode = 403
-			return mcp.NewErrorCallToolResult(detailedErr)
+			return failCall(403, detailedErr)
 		}
 		logger.LogWarn("difc", "Guard labeling failed: %s", sanitize.RedactErrorForLogIf(err, redactEnclave))
-		httpStatusCode = 500
-		return mcp.NewErrorCallToolResult(fmt.Errorf("guard labeling failed: %w", err))
+		return failCall(500, fmt.Errorf("guard labeling failed: %w", err))
 	}
 	if toolSpan.IsRecording() {
 		toolSpan.AddEvent("difc.pre_phases_complete")
@@ -377,9 +369,8 @@ func (us *UnifiedServer) callBackendTool(ctx context.Context, serverID, toolName
 	if guardianCall != nil {
 		args, err = guardianCall.authorize(ctx, args)
 		if err != nil {
-			httpStatusCode = 403
 			tracing.RecordSpanErrorSafe(toolSpan, err, "Guardian authorization blocked")
-			return mcp.NewErrorCallToolResult(err)
+			return failCall(403, err)
 		}
 		if guardianCall.client.InspectResults() {
 			ctx = mcp.WithSuppressedBackendResponseLogging(ctx)
@@ -398,8 +389,7 @@ func (us *UnifiedServer) callBackendTool(ctx context.Context, serverID, toolName
 	cb := us.getCircuitBreaker(serverID)
 	if err := cb.Allow(); err != nil {
 		tracing.RecordSpanError(execSpan, err, "circuit breaker open")
-		httpStatusCode = 429
-		return mcp.NewErrorCallToolResult(err)
+		return failCall(429, err)
 	}
 
 	if guardianCall != nil {
@@ -418,8 +408,7 @@ func (us *UnifiedServer) callBackendTool(ctx context.Context, serverID, toolName
 		// doesn't stay wedged until probeStrandedTimeout elapses. This does not
 		// touch the consecutive rate-limit counter or state.
 		cb.RecordProbeReleased()
-		httpStatusCode = 500
-		return mcp.NewErrorCallToolResult(err)
+		return failCall(500, err)
 	}
 	if guardianCall != nil {
 		guardianCall.executed = true
@@ -447,26 +436,22 @@ func (us *UnifiedServer) callBackendTool(ctx context.Context, serverID, toolName
 	}
 	cb.RecordSuccess()
 
-	// **Phase 4: Guard labels the response data (for fine-grained filtering)**
-	labeledData, err := guard.RunPipelinePhase4(ctx, pipelineIn, pre, backendResult)
-	if err != nil {
-		logger.LogWarn("difc", "Response labeling failed: %s", sanitize.RedactErrorForLogIf(err, redactEnclave || mcp.BackendResponseLoggingSuppressed(ctx)))
-		return backendResponseError(pre, &httpStatusCode, err, "response labeling failed")
+	filterResult, labelErr, filterErr := guard.RunPipelineResponse(ctx, pipelineIn, pre, backendResult)
+	if labelErr != nil {
+		logger.LogWarn("difc", "Response labeling failed: %s", sanitize.RedactErrorForLogIf(labelErr, redactEnclave || mcp.BackendResponseLoggingSuppressed(ctx)))
+		return backendResponseError(pre, &httpStatusCode, labelErr, "response labeling failed")
+	}
+	if filterErr != nil {
+		return backendResponseError(pre, &httpStatusCode, filterErr, "failed to convert labeled data")
 	}
 
-	// **Phase 5: Reference Monitor performs fine-grained filtering (if applicable)**
 	var finalResult interface{}
-	var difcFiltered *difc.FilteredCollectionLabeledData // tracks items removed in filter/propagate mode
-	filterResult, err := guard.RunPipelinePhase5(requestEvaluator, pre, labeledData, enforcementMode)
-	if err != nil {
-		return backendResponseError(pre, &httpStatusCode, err, "failed to convert labeled data")
-	}
-	if filterResult.Filtered != nil {
-		difcFiltered = filterResult.Filtered
+	difcFiltered := filterResult.Filtered
+	if difcFiltered != nil {
 		logUnified.Printf("[DIFC] Filtered collection: %d/%d items accessible",
 			difcFiltered.GetAccessibleCount(), difcFiltered.TotalCount)
 
-		if pre.ResponseIsRead && (difcFiltered.GetFilteredCount() > 0 || filterResult.Blocked) {
+		if pre.ResponseIsRead && (filterResult.Blocked || difcFiltered.GetFilteredCount() > 0) {
 			return withheldReadResult()
 		}
 
@@ -476,8 +461,7 @@ func (us *UnifiedServer) callBackendTool(ctx context.Context, serverID, toolName
 				difcFiltered.GetFilteredCount(), difcFiltered.TotalCount)
 			blockErr := fmt.Errorf("DIFC policy violation: %d of %d items in response are not accessible to this agent",
 				difcFiltered.GetFilteredCount(), difcFiltered.TotalCount)
-			httpStatusCode = 403
-			return mcp.NewErrorCallToolResult(blockErr)
+			return failCall(403, blockErr)
 		}
 
 		if difcFiltered.GetFilteredCount() > 0 {
@@ -493,13 +477,12 @@ func (us *UnifiedServer) callBackendTool(ctx context.Context, serverID, toolName
 			if IsSingularReadTool(toolName) && difcFiltered.GetAccessibleCount() == 0 && difcFiltered.GetFilteredCount() == 1 {
 				filteredErr := buildDIFCSingleItemFilteredError(ctx, difcFiltered.Filtered[0])
 				logger.LogWarn("difc", "Single item filtered — returning MCP error: %s", sanitize.RedactErrorForLogIf(filteredErr, redactEnclave || mcp.BackendResponseLoggingSuppressed(ctx)))
-				httpStatusCode = 403
-				return mcp.NewErrorCallToolResult(filteredErr)
+				return failCall(403, filteredErr)
 			}
 		}
 	}
 
-	if labeledData != nil {
+	if filterResult.Labeled != nil {
 		finalResult = filterResult.FinalResult
 		if pre.ResponseIsRead && difcFiltered != nil &&
 			difcFiltered.TotalCount == 1 && difcFiltered.GetAccessibleCount() == 1 &&
@@ -508,18 +491,14 @@ func (us *UnifiedServer) callBackendTool(ctx context.Context, serverID, toolName
 		}
 	} else {
 		// No fine-grained labeling - fall back to the coarse result.
-		if !pre.EvalResult.IsAllowed() {
-			denied, detailedErr := guard.CoarseDenialError(pre)
-			logCoarseDIFCDenial(ctx, serverID, toolName, denied)
-			httpStatusCode = 403
-			return mcp.NewErrorCallToolResult(detailedErr)
+		if err := checkCoarseResponseAccess(ctx, serverID, toolName, pre); err != nil {
+			return failCall(403, err)
 		}
 		finalResult = backendResult
 	}
 
 	// **Phase 6: Label accumulation (propagate mode)**
-	phase6Data := guard.Phase6LabeledData(difcFiltered, labeledData)
-	release.labels = func() { guard.RunPipelinePhase6(pre, phase6Data, enforcementMode) }
+	release.labels = filterResult.Accumulate
 
 	// Convert finalResult to SDK CallToolResult format
 	callResult, err := mcp.ConvertToCallToolResult(finalResult)

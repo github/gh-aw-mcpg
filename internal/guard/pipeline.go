@@ -219,6 +219,34 @@ func RunPipelinePhase4(ctx context.Context, in PipelineInput, pre *PipelinePreRe
 	return labeledData, nil
 }
 
+// PipelineResponse holds the filtered response and its pending label update.
+// Call Accumulate only after the caller's response checks permit release.
+type PipelineResponse struct {
+	*difc.FilterResult
+	Labeled    difc.LabeledData
+	Accumulate func()
+}
+
+// RunPipelineResponse runs phases 4 and 5 and prepares phase 6. Only labeling
+// failures can trigger the proxy's coarse fallback, so errors are kept separate.
+func RunPipelineResponse(ctx context.Context, in PipelineInput, pre *PipelinePreResult, data any) (response *PipelineResponse, labelErr, filterErr error) {
+	labeled, err := RunPipelinePhase4(ctx, in, pre, data)
+	if err != nil {
+		return nil, err, nil
+	}
+	mode := in.EnforcementMode
+	result, err := RunPipelinePhase5(in.Evaluator, pre, labeled, mode)
+	if err != nil {
+		return nil, nil, err
+	}
+	labels := Phase6LabeledData(result.Filtered, labeled)
+	return &PipelineResponse{
+		FilterResult: result,
+		Labeled:      labeled,
+		Accumulate:   func() { RunPipelinePhase6(pre, labels, mode) },
+	}, nil, nil
+}
+
 // RunPipelinePhase5 executes Phase 5 of the DIFC pipeline: fine-grained filtering
 // and result conversion using the agent labels and operation from phases 0–2.
 // Callers retain responsibility for handling errors and blocked or filtered responses.

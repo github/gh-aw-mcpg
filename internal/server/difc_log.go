@@ -105,6 +105,15 @@ func buildFilteredItemLogEntry(serverID, toolName string, detail difc.FilteredIt
 	return entry
 }
 
+func checkCoarseResponseAccess(ctx context.Context, serverID, toolName string, pre *guard.PipelinePreResult) error {
+	if pre.EvalResult.IsAllowed() {
+		return nil
+	}
+	denied, detailedErr := guard.CoarseDenialError(pre)
+	logCoarseDIFCDenial(ctx, serverID, toolName, denied)
+	return detailedErr
+}
+
 func logCoarseDIFCDenial(ctx context.Context, serverID, toolName string, denied *guard.PipelineAccessDenied) {
 	logDifcLog.Printf("Logging coarse DIFC denial: serverID=%s, toolName=%s", serverID, toolName)
 	entry := logger.FilteredItemLogEntry{
