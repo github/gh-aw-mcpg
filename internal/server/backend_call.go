@@ -203,12 +203,16 @@ func failCall(httpStatusCode *int, code int, err error) (*sdk.CallToolResult, an
 	return mcp.NewErrorCallToolResult(err)
 }
 
+func withheldReadResult() (*sdk.CallToolResult, any, error) {
+	return mcp.NewTextCallToolResult(securityAlertResponseWithheldMessage, false), nil, nil
+}
+
 // backendResponseError withholds read-response failures without exposing the cause,
 // returning a non-error result and leaving httpStatusCode unchanged. For non-read
 // responses, it sets HTTP 500 and returns an error result wrapping err with message.
 func backendResponseError(pre *guard.PipelinePreResult, httpStatusCode *int, err error, message string) (*sdk.CallToolResult, any, error) {
 	if pre.ResponseIsRead {
-		return mcp.NewTextCallToolResult(securityAlertResponseWithheldMessage, false), nil, nil
+		return withheldReadResult()
 	}
 	return failCall(httpStatusCode, 500, fmt.Errorf("%s: %w", message, err))
 }
@@ -322,9 +326,6 @@ func (us *UnifiedServer) callBackendTool(ctx context.Context, serverID, toolName
 		return failCall(&httpStatusCode, 429, err)
 	}
 
-	requestEvaluator := pipelineIn.Evaluator
-	enforcementMode := pipelineIn.EnforcementMode
-
 	// **Phases 0–2: Get agent labels, label resource, coarse access check**
 	agentID := pipelineIn.AgentID
 	ctx, pre, err := guard.RunPipelinePrePhases(ctx, pipelineIn)
@@ -435,34 +436,27 @@ func (us *UnifiedServer) callBackendTool(ctx context.Context, serverID, toolName
 	}
 	cb.RecordSuccess()
 
-	// **Phase 4: Guard labels the response data (for fine-grained filtering)**
-	labeledData, err := guard.RunPipelinePhase4(ctx, pipelineIn, pre, backendResult)
-	if err != nil {
-		logger.LogWarn("difc", "Response labeling failed: %s", sanitize.RedactErrorForLogIf(err, redactEnclave || mcp.BackendResponseLoggingSuppressed(ctx)))
-		return backendResponseError(pre, &httpStatusCode, err, "response labeling failed")
+	filterResult, labelErr, filterErr := guard.RunPipelineResponse(ctx, pipelineIn, pre, backendResult)
+	if labelErr != nil {
+		logger.LogWarn("difc", "Response labeling failed: %s", sanitize.RedactErrorForLogIf(labelErr, redactEnclave || mcp.BackendResponseLoggingSuppressed(ctx)))
+		return backendResponseError(pre, &httpStatusCode, labelErr, "response labeling failed")
+	}
+	if filterErr != nil {
+		return backendResponseError(pre, &httpStatusCode, filterErr, "failed to convert labeled data")
 	}
 
-	// **Phase 5: Reference Monitor performs fine-grained filtering (if applicable)**
 	var finalResult interface{}
-	var difcFiltered *difc.FilteredCollectionLabeledData // tracks items removed in filter/propagate mode
-	filterResult, err := guard.RunPipelinePhase5(requestEvaluator, pre, labeledData, enforcementMode)
-	if err != nil {
-		return backendResponseError(pre, &httpStatusCode, err, "failed to convert labeled data")
-	}
-	if filterResult.Filtered != nil {
-		difcFiltered = filterResult.Filtered
+	difcFiltered := filterResult.Filtered
+	if difcFiltered != nil {
 		logUnified.Printf("[DIFC] Filtered collection: %d/%d items accessible",
 			difcFiltered.GetAccessibleCount(), difcFiltered.TotalCount)
 
-		if pre.ResponseIsRead && difcFiltered.GetFilteredCount() > 0 {
-			return mcp.NewTextCallToolResult(securityAlertResponseWithheldMessage, false), nil, nil
+		if pre.ResponseIsRead && (filterResult.Blocked || difcFiltered.GetFilteredCount() > 0) {
+			return withheldReadResult()
 		}
 
 		// **Strict mode: block entire response if ANY item is filtered**
 		if filterResult.Blocked {
-			if pre.ResponseIsRead {
-				return mcp.NewTextCallToolResult(securityAlertResponseWithheldMessage, false), nil, nil
-			}
 			logger.LogWarn("difc", "STRICT MODE: Blocking entire response - %d/%d items violate DIFC policy",
 				difcFiltered.GetFilteredCount(), difcFiltered.TotalCount)
 			blockErr := fmt.Errorf("DIFC policy violation: %d of %d items in response are not accessible to this agent",
@@ -488,7 +482,7 @@ func (us *UnifiedServer) callBackendTool(ctx context.Context, serverID, toolName
 		}
 	}
 
-	if labeledData != nil {
+	if filterResult.Labeled != nil {
 		finalResult = filterResult.FinalResult
 		if pre.ResponseIsRead && difcFiltered != nil &&
 			difcFiltered.TotalCount == 1 && difcFiltered.GetAccessibleCount() == 1 &&
@@ -497,17 +491,14 @@ func (us *UnifiedServer) callBackendTool(ctx context.Context, serverID, toolName
 		}
 	} else {
 		// No fine-grained labeling - fall back to the coarse result.
-		if !pre.EvalResult.IsAllowed() {
-			denied, detailedErr := guard.CoarseDenialError(pre)
-			logCoarseDIFCDenial(ctx, serverID, toolName, denied)
-			return failCall(&httpStatusCode, 403, detailedErr)
+		if err := checkCoarseResponseAccess(ctx, serverID, toolName, pre); err != nil {
+			return failCall(&httpStatusCode, 403, err)
 		}
 		finalResult = backendResult
 	}
 
 	// **Phase 6: Label accumulation (propagate mode)**
-	phase6Data := guard.Phase6LabeledData(difcFiltered, labeledData)
-	release.labels = func() { guard.RunPipelinePhase6(pre, phase6Data, enforcementMode) }
+	release.labels = filterResult.Accumulate
 
 	// Convert finalResult to SDK CallToolResult format
 	callResult, err := mcp.ConvertToCallToolResult(finalResult)
