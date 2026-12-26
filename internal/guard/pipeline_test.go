@@ -617,6 +617,7 @@ func TestRunPipelineResponse_SeparatesFailures(t *testing.T) {
 
 	result, labelErr, filterErr := RunPipelineResponse(t.Context(), in, pre, "response")
 	require.ErrorIs(t, labelErr, cause)
+	assert.Same(t, cause, errors.Unwrap(labelErr))
 	require.NoError(t, filterErr)
 	assert.Nil(t, result)
 
@@ -627,6 +628,7 @@ func TestRunPipelineResponse_SeparatesFailures(t *testing.T) {
 	result, labelErr, filterErr = RunPipelineResponse(t.Context(), in, pre, "response")
 	require.NoError(t, labelErr)
 	require.ErrorIs(t, filterErr, cause)
+	assert.Same(t, cause, filterErr)
 	assert.Nil(t, result)
 }
 
