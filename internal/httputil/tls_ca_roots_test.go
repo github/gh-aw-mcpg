@@ -28,6 +28,10 @@ func TestLoadSystemCARoots(t *testing.T) {
 		require.NotNil(t, pool)
 	})
 
+	validCerts := generateMTLSCerts(t, t.TempDir())
+	validCAPEM, err := os.ReadFile(validCerts.caCertPath)
+	require.NoError(t, err)
+
 	invalidTests := []struct {
 		name    string
 		content string
@@ -44,6 +48,26 @@ func TestLoadSystemCARoots(t *testing.T) {
 			name:    "invalid DER certificate body",
 			content: "-----BEGIN CERTIFICATE-----\nbm90IHZhbGlk\n-----END CERTIFICATE-----\n",
 			wantErr: "invalid CA certificate",
+		},
+		{
+			name:    "text glued to BEGIN marker without newline",
+			content: "junk-----BEGIN CERTIFICATE-----\nbm90IHZhbGlk\n-----END CERTIFICATE-----\n",
+			wantErr: "contains invalid PEM data",
+		},
+		{
+			name:    "END marker before BEGIN marker",
+			content: "-----END CERTIFICATE-----\n-----BEGIN CERTIFICATE-----\nbm90IHZhbGlk\n-----END CERTIFICATE-----\n",
+			wantErr: "contains invalid PEM data",
+		},
+		{
+			name:    "second BEGIN marker glued to first block body",
+			content: "-----BEGIN CERTIFICATE-----\nbm90IHZhbGlk-----BEGIN CERTIFICATE-----\n-----END CERTIFICATE-----\n",
+			wantErr: "contains invalid PEM data",
+		},
+		{
+			name:    "stray END marker after valid certificate block",
+			content: string(validCAPEM) + "-----END CERTIFICATE-----\n",
+			wantErr: "contains invalid PEM data",
 		},
 	}
 	for _, tt := range invalidTests {
