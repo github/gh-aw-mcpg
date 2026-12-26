@@ -4,6 +4,10 @@ Quick reference for AI agents working with MCP Gateway (Go-based MCP proxy serve
 
 ## Quick Start
 
+**Agent verification**: Run `make agent-finished` even when live credential use is prohibited. It removes GitHub and Tavily token variables before the build, lint and test steps and skips live credential tests. Do not run `gh auth token` or substitute `make test-all`.
+
+**Repo Assist reporting**: If raw RPC logs are off limits, use confirmed safe-output results for the activity list. Mark unavailable guard-filter counts as “not verified”, not zero. Do not inspect raw payloads to complete the report.
+
 **Install**: `make install` (requires Go; installs golangci-lint and Go dependencies)  
 **Build**: `make build` (builds `awmg` binary)  
 **Test-Integration**: `make test-integration` (run binary integration tests, auto-builds binary if not present)  
