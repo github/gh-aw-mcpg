@@ -621,8 +621,9 @@ func TestCallBackendTool_SecurityAlertUpdateWithheldResponseIsDistinct(t *testin
 		t.Run(mode, func(t *testing.T) {
 			var calls atomic.Int32
 			response := map[string]interface{}{
-				"content": []map[string]interface{}{{"type": "text", "text": `{"number":42,"state":"dismissed"}`}},
-				"isError": false,
+				"content":           []map[string]interface{}{{"type": "text", "text": `{"number":42,"state":"dismissed"}`}},
+				"structuredContent": map[string]interface{}{"number": 42, "state": "dismissed"},
+				"isError":           false,
 			}
 			backend := newBackendWithToolResponseAndCounter(t, "update_code_scanning_alert", response, &calls)
 			defer backend.Close()
@@ -630,7 +631,18 @@ func TestCallBackendTool_SecurityAlertUpdateWithheldResponseIsDistinct(t *testin
 			labels := difc.NewLabeledResource("private alert")
 			labels.Secrecy.Label.Add(difc.Tag("private:restricted/repo"))
 			g := &difcTestGuard{
-				name:                "security-alert-withheld-" + mode,
+				name: "security-alert-withheld-" + mode,
+				labelAgentResult: &guard.LabelAgentResult{
+					Agent: guard.AgentLabelsPayload{
+						Secrecy:   []string{},
+						Integrity: []string{},
+					},
+					DIFCMode: mode,
+					NormalizedPolicy: map[string]interface{}{
+						"scope_kind":    "all",
+						"min-integrity": "none",
+					},
+				},
 				labelResourceResult: difc.NewLabeledResource("repository"),
 				labelResourceOp:     difc.OperationWrite,
 				labelResponseResult: &difc.CollectionLabeledData{
@@ -650,6 +662,7 @@ func TestCallBackendTool_SecurityAlertUpdateWithheldResponseIsDistinct(t *testin
 			require.NoError(t, err)
 			require.NotNil(t, result)
 			assert.False(t, result.IsError)
+			assert.Nil(t, result.StructuredContent)
 			assert.Nil(t, data)
 			require.Len(t, result.Content, 1)
 			assert.Equal(t, securityAlertResponseWithheldMessage, result.Content[0].(*sdk.TextContent).Text)
@@ -676,6 +689,7 @@ func TestBackendResponseError(t *testing.T) {
 			if tc.read {
 				require.NoError(t, err)
 				assert.False(t, result.IsError)
+				assert.Nil(t, result.StructuredContent)
 			} else {
 				require.ErrorIs(t, err, cause)
 				assert.True(t, result.IsError)
