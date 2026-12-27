@@ -69,6 +69,12 @@ func TestRedactedPayloadRenderings(t *testing.T) {
 	assert.NotContains(text, hex.EncodeToString(plain[:])[:16])
 }
 
+func TestPayloadDigestKey(t *testing.T) {
+	key := payloadDigestKey()
+	require.Len(t, key, sha256.Size)
+	assert.Equal(t, key, payloadDigestKey())
+}
+
 func TestKeyedDigest(t *testing.T) {
 	t.Run("same value yields same token and different values differ", func(t *testing.T) {
 		a := KeyedDigest("owner/repo")
