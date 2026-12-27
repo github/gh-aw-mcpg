@@ -3,7 +3,6 @@ package sanitize
 import (
 	"context"
 	"crypto/hmac"
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -13,6 +12,8 @@ import (
 	"strconv"
 	"sync"
 	"sync/atomic"
+
+	"github.com/github/gh-aw-mcpg/internal/util"
 )
 
 // Payload redaction exists for enclave-scoped MCP traffic. An enclave agent is
@@ -61,8 +62,8 @@ var (
 // useless to an artifact reader.
 func payloadDigestKey() []byte {
 	digestKeyOnce.Do(func() {
-		key := make([]byte, sha256.Size)
-		if _, err := rand.Read(key); err != nil {
+		key, err := util.RandomBytes(sha256.Size)
+		if err != nil {
 			// Without a secret key, a digest would be attackable; emit no digest
 			// at all rather than a guessable one.
 			return
