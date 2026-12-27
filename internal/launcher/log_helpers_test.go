@@ -540,25 +540,30 @@ func TestLogHelpersConcurrency(t *testing.T) {
 		Args:    []string{"arg1", "arg2"},
 	}
 
-	// Run multiple log operations concurrently
-	done := make(chan bool)
-	for i := 0; i < 10; i++ {
-		go func(id int) {
-			serverID := fmt.Sprintf("server-%d", id)
-			sessionID := fmt.Sprintf("session-%d", id)
+	const workers = 10
+	output := captureLogOutput(t, func() {
+		// Run multiple log operations concurrently
+		done := make(chan bool)
+		for i := 0; i < workers; i++ {
+			go func(id int) {
+				serverID := fmt.Sprintf("server-%d", id)
+				sessionID := fmt.Sprintf("session-%d", id)
 
-			launcher.logLaunchStart(serverID, sessionID, serverCfg, false)
-			launcher.logLaunchSuccess(serverID, sessionID)
-			done <- true
-		}(i)
-	}
+				launcher.logLaunchStart(serverID, sessionID, serverCfg, false)
+				launcher.logLaunchSuccess(serverID, sessionID)
+				done <- true
+			}(i)
+		}
 
-	// Wait for all goroutines
-	for i := 0; i < 10; i++ {
-		<-done
-	}
+		// Wait for all goroutines
+		for i := 0; i < workers; i++ {
+			<-done
+		}
+	})
 
-	// If we get here without panicking, concurrency is safe
+	// Each goroutine must emit its complete set of lines: none lost or merged
+	assert.Equal(t, workers, strings.Count(output, "[LAUNCHER] Command: test\n"))
+	assert.Equal(t, workers, strings.Count(output, "[LAUNCHER] Args: [arg1 arg2]\n"))
 }
 
 // TestLogHelpersEdgeCases tests edge cases and boundary conditions
