@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"crypto/hkdf"
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
@@ -171,8 +170,8 @@ func (i *Invocation) exchange(ctx context.Context, method, id string, payload ma
 	logWire.Printf("ACS exchange: method=%s, id=%s, timeout=%s", method, id, timeout)
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	nonce := make([]byte, 32)
-	if _, err := rand.Read(nonce); err != nil {
+	nonce, err := util.RandomBytes(32)
+	if err != nil {
 		return nil, ErrState
 	}
 	metadata := map[string]any{"agent_id": agentID, "session_id": i.sessionID}

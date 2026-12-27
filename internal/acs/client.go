@@ -2,7 +2,6 @@ package acs
 
 import (
 	"bytes"
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
@@ -20,6 +19,7 @@ import (
 	"github.com/github/gh-aw-mcpg/internal/config"
 	"github.com/github/gh-aw-mcpg/internal/httputil"
 	"github.com/github/gh-aw-mcpg/internal/logger"
+	"github.com/github/gh-aw-mcpg/internal/util"
 )
 
 var logClient = logger.ForFile()
@@ -326,8 +326,8 @@ func (c *Client) NewInvocation(serverID, toolName string, args any) (*Invocation
 }
 
 func newUUID() (string, error) {
-	var random [16]byte
-	if _, err := rand.Read(random[:]); err != nil {
+	random, err := util.RandomBytes(16)
+	if err != nil {
 		return "", err
 	}
 	random[6] = random[6]&0x0f | 0x40
