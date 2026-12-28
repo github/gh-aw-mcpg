@@ -838,6 +838,13 @@ func TestRun_SequentialLaunchEnabled(t *testing.T) {
 		"run() should start successfully with sequential launch enabled")
 }
 
+type gatewayConfigOutput chan string
+
+func (out gatewayConfigOutput) Write(p []byte) (int, error) {
+	out <- string(p)
+	return len(p), nil
+}
+
 // TestRun_TLSEnabled verifies that run() takes the TLS listener branch: it
 // generates/uses a self-signed certificate pair, wraps the TCP listener with
 // TLS, and shuts down gracefully. This exercises the tlsEnabled=true path of
@@ -863,11 +870,32 @@ func TestRun_TLSEnabled(t *testing.T) {
 	tlsKeyPath = tlsCfg.KeyPath
 
 	ctx, cancel := context.WithCancel(context.Background())
-	rootCmd.SetContext(ctx)
-	t.Cleanup(func() { rootCmd.SetContext(context.Background()) })
+	defer cancel()
+	cmd := &cobra.Command{}
+	cmd.SetContext(ctx)
+	// run writes a single JSON document after binding the TLS listener.
+	output := make(gatewayConfigOutput, 1)
+	cmd.SetOut(output)
+	errCh := make(chan error, 1)
+	go func() { errCh <- run(cmd, nil) }()
 
-	runAndExpectGracefulShutdown(t, cancel, func() error { return run(rootCmd, nil) },
-		"run() should start successfully with TLS enabled")
+	select {
+	case config := <-output:
+		assert.Contains(t, config, `"url": "https://127.0.0.1:0/mcp/testserver"`)
+	case err := <-errCh:
+		require.NoError(t, err, "run() failed during TLS startup")
+		require.FailNow(t, "run() exited before emitting the gateway configuration")
+	case <-time.After(30 * time.Second):
+		assert.Fail(t, "run() did not emit the gateway configuration within the startup window")
+	}
+
+	cancel()
+	select {
+	case err := <-errCh:
+		require.NoError(t, err, "run() should shut down gracefully with TLS enabled")
+	case <-time.After(5 * time.Second):
+		require.FailNow(t, "run() did not return within the expected shutdown window")
+	}
 }
 
 // TestRun_HMACSecretEnabled verifies that run() logs the HMAC request-signing
