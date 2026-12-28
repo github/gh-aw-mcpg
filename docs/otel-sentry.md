@@ -138,7 +138,7 @@ service_name = "mcp-gateway"
 The gateway automatically appends `/v1/traces` to the configured endpoint per the OTEL spec. This means:
 - Configure the **base URL** only (no `/v1/traces` suffix needed)
 - The same endpoint URL works for both the JS framework and the Go gateway
-- Override via `signal_path` / `signalPath` config field if your collector uses a non-standard path
+- For non-standard paths, set `signal_path` in TOML; this option is not available in JSON stdin.
 
 ### Trace Context Propagation
 
