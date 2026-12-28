@@ -193,7 +193,7 @@ func TestSetFlagsForTest_StringArray(t *testing.T) {
 // encountered (including failure to create the pipe) instead of failing the
 // test directly, since this helper may be invoked from a goroutine where
 // require/t.FailNow would not propagate the failure to the caller.
-func runWithStdin(t *testing.T, content string) error {
+func runWithStdin(t *testing.T, cmd *cobra.Command, content string) error {
 	t.Helper()
 
 	r, w, err := os.Pipe()
@@ -212,25 +212,44 @@ func runWithStdin(t *testing.T, content string) error {
 		_ = w.Close()
 	}()
 
-	return run(rootCmd, nil)
+	return run(cmd, nil)
+}
+
+type gatewayConfigOutput chan string
+
+func (out gatewayConfigOutput) Write(p []byte) (int, error) {
+	out <- string(p)
+	return len(p), nil
 }
 
 // runAndExpectGracefulShutdown starts runFn in a background goroutine, waits
-// for the server to finish starting up (config load, wasm cache
-// setup, server construction, listener bind), then cancels ctx and asserts
-// that runFn returns nil within the shutdown window. Centralizing this
-// start/cancel/await pattern avoids duplicating the same errCh/select
-// boilerplate (and its t.Fatal timeout branch) across every test that
-// exercises a successful startup-then-shutdown path of run().
-func runAndExpectGracefulShutdown(t *testing.T, cancel context.CancelFunc, runFn func() error, msgAndArgs ...interface{}) {
+// for the gateway config emitted after listener bind, then cancels the context
+// and checks for a clean shutdown. It returns the emitted config for assertions.
+func runAndExpectGracefulShutdown(t *testing.T, cancel context.CancelFunc, runFn func(*cobra.Command, []string) error, msgAndArgs ...interface{}) string {
 	t.Helper()
+	defer cancel()
 
+	// Preserve the test's flag overrides without replacing the root command's output.
+	cmd := &cobra.Command{}
+	cmd.SetContext(rootCmd.Context())
+	cmd.Flags().AddFlagSet(rootCmd.Flags())
+	output := make(gatewayConfigOutput, 1)
+	cmd.SetOut(output)
 	errCh := make(chan error, 1)
 	go func() {
-		errCh <- runFn()
+		errCh <- runFn(cmd, nil)
 	}()
 
-	time.Sleep(time.Second)
+	var gatewayConfig string
+	select {
+	case gatewayConfig = <-output:
+	case err := <-errCh:
+		require.NoError(t, err, msgAndArgs...)
+		require.FailNow(t, "run() exited before emitting the gateway configuration")
+	case <-time.After(30 * time.Second):
+		assert.Fail(t, "run() did not emit the gateway configuration within the startup window")
+	}
+
 	cancel()
 
 	select {
@@ -239,6 +258,7 @@ func runAndExpectGracefulShutdown(t *testing.T, cancel context.CancelFunc, runFn
 	case <-time.After(5 * time.Second):
 		require.Fail(t, "run() did not return within the expected shutdown window")
 	}
+	return gatewayConfig
 }
 
 // resetRunFlagsForTest saves the current values of all package-level flag
@@ -351,7 +371,7 @@ func TestRun_GracefulShutdownViaContextCancellation(t *testing.T) {
 	rootCmd.SetContext(ctx)
 	t.Cleanup(func() { rootCmd.SetContext(context.Background()) })
 
-	runAndExpectGracefulShutdown(t, cancel, func() error { return run(rootCmd, nil) },
+	runAndExpectGracefulShutdown(t, cancel, run,
 		"run() should shut down gracefully without error when context is cancelled")
 }
 
@@ -508,7 +528,7 @@ url = "` + testBackendURL(t) + `"
 	rootCmd.SetContext(ctx)
 	t.Cleanup(func() { rootCmd.SetContext(context.Background()) })
 
-	runAndExpectGracefulShutdown(t, cancel, func() error { return run(rootCmd, nil) },
+	runAndExpectGracefulShutdown(t, cancel, run,
 		"run() should start successfully with only gateway.agentIds configured")
 }
 
@@ -594,7 +614,9 @@ func TestRun_ConfigFromStdin(t *testing.T) {
 	rootCmd.SetContext(ctx)
 	t.Cleanup(func() { rootCmd.SetContext(context.Background()) })
 
-	runAndExpectGracefulShutdown(t, cancel, func() error { return runWithStdin(t, stdinJSON) },
+	runAndExpectGracefulShutdown(t, cancel, func(cmd *cobra.Command, _ []string) error {
+		return runWithStdin(t, cmd, stdinJSON)
+	},
 		"run() should start successfully reading config from stdin")
 }
 
@@ -618,7 +640,7 @@ func TestRun_InvalidStdinConfig(t *testing.T) {
 	rootCmd.SetContext(context.Background())
 	t.Cleanup(func() { rootCmd.SetContext(context.Background()) })
 
-	err := runWithStdin(t, "not valid json{{{")
+	err := runWithStdin(t, rootCmd, "not valid json{{{")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "failed to load config")
 }
@@ -660,7 +682,7 @@ url = "` + testBackendURL(t) + `"
 	rootCmd.SetContext(ctx)
 	t.Cleanup(func() { rootCmd.SetContext(context.Background()) })
 
-	runAndExpectGracefulShutdown(t, cancel, func() error { return run(rootCmd, nil) },
+	runAndExpectGracefulShutdown(t, cancel, run,
 		"run() should start successfully with multiple servers configured")
 }
 
@@ -724,7 +746,7 @@ func TestRun_GuardPolicyOverrideFromFlags(t *testing.T) {
 	rootCmd.SetContext(ctx)
 	t.Cleanup(func() { rootCmd.SetContext(context.Background()) })
 
-	runAndExpectGracefulShutdown(t, cancel, func() error { return run(rootCmd, nil) },
+	runAndExpectGracefulShutdown(t, cancel, run,
 		"run() should start successfully with a guard policy override from CLI flags")
 }
 
@@ -781,7 +803,7 @@ func TestRun_SinkServerIDsConfiguredWithUnknownServer(t *testing.T) {
 	rootCmd.SetContext(ctx)
 	t.Cleanup(func() { rootCmd.SetContext(context.Background()) })
 
-	runAndExpectGracefulShutdown(t, cancel, func() error { return run(rootCmd, nil) },
+	runAndExpectGracefulShutdown(t, cancel, run,
 		"run() should start successfully even when a sink server ID is unrecognized")
 }
 
@@ -834,7 +856,7 @@ func TestRun_SequentialLaunchEnabled(t *testing.T) {
 	rootCmd.SetContext(ctx)
 	t.Cleanup(func() { rootCmd.SetContext(context.Background()) })
 
-	runAndExpectGracefulShutdown(t, cancel, func() error { return run(rootCmd, nil) },
+	runAndExpectGracefulShutdown(t, cancel, run,
 		"run() should start successfully with sequential launch enabled")
 }
 
@@ -866,8 +888,8 @@ func TestRun_TLSEnabled(t *testing.T) {
 	rootCmd.SetContext(ctx)
 	t.Cleanup(func() { rootCmd.SetContext(context.Background()) })
 
-	runAndExpectGracefulShutdown(t, cancel, func() error { return run(rootCmd, nil) },
-		"run() should start successfully with TLS enabled")
+	config := runAndExpectGracefulShutdown(t, cancel, run, "run() should start and shut down gracefully with TLS enabled")
+	assert.Contains(t, config, `"url": "https://127.0.0.1:0/mcp/testserver"`)
 }
 
 // TestRun_HMACSecretEnabled verifies that run() logs the HMAC request-signing
@@ -891,7 +913,7 @@ func TestRun_HMACSecretEnabled(t *testing.T) {
 	rootCmd.SetContext(ctx)
 	t.Cleanup(func() { rootCmd.SetContext(context.Background()) })
 
-	runAndExpectGracefulShutdown(t, cancel, func() error { return run(rootCmd, nil) },
+	runAndExpectGracefulShutdown(t, cancel, run,
 		"run() should start successfully with HMAC secret configured")
 }
 
@@ -979,7 +1001,7 @@ func TestRun_SinkServerIDsEnvVarLogged(t *testing.T) {
 	rootCmd.SetContext(ctx)
 	t.Cleanup(func() { rootCmd.SetContext(context.Background()) })
 
-	runAndExpectGracefulShutdown(t, cancel, func() error { return run(rootCmd, nil) },
+	runAndExpectGracefulShutdown(t, cancel, run,
 		"run() should start successfully when MCP_GATEWAY_GUARDS_SINK_SERVER_IDS env var is set")
 }
 
@@ -1022,6 +1044,6 @@ func TestRun_OTLPTracingEnabled(t *testing.T) {
 	rootCmd.SetContext(ctx)
 	t.Cleanup(func() { rootCmd.SetContext(context.Background()) })
 
-	runAndExpectGracefulShutdown(t, cancel, func() error { return run(rootCmd, nil) },
+	runAndExpectGracefulShutdown(t, cancel, run,
 		"run() should start successfully with OTLP tracing enabled")
 }

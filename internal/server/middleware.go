@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/propagation"
 	oteltrace "go.opentelemetry.io/otel/trace"
 
@@ -151,7 +152,7 @@ func buildMCPHandler(serverFactory func(*http.Request) *sdk.Server, cfg mcpHandl
 			r = r.Clone(r.Context())
 			r.Header.Del("Traceparent")
 			r.Header.Del("Tracestate")
-			propagation.TraceContext{}.Inject(r.Context(), propagation.HeaderCarrier(r.Header))
+			otel.GetTextMapPropagator().Inject(r.Context(), propagation.HeaderCarrier(r.Header))
 		}
 		h.ServeHTTP(w, r)
 	}))
