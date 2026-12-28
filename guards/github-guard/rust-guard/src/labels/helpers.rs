@@ -956,11 +956,14 @@ fn apply_endorsement_promotion(
     ctx: &PolicyContext,
 ) -> Vec<String> {
     if has_maintainer_endorsement(item, repo_full_name, ctx) {
-        let number = item_number(item);
-        crate::log_info(&format!(
-            "[integrity] {resource_type}:{repo_full_name}#{number} promoted to approved (maintainer endorsement reaction)"
-        ));
-        raise_integrity_to(repo_full_name, &integrity, MinIntegrity::Approved, ctx)
+        promote_to_writer(
+            item,
+            resource_type,
+            repo_full_name,
+            &integrity,
+            ctx,
+            "maintainer endorsement reaction",
+        )
     } else {
         integrity
     }
@@ -3838,6 +3841,20 @@ mod tests {
         }
     }
 
+    #[test]
+    fn test_apply_endorsement_promotion_preserves_integrity_without_permission() {
+        let repo = "owner/repo";
+        let ctx = ctx_with_endorsement_reactions(vec!["THUMBS_UP"]);
+        let item = serde_json::json!({
+            "number": 42,
+            "reactions": {"nodes": [{"user": {"login": "alice"}, "content": "THUMBS_UP"}]}
+        });
+        assert_eq!(
+            apply_endorsement_promotion(&item, "issue", repo, reader_integrity(repo, &ctx), &ctx),
+            reader_integrity(repo, &ctx)
+        );
+    }
+
     /// Mock callback that returns admin permission for any user.
     fn admin_permission_callback(_tool: &str, _args: &str, buf: &mut [u8]) -> Result<usize, i32> {
         let response = r#"{"permission":"admin","user":{"login":"maintainer"}}"#;
@@ -4425,7 +4442,14 @@ mod tests {
         // Simulate the integrity chain: start with none (external contributor),
         // apply endorsement (promotes to approved), then apply disapproval (caps to none).
         let base = none_integrity(repo, &ctx);
-        let after_endorsement = max_integrity(repo, &base, &writer_integrity(repo, &ctx), &ctx);
+        let after_endorsement = promote_to_writer(
+            &item,
+            "issue",
+            repo,
+            &base,
+            &ctx,
+            "maintainer endorsement reaction",
+        );
         assert_eq!(
             after_endorsement,
             writer_integrity(repo, &ctx),
