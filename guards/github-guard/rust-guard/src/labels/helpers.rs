@@ -3847,7 +3847,7 @@ mod tests {
         let ctx = ctx_with_endorsement_reactions(vec!["THUMBS_UP"]);
         let item = serde_json::json!({
             "number": 42,
-            "reactions": {"nodes": [{"user": {"login": "alice"}, "content": "THUMBS_UP"}]}
+            "reactions": {"nodes": [{"user": {"login": "endorsement-no-permission-test-user"}, "content": "THUMBS_UP"}]}
         });
         assert_eq!(
             apply_endorsement_promotion(&item, "issue", repo, reader_integrity(repo, &ctx), &ctx),
