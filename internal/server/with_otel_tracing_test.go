@@ -12,10 +12,12 @@ import (
 	"github.com/github/gh-aw-mcpg/internal/config"
 	"github.com/github/gh-aw-mcpg/internal/tracing"
 	"github.com/github/gh-aw-mcpg/internal/util"
+	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/baggage"
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/propagation"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
@@ -304,6 +306,33 @@ func TestWithOTELTracing_ResponseClassification(t *testing.T) {
 	assert.Contains(t, spans[0].Attributes, tracing.ErrorTypeKey.String("400"))
 	assert.Contains(t, spans[1].Attributes, attribute.Bool("mcp.stream.sse", true))
 	assert.Equal(t, codes.Unset, spans[1].Status.Code)
+}
+
+func TestBuildMCPHandler_InjectsTraceparentAndBaggage(t *testing.T) {
+	exporter := recordGatewaySpans(t)
+	defer otel.SetTextMapPropagator(otel.GetTextMapPropagator())
+	otel.SetTextMapPropagator(propagation.NewCompositeTextMapPropagator(propagation.TraceContext{}, propagation.Baggage{}))
+
+	var headers http.Header
+	cfg := buildDefaultHandlerConfig(&UnifiedServer{}, time.Minute, defaultHandlerConfigOptions{handlerLog: logTransport})
+	handler := buildMCPHandler(func(r *http.Request) *sdk.Server {
+		headers = r.Header.Clone()
+		return nil // Stop at the SDK boundary without opening a session.
+	}, cfg)
+
+	req := mcpInitializeRequest(t, "/mcp", "")
+	const traceID = "4bf92f3577b34da6a3ce929d0e0e4736"
+	req.Header.Set("Traceparent", "00-"+traceID+"-00f067aa0ba902b7-01")
+	bag, err := baggage.Parse("region=west")
+	require.NoError(t, err)
+	req = req.WithContext(baggage.ContextWithBaggage(req.Context(), bag))
+	handler.ServeHTTP(httptest.NewRecorder(), req)
+
+	spans := exporter.GetSpans()
+	require.Len(t, spans, 1)
+	assert.Equal(t, "00-"+traceID+"-"+spans[0].SpanContext.SpanID().String()+"-01", headers.Get("Traceparent"))
+	assert.Equal(t, "region=west", headers.Get("Baggage"))
+	assert.Empty(t, req.Header.Get("Baggage"))
 }
 
 func TestWithOTELTracing_ToolCallsInSSESession(t *testing.T) {
