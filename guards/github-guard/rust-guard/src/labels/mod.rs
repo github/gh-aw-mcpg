@@ -345,6 +345,30 @@ mod tests {
     }
 
     #[test]
+    fn test_extract_mcp_response_structured_content_fallback() {
+        let with_structured = json!({
+            "content": [{"type": "text", "text": "status only"}],
+            "structuredContent": {"name": "from-structured"}
+        });
+        assert_eq!(
+            extract_mcp_response(&with_structured).as_ref(),
+            &json!({"name": "from-structured"})
+        );
+
+        let non_object = json!({"structuredContent": ["a", "b"]});
+        assert_eq!(
+            extract_mcp_response(&non_object).as_ref(),
+            &json!(["a", "b"])
+        );
+
+        let null_structured = json!({"structuredContent": null, "other": 1});
+        assert_eq!(
+            extract_mcp_response(&null_structured).as_ref(),
+            &null_structured
+        );
+    }
+
+    #[test]
     fn test_reader_integrity() {
         let ctx = default_ctx();
         let scope = "github/copilot";
