@@ -203,14 +203,14 @@ type GatewayConfig struct {
 	AgentPolicies map[string]*AgentPolicy `toml:"agent_policies" json:"agentPolicies,omitempty"`
 
 	// Tracing holds OpenTelemetry OTLP tracing configuration (legacy TOML key).
-	// New configurations should use the opentelemetry key (spec §4.1.3.6).
+	// New configurations should use the opentelemetry key (spec §4.1.3.7).
 	// When Endpoint is set, traces are exported to the specified OTLP endpoint.
 	// When omitted or Endpoint is empty, a noop tracer is used (zero overhead).
 	Tracing *TracingConfig `toml:"tracing" json:"tracing,omitempty"`
 
-	// Opentelemetry holds OpenTelemetry OTLP tracing configuration per spec §4.1.3.6.
+	// Opentelemetry holds OpenTelemetry OTLP tracing configuration per spec §4.1.3.7.
 	// This key takes precedence over the legacy tracing key when both are present.
-	// MUST use an HTTPS endpoint when configured.
+	// MUST use an HTTP or HTTPS endpoint when configured.
 	Opentelemetry *TracingConfig `toml:"opentelemetry" json:"opentelemetry,omitempty"`
 
 	// agentIDExplicit tracks whether agent_id/agentId was explicitly provided
@@ -671,7 +671,7 @@ func LoadFromFile(path string) (*Config, error) {
 		}
 	}
 
-	// Merge opentelemetry key into tracing when present (spec §4.1.3.6).
+	// Merge opentelemetry key into tracing when present (spec §4.1.3.7).
 	// opentelemetry takes precedence over the legacy tracing key.
 	if cfg.Gateway.Opentelemetry != nil {
 		if cfg.Gateway.Tracing != nil {
@@ -684,7 +684,7 @@ func LoadFromFile(path string) (*Config, error) {
 		if err := expandTracingVariables(cfg.Gateway.Tracing); err != nil {
 			return nil, err
 		}
-		// Validate HTTPS endpoint requirement for the opentelemetry section
+		// Validate HTTP or HTTPS endpoint requirement for the opentelemetry section
 		if err := validateOpenTelemetryConfig(cfg.Gateway.Tracing, true); err != nil {
 			return nil, err
 		}

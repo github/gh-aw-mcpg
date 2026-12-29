@@ -335,7 +335,7 @@ func (ct CachedTracer) GetTracer() trace.Tracer {
 }
 
 // ParentContext returns a context carrying the W3C remote parent span context
-// from the configured traceId and spanId (spec §4.1.3.6).
+// from the configured traceId and spanId (spec §4.1.3.7).
 // Exported for use at startup to build the root span's parent context.
 func ParentContext(ctx context.Context, cfg *config.TracingConfig) context.Context {
 	if cfg == nil || cfg.TraceID == "" {

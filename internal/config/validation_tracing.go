@@ -12,7 +12,7 @@ import (
 
 var logValidationTracing = logger.ForFile()
 
-// W3C trace context patterns (spec §4.1.3.6). Format is checked with a length
+// W3C trace context patterns (spec §4.1.3.7). Format is checked with a length
 // check plus util.IsLowerHex.
 var (
 	// W3C Trace Context forbids all-zero trace/span IDs.

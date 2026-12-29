@@ -974,18 +974,18 @@ min-integrity = "none"
 
 ### OpenTelemetry / Tracing
 
-The gateway supports OpenTelemetry tracing via a nested configuration block. For JSON stdin, use `gateway.opentelemetry` only. For TOML, use `[gateway.opentelemetry]` (preferred, per spec §4.1.3.6) or the legacy TOML-only `[gateway.tracing]` key. When both TOML sections are present, `opentelemetry` takes precedence.
+The gateway supports OpenTelemetry tracing via a nested configuration block. For JSON stdin, use `gateway.opentelemetry` only. For TOML, use `[gateway.opentelemetry]` (preferred, per spec §4.1.3.7) or the legacy TOML-only `[gateway.tracing]` key. When both TOML sections are present, `opentelemetry` takes precedence.
 
 | Field | Description | Default |
 |-------|-------------|---------|
-| `endpoint` | OTLP/HTTP collector URL. With the `opentelemetry` key, this field is required, must be non-empty, and MUST use `https://` (spec §4.1.3.6). With legacy `tracing`, an empty value disables tracing (noop tracer, zero overhead), and `http://` endpoints may be used. | (disabled) |
+| `endpoint` | OTLP/HTTP collector URL. With the `opentelemetry` key, this field is required, must be non-empty, and MUST use `http://` or `https://` (spec §4.1.3.7). With legacy `tracing`, an empty value disables tracing (noop tracer, zero overhead). | (disabled) |
 | `signal_path` (TOML only) | Overrides the OTLP trace path appended to the collector endpoint URL. JSON stdin does not support `signalPath`. | `/v1/traces` |
 | `headers` (TOML only) | Comma-separated `key=value` HTTP headers for export requests. Supports `${VAR}` expansion. Example: `"Authorization=Bearer ${OTEL_TOKEN}"` | (none) |
 | `traceId` (JSON) / `trace_id` (TOML) | Parent trace ID (32-char lowercase hex, W3C format) to link gateway spans into a pre-existing trace. Supports `${VAR}` expansion. | (none) |
 | `spanId` (JSON) / `span_id` (TOML) | Parent span ID (16-char lowercase hex, W3C format). Ignored without `traceId`. Supports `${VAR}` expansion. | (none) |
 | `serviceName` (JSON) / `service_name` (TOML) | The `service.name` resource attribute reported in traces. | `mcp-gateway` |
-| `sample_rate` (TOML only) | Fraction of new root traces sampled and exported (0.0–1.0). Child spans inherit their local or remote parent's sampling decision, including incoming `traceparent` flags, even at rate `0.0` or `1.0`. Also available via CLI `--otlp-sample-rate`. Gateway extension, not in spec §4.1.3.6. | `1.0` |
-| `exporter_timeout` (TOML only) | OTLP HTTP exporter per-request timeout in seconds. Valid values: positive integers. Unset, `0`, or negative values fall back to the default timeout. Gateway extension, not in spec §4.1.3.6. | `10` |
+| `sample_rate` (TOML only) | Fraction of new root traces sampled and exported (0.0–1.0). Child spans inherit their local or remote parent's sampling decision, including incoming `traceparent` flags, even at rate `0.0` or `1.0`. Also available via CLI `--otlp-sample-rate`. Gateway extension, not in spec §4.1.3.7. | `1.0` |
+| `exporter_timeout` (TOML only) | OTLP HTTP exporter per-request timeout in seconds. Valid values: positive integers. Unset, `0`, or negative values fall back to the default timeout. Gateway extension, not in spec §4.1.3.7. | `10` |
 
 **TOML example:**
 
@@ -1014,7 +1014,7 @@ exporter_timeout = 10
 }
 ```
 
-> **Note:** The `headers` and `exporter_timeout` fields are **not supported** in JSON stdin `gateway.opentelemetry` (per spec §4.1.3.6). To pass OTLP export headers when using JSON stdin config, use the `OTEL_EXPORTER_OTLP_HEADERS` environment variable.
+> **Note:** The `headers` and `exporter_timeout` fields are **not supported** in JSON stdin `gateway.opentelemetry` (per spec §4.1.3.7). To pass OTLP export headers when using JSON stdin config, use the `OTEL_EXPORTER_OTLP_HEADERS` environment variable.
 
 **TOML-only / CLI-only options** (not available in JSON stdin):
 

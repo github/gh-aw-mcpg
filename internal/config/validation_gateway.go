@@ -113,7 +113,7 @@ func validateGatewayConfigWithAgentRequirement(gateway *StdinGatewayConfig, requ
 		return err
 	}
 
-	// Validate OpenTelemetry config per spec §4.1.3.6 when present
+	// Validate OpenTelemetry config per spec §4.1.3.7 when present
 	if gateway.OpenTelemetry != nil {
 		tracingCfg := &TracingConfig{
 			Endpoint:    gateway.OpenTelemetry.Endpoint,
