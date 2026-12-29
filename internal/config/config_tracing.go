@@ -96,7 +96,7 @@ func init() {
 		}
 	})
 
-	// Register stdin converter for the opentelemetry gateway config field (spec §4.1.3.6).
+	// Register stdin converter for the opentelemetry gateway config field (spec §4.1.3.7).
 	RegisterStdinConverter(func(cfg *Config, stdinCfg *StdinConfig) {
 		if stdinCfg.Gateway == nil || stdinCfg.Gateway.OpenTelemetry == nil {
 			logTracingCfg.Print("No OpenTelemetry config in stdin, skipping tracing conversion")

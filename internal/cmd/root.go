@@ -307,7 +307,7 @@ func run(cmd *cobra.Command, args []string) error {
 	)
 	defer cleanupTracing()
 
-	// Apply W3C parent context from configured traceId/spanId (spec §4.1.3.6).
+	// Apply W3C parent context from configured traceId/spanId (spec §4.1.3.7).
 	// This links the gateway process lifetime span into a pre-existing trace when provided.
 	ctx = tracing.ParentContext(ctx, tracingCfg)
 
