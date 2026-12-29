@@ -170,6 +170,7 @@ func TestFetchRepoVisibilityInvalidResponseClassification(t *testing.T) {
 		{"trailing JSON", http.StatusOK, `{"visibility":"public"} {}`, true},
 		{"invalid JSON", http.StatusOK, `{`, true},
 		{"server error", http.StatusInternalServerError, `{}`, false},
+		{"redirect status", http.StatusMovedPermanently, `{}`, true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
