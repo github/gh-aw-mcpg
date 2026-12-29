@@ -238,7 +238,7 @@ func TestInjectGuardFieldsFollowsReviewFragments(t *testing.T) {
 			rewritten := InjectGuardFields(body, "pull_request_read")
 			var request GraphQLRequest
 			require.NoError(t, json.Unmarshal(rewritten, &request))
-			_, err = parser.ParseQuery(&ast.Source{Input: request.Query})
+			_, err = parser.ParseQueryWithTokenLimit(&ast.Source{Input: request.Query}, graphqlTokenLimit)
 			require.NoError(t, err, "rewritten fragment queries must remain valid GraphQL")
 			assert.Contains(t, request.Query, "nodes{author{login},authorAssociation,...Review}")
 			assert.Equal(t, 2, strings.Count(request.Query, "authorAssociation"), "parent and review fields are injected once")
