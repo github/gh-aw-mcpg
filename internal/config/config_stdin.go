@@ -90,9 +90,9 @@ func (g *StdinGatewayConfig) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-// StdinOpenTelemetryConfig represents the OpenTelemetry configuration in stdin JSON format (spec §4.1.3.6).
+// StdinOpenTelemetryConfig represents the OpenTelemetry configuration in stdin JSON format (spec §4.1.3.7).
 type StdinOpenTelemetryConfig struct {
-	// Endpoint is the OTLP/HTTP collector URL. MUST be HTTPS. Supports ${VAR} expansion.
+	// Endpoint is the OTLP/HTTP collector URL. MUST be an HTTP or HTTPS URL. Supports ${VAR} expansion.
 	Endpoint string `json:"endpoint"`
 
 	// TraceID is the parent trace ID (32-char lowercase hex, W3C format). Supports ${VAR}.
