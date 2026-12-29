@@ -243,7 +243,7 @@ func TestReadOnlyProxyForwardsSelectedQueryWithoutUnselectedDescription(t *testi
 	var forwarded GraphQLRequest
 	require.NoError(t, json.Unmarshal([]byte(requestBody), &forwarded))
 	assert.Equal(t, "query Read { __schema { queryType { name } } }", forwarded.Query)
-	doc, err := parser.ParseQuery(&ast.Source{Input: forwarded.Query})
+	doc, err := parser.ParseQueryWithTokenLimit(&ast.Source{Input: forwarded.Query}, graphqlTokenLimit)
 	require.NoError(t, err)
 	assert.Len(t, doc.Operations, 1)
 }
@@ -572,11 +572,11 @@ fragment unused on User { email }`
 }
 
 func TestCollectFragmentSpreads(t *testing.T) {
-	doc, err := parser.ParseQuery(&ast.Source{Input: `query Q {
+	doc, err := parser.ParseQueryWithTokenLimit(&ast.Source{Input: `query Q {
   a { ...one b { ...two } }
   ... on User { ...three }
   ...four
-}`})
+}`}, graphqlTokenLimit)
 	require.NoError(t, err)
 	require.Len(t, doc.Operations, 1)
 
