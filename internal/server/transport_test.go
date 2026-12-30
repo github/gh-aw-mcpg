@@ -395,7 +395,8 @@ func TestCreateHTTPServerForMCP_DoubleClose(t *testing.T) {
 	var response map[string]interface{}
 	err = json.Unmarshal(w2.Body.Bytes(), &response)
 	require.NoError(t, err, "Response should be valid JSON")
-	assert.Contains(t, response["error"], "already been closed", "Should indicate already closed")
+	assert.Equal(t, "gateway_closed", response["error"])
+	assert.Contains(t, response["message"], "already been closed", "Should indicate already closed")
 }
 
 // TestCreateHTTPServerForMCP_MCPEndpoint tests MCP endpoint basic routing

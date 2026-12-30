@@ -13,10 +13,6 @@ import (
 
 var logHandlers = logger.ForFile()
 
-// shutdownErrorJSON is the pre-formatted JSON response for shutdown errors
-// Used by middleware to return HTTP 503 during graceful shutdown (spec 5.1.3)
-const shutdownErrorJSON = `{"error":"Gateway is shutting down"}`
-
 // closeEndpointDrainTimeout is the maximum time to wait for in-flight HTTP requests
 // to complete when the /close endpoint is called (spec 5.1.3 recommends ~30 seconds)
 const closeEndpointDrainTimeout = 30 * time.Second
@@ -48,9 +44,7 @@ func handleClose(unifiedServer *UnifiedServer) http.Handler {
 		// Check if already closed (idempotency - spec 5.1.3)
 		if unifiedServer.IsShutdown() {
 			logger.LogWarn("shutdown", "Close endpoint called but gateway already closed, remote=%s", r.RemoteAddr)
-			httputil.WriteJSONResponse(w, http.StatusGone, map[string]interface{}{
-				"error": "Gateway has already been closed",
-			})
+			httputil.WriteErrorResponse(w, http.StatusGone, "gateway_closed", "Gateway has already been closed")
 			return
 		}
 

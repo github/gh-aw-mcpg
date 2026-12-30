@@ -1,7 +1,6 @@
 package server
 
 import (
-	"encoding/json"
 	"fmt"
 	"net/http"
 
@@ -19,7 +18,7 @@ func rejectIfShutdown(unifiedServer *UnifiedServer, next http.Handler, logNamesp
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if unifiedServer.IsShutdown() {
 			logger.LogWarn("shutdown", "Request rejected during shutdown, remote=%s, path=%s", r.RemoteAddr, r.URL.Path)
-			httputil.WriteJSONResponse(w, http.StatusServiceUnavailable, json.RawMessage(shutdownErrorJSON))
+			httputil.WriteErrorResponse(w, http.StatusServiceUnavailable, "service_unavailable", "Gateway is shutting down")
 			return
 		}
 		next.ServeHTTP(w, r)
