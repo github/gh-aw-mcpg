@@ -13,6 +13,49 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestRegistryOverlapSearch(t *testing.T) {
+	if _, err := exec.LookPath("jq"); err != nil {
+		t.Skip("jq is required to exercise the overlap search")
+	}
+	data, err := os.ReadFile(filepath.Join("..", "..", ".github", "workflows", "weekly-table-driven-registry-refactorer.md"))
+	require.NoError(t, err)
+	_, search, ok := strings.Cut(string(data), "gh api --method GET search/issues")
+	require.True(t, ok)
+	_, query, ok := strings.Cut(search, "jq -e '")
+	require.True(t, ok)
+	query, _, ok = strings.Cut(query, "'\n```")
+	require.True(t, ok)
+
+	const issue = `{"number":1,"title":"Issue"}`
+	const pr = `{"number":2,"title":"PR","pull_request":{}}`
+	const page = `{"incomplete_results":false,"total_count":2,"items":[`
+	for _, tc := range []struct {
+		name, input, want string
+	}{
+		{"empty", `[{"incomplete_results":false,"total_count":0,"items":[]}]`, `[]`},
+		{"paginated", `[` + page + issue + `]},` + page + pr + `]}]`, `[{"number":1,"title":"Issue","pull_request":null},` + pr + `]`},
+		{"proxy counts", `[{"incomplete_results":false,"total_count":1,"items":[` + issue + `]},{"incomplete_results":false,"total_count":0,"items":[]}]`, `[{"number":1,"title":"Issue","pull_request":null}]`},
+		{"no pages", `[]`, ""},
+		{"partial", `[{"incomplete_results":true,"total_count":0,"items":[]}]`, ""},
+		{"missing page", `[` + page + issue + `]}]`, ""},
+		{"duplicate", `[` + page + issue + `,` + issue + `]}]`, ""},
+		{"placeholder", `[` + page + issue + `,{"number":0,"title":"PR"}]}]`, ""},
+		{"missing title", `[` + page + issue + `,{"number":2}]}]`, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cmd := exec.Command("jq", "-e", query)
+			cmd.Stdin = strings.NewReader(tc.input)
+			output, err := cmd.CombinedOutput()
+			if tc.want == "" {
+				require.Error(t, err)
+				return
+			}
+			require.NoError(t, err, "%s", output)
+			assert.JSONEq(t, tc.want, string(output))
+		})
+	}
+}
+
 func TestPortfolioGuardProvenance(t *testing.T) {
 	if _, err := exec.LookPath("jq"); err != nil {
 		t.Skip("jq is required to exercise the workflow guards")
