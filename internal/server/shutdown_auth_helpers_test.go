@@ -71,7 +71,8 @@ func TestRejectIfShutdown_Rejects503WhenShutdown(t *testing.T) {
 
 	var body map[string]interface{}
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
-	assert.Equal(t, "Gateway is shutting down", body["error"])
+	assert.Equal(t, "service_unavailable", body["error"])
+	assert.Equal(t, "Gateway is shutting down", body["message"])
 }
 
 func TestRejectIfShutdown_ContentTypeIsJSON(t *testing.T) {

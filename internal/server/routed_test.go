@@ -99,9 +99,8 @@ func TestCloseEndpoint_Idempotency(t *testing.T) {
 	var response map[string]interface{}
 	require.NoError(t, json.NewDecoder(w2.Body).Decode(&response), "Failed to decode response")
 
-	errMsg, ok := response["error"].(string)
-	require.True(t, ok, "Expected error field to be a string")
-	assert.Equal(t, "Gateway has already been closed", errMsg, "Expected specific error message")
+	assert.Equal(t, "gateway_closed", response["error"])
+	assert.Equal(t, "Gateway has already been closed", response["message"], "Expected specific error message")
 }
 
 // TestCloseEndpoint_MethodNotAllowed tests that non-POST requests are rejected

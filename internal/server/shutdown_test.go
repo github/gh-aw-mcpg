@@ -98,7 +98,7 @@ func TestShutdownBehavior_RoutedMode(t *testing.T) {
 				err := json.NewDecoder(w.Body).Decode(&response)
 				require.NoError(t, err, "Failed to decode JSON response")
 				require.Contains(t, response, "error", "response should contain an 'error' field")
-				assert.Equal(t, tt.expectError, response["error"], "Unexpected error message")
+				assert.Equal(t, tt.expectError, response["message"], "Unexpected error message")
 			}
 		})
 	}
@@ -187,7 +187,7 @@ func TestShutdownBehavior_UnifiedMode(t *testing.T) {
 				err := json.NewDecoder(w.Body).Decode(&response)
 				require.NoError(t, err, "Failed to decode JSON response")
 				require.Contains(t, response, "error", "response should contain an 'error' field")
-				assert.Equal(t, tt.expectError, response["error"], "Unexpected error message")
+				assert.Equal(t, tt.expectError, response["message"], "Unexpected error message")
 			}
 		})
 	}
@@ -239,7 +239,8 @@ func TestShutdownBehavior_WithAuth(t *testing.T) {
 	var response map[string]interface{}
 	err = json.NewDecoder(w.Body).Decode(&response)
 	require.NoError(t, err, "Failed to decode JSON response")
-	assert.Equal(t, "Gateway is shutting down", response["error"], "Unexpected error message")
+	assert.Equal(t, "service_unavailable", response["error"])
+	assert.Equal(t, "Gateway is shutting down", response["message"], "Unexpected error message")
 }
 
 // TestShutdownBehavior_BeforeShutdown tests that endpoints work normally before shutdown

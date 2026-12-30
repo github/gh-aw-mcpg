@@ -574,7 +574,8 @@ func TestCloseEndpoint_Integration(t *testing.T) {
 		var result2 map[string]interface{}
 		require.NoError(json.NewDecoder(resp2.Body).Decode(&result2), "Failed to decode second response")
 
-		assert.Equal("Gateway has already been closed", result2["error"], "Error message should indicate gateway already closed")
+		assert.Equal("gateway_closed", result2["error"])
+		assert.Equal("Gateway has already been closed", result2["message"], "Error message should indicate gateway already closed")
 
 		t.Log("✓ Close endpoint is idempotent (returns 410 on subsequent calls)")
 	})

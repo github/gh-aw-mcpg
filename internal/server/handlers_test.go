@@ -341,7 +341,8 @@ func TestHandleClose_Idempotency(t *testing.T) {
 	err := json.NewDecoder(rec2.Body).Decode(&response)
 	require.NoError(err)
 
-	assert.Equal("Gateway has already been closed", response["error"])
+	assert.Equal("gateway_closed", response["error"])
+	assert.Equal("Gateway has already been closed", response["message"])
 }
 
 // TestHandleClose_MultipleRequests tests behavior with multiple simultaneous close requests
@@ -517,17 +518,14 @@ func TestHandleClose_WithRequestBody(t *testing.T) {
 	assert.Equal(http.StatusOK, rec.Code)
 }
 
-// TestShutdownErrorJSON tests the shutdown error constant format
 func TestShutdownErrorJSON(t *testing.T) {
-	assert := assert.New(t)
+	us := minimalUnifiedServer()
+	markShutdown(us)
+	rec := httptest.NewRecorder()
+	rejectIfShutdown(us, http.NotFoundHandler(), "test").ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/mcp", nil))
 
-	// Verify it's valid JSON
-	var parsed map[string]interface{}
-	err := json.Unmarshal([]byte(shutdownErrorJSON), &parsed)
-	require.NoError(t, err)
-
-	// Verify structure
-	assert.Equal("Gateway is shutting down", parsed["error"])
+	assert.Equal(t, "application/json", rec.Header().Get("Content-Type"))
+	assert.JSONEq(t, `{"error":"service_unavailable","message":"Gateway is shutting down"}`, rec.Body.String())
 }
 
 // TestHandleClose_ShouldExitFlag tests that ShouldExit controls process termination
