@@ -693,27 +693,25 @@ const MAX_REACTIONS_TO_CHECK: usize = 20;
 
 /// Parse a policy integrity level from a config string, returning `default` when empty or
 /// unrecognised, and emitting a single log warning on unrecognised values.
-fn resolve_integrity_level(value: &str, default: MinIntegrity, caller: &str) -> &'static str {
+fn resolve_integrity_level(value: &str, default: MinIntegrity, caller: &str) -> MinIntegrity {
     let v = value.trim();
     if v.is_empty() {
-        default.as_str()
+        default
     } else {
-        MinIntegrity::from_policy_str(v)
-            .unwrap_or_else(|| {
-                crate::log_warn(&format!(
-                    "{}: unrecognised level {:?}, defaulting to '{}'",
-                    caller,
-                    v,
-                    default.as_str()
-                ));
-                default
-            })
-            .as_str()
+        MinIntegrity::from_policy_str(v).unwrap_or_else(|| {
+            crate::log_warn(&format!(
+                "{}: unrecognised level {:?}, defaulting to '{}'",
+                caller,
+                v,
+                default.as_str()
+            ));
+            default
+        })
     }
 }
 
 /// Return the effective `disapproval_integrity` level from context, defaulting to "none".
-fn effective_disapproval_integrity(ctx: &PolicyContext) -> &'static str {
+fn effective_disapproval_integrity(ctx: &PolicyContext) -> MinIntegrity {
     resolve_integrity_level(
         &ctx.disapproval_integrity,
         MinIntegrity::None,
@@ -722,27 +720,12 @@ fn effective_disapproval_integrity(ctx: &PolicyContext) -> &'static str {
 }
 
 /// Return the effective `endorser_min_integrity` level from context, defaulting to "approved".
-fn effective_endorser_min_integrity(ctx: &PolicyContext) -> &'static str {
+fn effective_endorser_min_integrity(ctx: &PolicyContext) -> MinIntegrity {
     resolve_integrity_level(
         &ctx.endorser_min_integrity,
         MinIntegrity::Approved,
         "effective_endorser_min_integrity",
     )
-}
-
-/// Convert an integrity level name to its rank for comparison.
-/// Returns: 1 = none, 2 = unapproved, 3 = approved, 4 = merged.
-/// Unrecognised levels default to rank 3 (approved) with a warning log.
-fn integrity_level_rank(level: &str) -> u8 {
-    MinIntegrity::from_policy_str(level)
-        .unwrap_or_else(|| {
-            crate::log_warn(&format!(
-                "integrity_level_rank: unrecognised level {:?}, defaulting to 'approved'",
-                level.trim()
-            ));
-            MinIntegrity::Approved
-        })
-        .rank()
 }
 
 /// Cap integrity at the given level. Returns `min(current, cap)` using the integrity hierarchy.
@@ -761,14 +744,6 @@ fn cap_integrity(
     )
 }
 
-/// Build the integrity `Vec<String>` for a given level name over a scope.
-fn integrity_for_level(level: &str, scope: &str, ctx: &PolicyContext) -> Vec<String> {
-    MinIntegrity::from_policy_str(level).map_or_else(
-        || none_integrity(scope, ctx),
-        |m| m.build_labels(scope, ctx),
-    )
-}
-
 /// Core reaction evaluation helper.
 ///
 /// Returns `true` if any reaction in `reaction_list` on the item was made by a
@@ -782,7 +757,7 @@ fn has_maintainer_reaction_with_callback(
     item: &Value,
     repo_full_name: &str,
     reaction_list: &[String],
-    endorser_min: &str,
+    endorser_min: MinIntegrity,
     ctx: &PolicyContext,
     callback: GithubMcpCallback,
     reaction_kind: ReactionKind,
@@ -824,7 +799,7 @@ fn has_maintainer_reaction_with_callback(
         }
     };
 
-    let endorser_min_rank = integrity_level_rank(endorser_min);
+    let endorser_min_rank = endorser_min.rank();
     let item_updated_at = item
         .get("lastEditedAt")
         .or_else(|| item.get("editedAt"))
@@ -983,9 +958,10 @@ fn apply_disapproval_demotion(
         let number = item_number(item);
         let demote_level = effective_disapproval_integrity(ctx);
         crate::log_info(&format!(
-            "[integrity] {resource_type}:{repo_full_name}#{number} demoted to {demote_level} (maintainer disapproval reaction)"
+            "[integrity] {resource_type}:{repo_full_name}#{number} demoted to {} (maintainer disapproval reaction)",
+            demote_level.as_str()
         ));
-        let cap = integrity_for_level(demote_level, repo_full_name, ctx);
+        let cap = demote_level.build_labels(repo_full_name, ctx);
         cap_integrity(repo_full_name, &integrity, &cap, ctx)
     } else {
         integrity
@@ -3890,7 +3866,7 @@ mod tests {
             &item,
             "owner/repo",
             &ctx.endorsement_reactions,
-            "approved",
+            MinIntegrity::Approved,
             &ctx,
             admin_permission_callback,
             ReactionKind::Endorsement
@@ -3908,7 +3884,7 @@ mod tests {
             &item,
             "owner/repo",
             &ctx.endorsement_reactions,
-            "approved",
+            MinIntegrity::Approved,
             &ctx,
             admin_permission_callback,
             ReactionKind::Endorsement
@@ -3934,7 +3910,7 @@ mod tests {
                     &item,
                     "owner/repo",
                     &ctx.endorsement_reactions,
-                    "approved",
+                    MinIntegrity::Approved,
                     &ctx,
                     |_, _, _| panic!("invalid reactor login must not trigger a backend call"),
                     ReactionKind::Endorsement
@@ -3956,7 +3932,7 @@ mod tests {
             &item,
             "owner/repo",
             &ctx.endorsement_reactions,
-            "approved",
+            MinIntegrity::Approved,
             &ctx,
             read_permission_callback,
             ReactionKind::Endorsement
@@ -3975,7 +3951,7 @@ mod tests {
             &item,
             "owner/repo",
             &ctx.endorsement_reactions,
-            "approved",
+            MinIntegrity::Approved,
             &ctx,
             admin_permission_callback,
             ReactionKind::Endorsement
@@ -3994,7 +3970,7 @@ mod tests {
             &item,
             "owner/repo",
             &ctx.endorsement_reactions,
-            "approved",
+            MinIntegrity::Approved,
             &ctx,
             admin_permission_callback,
             ReactionKind::Endorsement
@@ -4014,7 +3990,7 @@ mod tests {
             &item,
             "owner/repo",
             &ctx.endorsement_reactions,
-            "approved",
+            MinIntegrity::Approved,
             &ctx,
             admin_permission_callback,
             ReactionKind::Endorsement
@@ -4030,7 +4006,7 @@ mod tests {
             &item,
             "owner/repo",
             &ctx.endorsement_reactions,
-            "approved",
+            MinIntegrity::Approved,
             &ctx,
             admin_permission_callback,
             ReactionKind::Endorsement
@@ -4045,7 +4021,7 @@ mod tests {
             &item,
             "owner/repo",
             &ctx.endorsement_reactions,
-            "approved",
+            MinIntegrity::Approved,
             &ctx,
             admin_permission_callback,
             ReactionKind::Endorsement
@@ -4066,7 +4042,7 @@ mod tests {
             &item,
             "owner/repo",
             &ctx.endorsement_reactions,
-            "approved",
+            MinIntegrity::Approved,
             &ctx,
             error_callback,
             ReactionKind::Endorsement
@@ -4089,7 +4065,7 @@ mod tests {
             &item,
             "owner/repo",
             &ctx.endorsement_reactions,
-            "approved",
+            MinIntegrity::Approved,
             &ctx,
             admin_permission_callback,
             ReactionKind::Endorsement
@@ -4112,7 +4088,7 @@ mod tests {
             &item,
             "owner/repo",
             &ctx.endorsement_reactions,
-            "approved",
+            MinIntegrity::Approved,
             &ctx,
             admin_permission_callback,
             ReactionKind::Endorsement
@@ -4135,7 +4111,7 @@ mod tests {
             &item,
             "owner/repo",
             &ctx.endorsement_reactions,
-            "approved",
+            MinIntegrity::Approved,
             &ctx,
             admin_permission_callback,
             ReactionKind::Endorsement
@@ -4165,7 +4141,7 @@ mod tests {
             &item,
             "owner/repo",
             &ctx.endorsement_reactions,
-            "approved",
+            MinIntegrity::Approved,
             &ctx,
             admin_permission_callback,
             ReactionKind::Endorsement
@@ -4186,7 +4162,7 @@ mod tests {
             &item,
             "owner/repo",
             &ctx.endorsement_reactions,
-            "approved",
+            MinIntegrity::Approved,
             &ctx,
             admin_permission_callback,
             ReactionKind::Endorsement
@@ -4299,30 +4275,20 @@ mod tests {
     }
 
     #[test]
-    fn test_integrity_for_level_mapping() {
-        let ctx = test_ctx();
+    fn test_effective_disapproval_integrity_labels() {
+        let mut ctx = test_ctx();
         let scope = "owner/repo";
-        assert_eq!(
-            integrity_for_level("none", scope, &ctx),
-            none_integrity(scope, &ctx)
-        );
-        assert_eq!(
-            integrity_for_level("unapproved", scope, &ctx),
-            reader_integrity(scope, &ctx)
-        );
-        assert_eq!(
-            integrity_for_level("approved", scope, &ctx),
-            writer_integrity(scope, &ctx)
-        );
-        assert_eq!(
-            integrity_for_level("merged", scope, &ctx),
-            merged_integrity(scope, &ctx)
-        );
-        // Unknown should default to none (safe)
-        assert_eq!(
-            integrity_for_level("unknown", scope, &ctx),
-            none_integrity(scope, &ctx)
-        );
+        for (value, expected) in [
+            ("none", none_integrity(scope, &ctx)),
+            ("unapproved", reader_integrity(scope, &ctx)),
+            ("approved", writer_integrity(scope, &ctx)),
+            ("merged", merged_integrity(scope, &ctx)),
+            ("unknown", none_integrity(scope, &ctx)),
+        ] {
+            ctx.disapproval_integrity = value.to_string();
+            let level = effective_disapproval_integrity(&ctx);
+            assert_eq!(level.build_labels(scope, &ctx), expected, "{value}");
+        }
     }
 
     #[test]
@@ -4372,7 +4338,7 @@ mod tests {
     #[test]
     fn test_effective_disapproval_integrity_defaults_to_none() {
         let ctx = PolicyContext::default();
-        assert_eq!(effective_disapproval_integrity(&ctx), "none");
+        assert_eq!(effective_disapproval_integrity(&ctx), MinIntegrity::None);
     }
 
     #[test]
@@ -4381,13 +4347,16 @@ mod tests {
             disapproval_integrity: "strict".to_string(),
             ..Default::default()
         };
-        assert_eq!(effective_disapproval_integrity(&ctx), "none");
+        assert_eq!(effective_disapproval_integrity(&ctx), MinIntegrity::None);
     }
 
     #[test]
     fn test_effective_endorser_min_integrity_defaults_to_approved() {
         let ctx = PolicyContext::default();
-        assert_eq!(effective_endorser_min_integrity(&ctx), "approved");
+        assert_eq!(
+            effective_endorser_min_integrity(&ctx),
+            MinIntegrity::Approved
+        );
     }
 
     #[test]
@@ -4396,7 +4365,10 @@ mod tests {
             endorser_min_integrity: "strict".to_string(),
             ..Default::default()
         };
-        assert_eq!(effective_endorser_min_integrity(&ctx), "approved");
+        assert_eq!(
+            effective_endorser_min_integrity(&ctx),
+            MinIntegrity::Approved
+        );
     }
 
     #[test]
@@ -4424,7 +4396,7 @@ mod tests {
             &item,
             repo,
             &ctx.endorsement_reactions,
-            "approved",
+            MinIntegrity::Approved,
             &ctx,
             admin_permission_callback,
             ReactionKind::Endorsement
@@ -4433,7 +4405,7 @@ mod tests {
             &item,
             repo,
             &ctx.disapproval_reactions,
-            "approved",
+            MinIntegrity::Approved,
             &ctx,
             admin_permission_callback,
             ReactionKind::Disapproval
@@ -4456,7 +4428,7 @@ mod tests {
             "endorsement should promote to approved"
         );
 
-        let demote_cap = integrity_for_level("none", repo, &ctx);
+        let demote_cap = effective_disapproval_integrity(&ctx).build_labels(repo, &ctx);
         let after_disapproval = cap_integrity(repo, &after_endorsement, &demote_cap, &ctx);
         assert_eq!(
             after_disapproval,
@@ -4480,7 +4452,7 @@ mod tests {
             &item,
             "owner/repo",
             &ctx.disapproval_reactions,
-            "approved",
+            MinIntegrity::Approved,
             &ctx,
             admin_permission_callback,
             ReactionKind::Disapproval
@@ -4502,7 +4474,7 @@ mod tests {
             &item,
             "owner/repo",
             &ctx.disapproval_reactions,
-            "approved",
+            MinIntegrity::Approved,
             &ctx,
             read_permission_callback,
             ReactionKind::Disapproval
@@ -4697,72 +4669,36 @@ mod tests {
         );
     }
 
-    // -------------------------------------------------------------------------
-    // integrity_level_rank — mixed-case and unknown-input coverage
-    // -------------------------------------------------------------------------
-
     #[test]
-    fn test_integrity_level_rank_known_levels_lowercase() {
-        assert_eq!(integrity_level_rank("none"), 1);
-        assert_eq!(integrity_level_rank("unapproved"), 2);
-        assert_eq!(integrity_level_rank("approved"), 3);
-        assert_eq!(integrity_level_rank("merged"), 4);
+    fn test_effective_integrity_normalizes_policy_values() {
+        for (value, expected) in [
+            ("  None  ", MinIntegrity::None),
+            ("Unapproved", MinIntegrity::Unapproved),
+            ("APPROVED", MinIntegrity::Approved),
+            (" MERGED ", MinIntegrity::Merged),
+        ] {
+            let ctx = PolicyContext {
+                endorser_min_integrity: value.to_string(),
+                disapproval_integrity: value.to_string(),
+                ..Default::default()
+            };
+            assert_eq!(effective_endorser_min_integrity(&ctx), expected, "{value}");
+            assert_eq!(effective_disapproval_integrity(&ctx), expected, "{value}");
+        }
     }
 
     #[test]
-    fn test_integrity_level_rank_mixed_case() {
-        assert_eq!(integrity_level_rank("None"), 1);
-        assert_eq!(integrity_level_rank("NONE"), 1);
-        assert_eq!(integrity_level_rank("Unapproved"), 2);
-        assert_eq!(integrity_level_rank("UNAPPROVED"), 2);
-        assert_eq!(integrity_level_rank("Approved"), 3);
-        assert_eq!(integrity_level_rank("APPROVED"), 3);
-        assert_eq!(integrity_level_rank("Merged"), 4);
-        assert_eq!(integrity_level_rank("MERGED"), 4);
-    }
-
-    #[test]
-    fn test_integrity_level_rank_unknown_defaults_to_approved() {
-        // Unrecognised values should fall back to rank 3 (approved)
-        assert_eq!(integrity_level_rank("unknown"), 3);
-        assert_eq!(integrity_level_rank(""), 3);
-        assert_eq!(integrity_level_rank("  "), 3);
-    }
-
-    #[test]
-    fn test_integrity_level_rank_whitespace_trimmed() {
-        assert_eq!(integrity_level_rank("  none  "), 1);
-        assert_eq!(integrity_level_rank(" MERGED "), 4);
-    }
-
-    // -------------------------------------------------------------------------
-    // integrity_for_level — mixed-case coverage
-    // -------------------------------------------------------------------------
-
-    #[test]
-    fn test_integrity_for_level_mixed_case() {
-        let ctx = test_ctx();
-        let scope = "owner/repo";
+    fn test_effective_integrity_whitespace_uses_policy_defaults() {
+        let ctx = PolicyContext {
+            endorser_min_integrity: "  ".to_string(),
+            disapproval_integrity: "  ".to_string(),
+            ..Default::default()
+        };
         assert_eq!(
-            integrity_for_level("None", scope, &ctx),
-            none_integrity(scope, &ctx)
+            effective_endorser_min_integrity(&ctx),
+            MinIntegrity::Approved
         );
-        assert_eq!(
-            integrity_for_level("NONE", scope, &ctx),
-            none_integrity(scope, &ctx)
-        );
-        assert_eq!(
-            integrity_for_level("Unapproved", scope, &ctx),
-            reader_integrity(scope, &ctx)
-        );
-        assert_eq!(
-            integrity_for_level("APPROVED", scope, &ctx),
-            writer_integrity(scope, &ctx)
-        );
-        assert_eq!(
-            integrity_for_level("Merged", scope, &ctx),
-            merged_integrity(scope, &ctx)
-        );
+        assert_eq!(effective_disapproval_integrity(&ctx), MinIntegrity::None);
     }
 
     // -------------------------------------------------------------------------
