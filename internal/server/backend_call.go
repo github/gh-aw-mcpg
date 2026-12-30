@@ -15,7 +15,6 @@ import (
 	"github.com/github/gh-aw-mcpg/internal/logger"
 	"github.com/github/gh-aw-mcpg/internal/mcp"
 	"github.com/github/gh-aw-mcpg/internal/sanitize"
-	"github.com/github/gh-aw-mcpg/internal/syncutil"
 	"github.com/github/gh-aw-mcpg/internal/tracing"
 	"github.com/github/gh-aw-mcpg/internal/util"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -147,23 +146,6 @@ func (g *guardBackendCaller) callCollaboratorPermission(ctx context.Context, arg
 		return nil, fmt.Errorf("get_collaborator_permission: %w", err)
 	}
 	return result, nil
-}
-
-// getCircuitBreaker returns the circuit breaker for serverID, creating one with
-// defaults if none exists (e.g., when called from tests that bypass NewUnified).
-func (us *UnifiedServer) getCircuitBreaker(serverID string) *circuitBreaker {
-	us.circuitBreakersMu.Lock()
-	if us.circuitBreakers == nil {
-		us.circuitBreakers = make(map[string]*circuitBreaker)
-	}
-	cache := us.circuitBreakers
-	us.circuitBreakersMu.Unlock()
-
-	cb, _ := syncutil.MapGetOrCreate(&us.circuitBreakersMu, cache, serverID, func() (*circuitBreaker, error) {
-		logUnified.Printf("Creating new circuit breaker for serverID=%s (threshold=%d, cooldown=%v)", serverID, DefaultRateLimitThreshold, DefaultRateLimitCooldown)
-		return newCircuitBreaker(serverID, DefaultRateLimitThreshold, DefaultRateLimitCooldown), nil
-	})
-	return cb
 }
 
 // isToolAllowed reports whether toolName is permitted by the server's configured
