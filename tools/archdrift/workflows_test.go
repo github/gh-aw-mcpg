@@ -33,8 +33,10 @@ func TestRegistryOverlapSearch(t *testing.T) {
 		name, input, want string
 	}{
 		{"empty", `[{"incomplete_results":false,"total_count":0,"items":[]}]`, `[]`},
+		{"rewrapped incomplete or fully filtered", `[{"incomplete_results":false,"total_count":0,"items":[]}]`, `[]`},
 		{"paginated", `[` + page + issue + `]},` + page + pr + `]}]`, `[{"number":1,"title":"Issue","pull_request":null},` + pr + `]`},
 		{"proxy counts", `[{"incomplete_results":false,"total_count":1,"items":[` + issue + `]},{"incomplete_results":false,"total_count":0,"items":[]}]`, `[{"number":1,"title":"Issue","pull_request":null}]`},
+		{"rewrapped partial filtering", `[{"incomplete_results":false,"total_count":1,"items":[` + issue + `]}]`, `[{"number":1,"title":"Issue","pull_request":null}]`},
 		{"no pages", `[]`, ""},
 		{"partial", `[{"incomplete_results":true,"total_count":0,"items":[]}]`, ""},
 		{"missing page", `[` + page + issue + `]}]`, ""},
@@ -51,7 +53,7 @@ func TestRegistryOverlapSearch(t *testing.T) {
 				return
 			}
 			require.NoError(t, err, "%s", output)
-			assert.JSONEq(t, tc.want, string(output))
+			assert.JSONEq(t, `{"coverage":"unverified","items":`+tc.want+`}`, string(output))
 		})
 	}
 }
