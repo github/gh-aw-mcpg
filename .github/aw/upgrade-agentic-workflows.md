@@ -323,7 +323,6 @@ Attempted to upgrade workflows to gh-aw version [VERSION] but encountered compil
 
 ## Important Notes
 
-- When running in GitHub Copilot Cloud, use the **agentic-workflows** MCP tool for all commands
 - When running in environments with `gh aw` CLI access, prefix commands with `gh aw` 
 - Breaking changes are inevitable - expect to make manual fixes
 - If stuck, create an issue with detailed information for the maintainers
