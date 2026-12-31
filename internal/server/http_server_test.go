@@ -26,12 +26,17 @@ import (
 // serverFactory callback (e.g. per-agent policy enforcement).
 func mcpInitializeRequest(t *testing.T, path, authHeader string) *http.Request {
 	t.Helper()
+	return mcpInitializeRequestForVersion(t, path, authHeader, "2024-11-05")
+}
+
+func mcpInitializeRequestForVersion(t *testing.T, path, authHeader, version string) *http.Request {
+	t.Helper()
 	initReq := map[string]interface{}{
 		"jsonrpc": "2.0",
 		"id":      1,
 		"method":  "initialize",
 		"params": map[string]interface{}{
-			"protocolVersion": "2024-11-05",
+			"protocolVersion": version,
 			"capabilities":    map[string]interface{}{},
 			"clientInfo": map[string]interface{}{
 				"name":    "test-client",
@@ -49,6 +54,50 @@ func mcpInitializeRequest(t *testing.T, path, authHeader string) *http.Request {
 		req.Header.Set("Authorization", authHeader)
 	}
 	return req
+}
+
+func TestHeaderlessPostProtocolCanary(t *testing.T) {
+	const version = "2025-06-18"
+	server := newSDKServer("headerless", logTransport)
+	cfg := buildDefaultHandlerConfig(&UnifiedServer{}, time.Minute, defaultHandlerConfigOptions{handlerLog: logTransport})
+	handler := buildMCPHandler(func(*http.Request) *sdk.Server { return server }, cfg)
+
+	initReq := mcpInitializeRequestForVersion(t, "/mcp", "", version)
+	initResp := httptest.NewRecorder()
+	handler.ServeHTTP(initResp, initReq)
+	require.Equal(t, http.StatusOK, initResp.Code)
+	require.Contains(t, initResp.Body.String(), `"protocolVersion":"`+version+`"`)
+	sessionID := initResp.Header().Get("Mcp-Session-Id")
+	require.NotEmpty(t, sessionID)
+	defer func() {
+		req := httptest.NewRequest(http.MethodDelete, "/mcp", nil)
+		req.Header.Set("Mcp-Session-Id", sessionID)
+		handler.ServeHTTP(httptest.NewRecorder(), req)
+	}()
+
+	post := func(body, headerVersion string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPost, "/mcp", bytes.NewBufferString(body))
+		req.Header = initReq.Header.Clone()
+		req.Header.Set("Mcp-Session-Id", sessionID)
+		if headerVersion != "" {
+			req.Header.Set("MCP-Protocol-Version", headerVersion)
+		}
+		resp := httptest.NewRecorder()
+		handler.ServeHTTP(resp, req)
+		return resp
+	}
+	initialized := post(`{"jsonrpc":"2.0","method":"notifications/initialized"}`, version)
+	require.Equal(t, http.StatusAccepted, initialized.Code)
+
+	// Batching distinguishes the negotiated version from v1.9.1's header-less
+	// 2025-03-26 fallback. Upstream go-sdk#1606 should reject both batches.
+	const batch = `[{"jsonrpc":"2.0","id":2,"method":"ping"}]`
+	explicit := post(batch, version)
+	require.Equal(t, http.StatusBadRequest, explicit.Code)
+	require.Contains(t, explicit.Body.String(), "batching")
+	headerless := post(batch, "")
+	require.Equal(t, http.StatusOK, headerless.Code, headerless.Body.String())
+	assert.Contains(t, headerless.Body.String(), `"result":{}`)
 }
 
 // idleProxyConn resets the proxy's upstream deadline whenever bytes arrive.

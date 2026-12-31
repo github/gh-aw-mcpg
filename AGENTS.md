@@ -573,12 +573,13 @@ Before upgrading `github.com/modelcontextprotocol/go-sdk`, verify these tests st
 | `TestPromptArgumentValidationCanary` | `internal/server/register_prompts_test.go` | Missing required prompt arguments fail with `-32602`; valid requests reach the backend |
 | `TestNewSDKServer_PrivateCacheScope` | `internal/server/http_server_test.go` | Cache scope stays private even when backend results are public |
 | `TestStreamKeepAliveThroughIdleProxy` | `internal/server/http_server_test.go` | Slow tool calls survive a proxy idle timeout with SSE comments enabled |
+| `TestHeaderlessPostProtocolCanary` | `internal/server/http_server_test.go` | v1.9.1 accepts a batch without `MCP-Protocol-Version` even after negotiating `2025-06-18`; expect rejection once [go-sdk#1606](https://github.com/modelcontextprotocol/go-sdk/pull/1606) ships |
 
 Run them explicitly after bumping the version:
 
 ```bash
 go test ./internal/mcp/      -run 'TestMaxRetriesSentinelCanary|TestDisableStandaloneSSECanary|TestKeepAliveProtocolCanary|TestNewHTTPConnection_RejectsRedirects' -v
-go test ./internal/server/   -run 'TestArgumentValidationBypassCanary|TestIntegerArgumentCanary|TestPromptArgumentValidationCanary|TestNewSDKServer_PrivateCacheScope|TestStreamKeepAliveThroughIdleProxy' -v
+go test ./internal/server/   -run 'TestArgumentValidationBypassCanary|TestIntegerArgumentCanary|TestPromptArgumentValidationCanary|TestNewSDKServer_PrivateCacheScope|TestStreamKeepAliveThroughIdleProxy|TestHeaderlessPostProtocolCanary' -v
 ```
 
 If any canary fails after an upgrade, **stop and investigate** before merging:
