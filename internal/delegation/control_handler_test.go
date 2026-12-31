@@ -142,6 +142,17 @@ func TestHandleControl_CustomLoggerIsInvoked(t *testing.T) {
 	assert.NotEmpty(t, logged)
 }
 
+func TestHandleControl_NilLoggerDoesNotPanic(t *testing.T) {
+	deps, secret := newControlTestDeps(t)
+	req := httptest.NewRequest(http.MethodPost, ControlPathPrefix+"status", bytes.NewReader(mustJSON(t, map[string]string{"run_id": "run-123", "enclave_entry_id": "entry-1"})))
+	req.Header.Set("Authorization", secret)
+	w := httptest.NewRecorder()
+	require.NotPanics(t, func() {
+		HandleControl(w, req, deps, nil)
+	})
+	assert.Equal(t, http.StatusOK, w.Code)
+}
+
 func mustJSON(t *testing.T, v any) []byte {
 	t.Helper()
 	raw, err := json.Marshal(v)
