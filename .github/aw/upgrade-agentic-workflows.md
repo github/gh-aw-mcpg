@@ -29,7 +29,6 @@ Read the ENTIRE content of this file carefully before proceeding. Follow the ins
 > [!NOTE]
 > **Command Execution**
 >
-> When running in GitHub Copilot Cloud, you don't have direct access to `gh aw` CLI commands. Instead, use the **agentic-workflows** MCP tool:
 > - `upgrade` tool → upgrade repository to latest version (recommended)
 > - `fix` tool → apply automatic codemods to fix deprecated fields
 > - `compile` tool → compile workflows
