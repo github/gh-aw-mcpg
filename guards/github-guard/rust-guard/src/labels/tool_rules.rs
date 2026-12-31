@@ -19,9 +19,9 @@ use super::helpers::{
     format_repo_id, get_first_non_empty_field, get_str_or, governance_target_scope,
     is_any_trusted_actor, is_blocked_user, is_default_branch_commit_context, max_integrity,
     merged_integrity, none_integrity, org_advisory_integrity_scope, policy_private_scope_label,
-    private_scope_label, private_user_label, project_github_label, raise_integrity_to,
-    reader_integrity, short_sha, split_repo_id, writer_integrity, MinIntegrity, PolicyContext,
-    ScopeKind,
+    private_repo_secrecy_label, private_scope_label, private_user_label, project_github_label,
+    raise_integrity_to, reader_integrity, short_sha, split_repo_id, writer_integrity, MinIntegrity,
+    PolicyContext, ScopeKind,
 };
 use std::borrow::Cow;
 
@@ -179,7 +179,8 @@ fn apply_dispatch_repo_labels(
         repo_id
     };
     *secrecy = if effective_owner.is_empty() || effective_repo.is_empty() {
-        policy_private_scope_label("", "", scope, ctx)
+        // Without a repo ID, use node/<id> as the repository-shaped scope.
+        private_repo_secrecy_label(scope, ctx)
     } else {
         apply_repo_visibility_secrecy(
             effective_owner,

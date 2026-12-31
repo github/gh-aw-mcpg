@@ -164,6 +164,18 @@ pub struct PolicyScopeEntry {
     pub scope_label: String,
 }
 
+impl PolicyScopeEntry {
+    fn matches_repo(&self, owner: &str, repo: &str) -> bool {
+        repo_matches_scope(
+            self.scope_kind,
+            owner,
+            repo,
+            self.scope_owner.as_deref().unwrap_or(""),
+            self.scope_repo.as_deref().unwrap_or(""),
+        )
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MinIntegrity {
     None,
@@ -288,11 +300,10 @@ fn normalize_scope<'a>(scope: &'a str, ctx: &'a PolicyContext) -> Cow<'a, str> {
     {
         token
     } else if let Some((owner, repo)) = split_repo_id(scope) {
-        let matches_any_scope = ctx.scopes.iter().any(|entry| {
-            let scoped_owner = entry.scope_owner.as_deref().unwrap_or("");
-            let scoped_repo = entry.scope_repo.as_deref().unwrap_or("");
-            repo_matches_scope(entry.scope_kind, owner, repo, scoped_owner, scoped_repo)
-        });
+        let matches_any_scope = ctx
+            .scopes
+            .iter()
+            .any(|entry| entry.matches_repo(owner, repo));
 
         if matches_any_scope {
             token
@@ -382,11 +393,7 @@ fn first_matching_scope<'a>(
     repo: &str,
     ctx: &'a PolicyContext,
 ) -> Option<&'a PolicyScopeEntry> {
-    let matches = |scope: &&PolicyScopeEntry| {
-        let scoped_owner = scope.scope_owner.as_deref().unwrap_or("");
-        let scoped_repo = scope.scope_repo.as_deref().unwrap_or("");
-        repo_matches_scope(scope.scope_kind, owner, repo, scoped_owner, scoped_repo)
-    };
+    let matches = |scope: &&PolicyScopeEntry| scope.matches_repo(owner, repo);
 
     ctx.scopes
         .iter()
@@ -1158,7 +1165,7 @@ pub(crate) fn repo_visibility_secrecy_for_repo_id(
         repo_visibility_secrecy(owner, repo, repo_id, ctx)
     } else {
         // Malformed repo_id: treat as unknown visibility and fail secure
-        policy_private_scope_label("", "", repo_id, ctx)
+        private_repo_secrecy_label(repo_id, ctx)
     }
 }
 
@@ -2680,6 +2687,21 @@ mod tests {
         ] {
             assert_eq!(extract_pull_number(&args).as_deref(), expected, "{args}");
         }
+    }
+
+    #[test]
+    fn test_matches_repo_requires_both_fields_for_repo_scope() {
+        let mut entry = PolicyScopeEntry {
+            scope_kind: ScopeKind::Repo,
+            scope_owner: Some("octocat".into()),
+            scope_repo: None,
+            scope_label: "octocat/hello".into(),
+        };
+        assert!(!entry.matches_repo("octocat", "hello"));
+        entry.scope_repo = Some("hello".into());
+        assert!(entry.matches_repo("Octocat", "Hello"));
+        entry.scope_owner = None;
+        assert!(!entry.matches_repo("octocat", "hello"));
     }
 
     #[test]
