@@ -482,6 +482,12 @@ func TestCompileToolResponseFilter_GojqBuiltinRegressionCoverage(t *testing.T) {
 			input:    []any{"a", nil, "b"},
 			expected: []any{"ab"},
 		},
+		{
+			name:     "contains returns false for different booleans",
+			filter:   `contains(false)`,
+			input:    true,
+			expected: []any{false},
+		},
 	}
 
 	for _, tc := range tests {
