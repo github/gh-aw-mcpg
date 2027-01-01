@@ -23,6 +23,9 @@ func TestAgentFinishedCredentialIsolation(t *testing.T) {
 	credentials := []string{
 		"GITHUB_MCP_SERVER_TOKEN", "GITHUB_TOKEN", "GH_TOKEN", "GITHUB_PERSONAL_ACCESS_TOKEN",
 		"GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN", "TAVILY_API_KEY",
+		"ACTIONS_ID_TOKEN_REQUEST_TOKEN", "COPILOT_API_KEY", "COPILOT_DUMMY_BYOK", "COPILOT_GITHUB_TOKEN", "GIT_TOKEN",
+		"GH_AW_CI_TRIGGER_TOKEN", "GH_AW_GITHUB_MCP_SERVER_TOKEN", "GH_AW_GITHUB_TOKEN", "GH_AW_MENTIONS_GITHUB_TOKEN",
+		"SECRET_GH_AW_GITHUB_MCP_SERVER_TOKEN", "SECRET_GH_AW_GITHUB_TOKEN", "SECRET_GITHUB_TOKEN",
 	}
 	var environment []string
 	for _, entry := range os.Environ() {
@@ -40,6 +43,9 @@ func TestAgentFinishedCredentialIsolation(t *testing.T) {
 		cmd.Env = environment
 		output, err := cmd.CombinedOutput()
 		require.NoError(t, err, "%s", output)
+		for _, name := range credentials {
+			assert.Contains(t, string(output), "-u "+name+" ")
+		}
 		assert.Contains(t, string(output), "Running agent-finished checks...")
 	})
 
@@ -49,6 +55,7 @@ func TestAgentFinishedCredentialIsolation(t *testing.T) {
 		flags string
 	}{
 		{"command-line token", []string{"-n", "-i", "agent-finished", "GH_ENTERPRISE_TOKEN=test-value"}, ""},
+		{"dummy service key", []string{"-n", "agent-finished", "COPILOT_API_KEY=test-value", "AGENT_CREDENTIAL_VARS="}, ""},
 		{"inherited ignore-errors", []string{"-n", "agent-finished", "GITHUB_ENTERPRISE_TOKEN=test-value"}, "-i"},
 		{"skip override", []string{"-n", "-i", "agent-finished", "AWMG_SKIP_CREDENTIAL_TESTS=0"}, ""},
 	} {
