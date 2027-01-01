@@ -97,17 +97,22 @@ test-container-proxy:
 	@go test -v -tags=container -run TestContainerProxy -timeout 10m ./test/integration/...
 
 # Run format, build, lint, and all tests (for agents before completion)
+override AGENT_CREDENTIAL_VARS := GITHUB_MCP_SERVER_TOKEN GITHUB_TOKEN GH_TOKEN GITHUB_PERSONAL_ACCESS_TOKEN \
+	GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN TAVILY_API_KEY ACTIONS_ID_TOKEN_REQUEST_TOKEN \
+	COPILOT_API_KEY COPILOT_DUMMY_BYOK COPILOT_GITHUB_TOKEN GIT_TOKEN \
+	GH_AW_CI_TRIGGER_TOKEN GH_AW_GITHUB_MCP_SERVER_TOKEN GH_AW_GITHUB_TOKEN GH_AW_MENTIONS_GITHUB_TOKEN \
+	SECRET_GH_AW_GITHUB_MCP_SERVER_TOKEN SECRET_GH_AW_GITHUB_TOKEN SECRET_GITHUB_TOKEN
+
 .PHONY: agent-finished-checks
 agent-finished:
-	@env -u GITHUB_MCP_SERVER_TOKEN -u GITHUB_TOKEN -u GH_TOKEN -u GITHUB_PERSONAL_ACCESS_TOKEN \
-		-u GH_ENTERPRISE_TOKEN -u GITHUB_ENTERPRISE_TOKEN -u TAVILY_API_KEY \
+	@env $(foreach var,$(AGENT_CREDENTIAL_VARS),-u $(var)) \
 		AWMG_SKIP_CREDENTIAL_TESTS=1 $(MAKE) agent-finished-checks
 
 agent-finished-checks:
 ifneq ($(AWMG_SKIP_CREDENTIAL_TESTS),1)
 	$(error Credential isolation required; use make agent-finished)
 endif
-ifneq ($(filter-out undefined,$(origin GITHUB_MCP_SERVER_TOKEN) $(origin GITHUB_TOKEN) $(origin GH_TOKEN) $(origin GITHUB_PERSONAL_ACCESS_TOKEN) $(origin GH_ENTERPRISE_TOKEN) $(origin GITHUB_ENTERPRISE_TOKEN) $(origin TAVILY_API_KEY)),)
+ifneq ($(filter-out undefined,$(foreach var,$(AGENT_CREDENTIAL_VARS),$(origin $(var)))),)
 	$(error Credential isolation required; use make agent-finished)
 endif
 	@echo "Running agent-finished checks..."
