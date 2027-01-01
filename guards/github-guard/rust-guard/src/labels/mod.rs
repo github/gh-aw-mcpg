@@ -96,17 +96,13 @@ pub(crate) fn extract_mcp_response(response: &Value) -> Cow<'_, Value> {
     }
 
     // Prefer a resource item: leading text is frequently only status metadata.
-    if let Some(content) = response.get("content").and_then(|v| v.as_array()) {
+    if let Some(content) = response.get(field_names::CONTENT).and_then(Value::as_array) {
         crate::log_debug(&format!(
             "extract_mcp_response: found content array with {} items",
             content.len()
         ));
         for item in content {
-            if let Some(text) = item
-                .get("resource")
-                .and_then(|resource| resource.get(field_names::TEXT))
-                .and_then(|value| value.as_str())
-            {
+            if let Some(text) = helpers::mcp_resource_text(item) {
                 if let Ok(parsed) = serde_json::from_str::<Value>(text) {
                     crate::log_debug("extract_mcp_response: parsed resource text as JSON");
                     return Cow::Owned(parsed);
@@ -132,7 +128,7 @@ pub(crate) fn extract_mcp_response(response: &Value) -> Cow<'_, Value> {
     }
 
     if let Some(structured) = response
-        .get("structuredContent")
+        .get(field_names::STRUCTURED_CONTENT)
         .filter(|value| !value.is_null())
     {
         crate::log_debug("extract_mcp_response: using structuredContent");

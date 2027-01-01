@@ -14,7 +14,7 @@ use std::thread;
 use std::time::Duration;
 
 use super::constants::{
-    field_names, tool_names, visibility_values, MEDIUM_BUFFER_SIZE, SMALL_BUFFER_SIZE,
+    field_names, owner_types, tool_names, visibility_values, MEDIUM_BUFFER_SIZE, SMALL_BUFFER_SIZE,
 };
 use super::helpers::{
     extract_author_login, extract_graphql_single_object, get_author_association, get_nested_str,
@@ -376,7 +376,11 @@ pub(crate) fn is_repo_private_with_callback(
             crate::log_debug(&format!(
                 "Repo owner type for {}: {}",
                 repo_id,
-                if is_org { "Organization" } else { "User" }
+                if is_org {
+                    owner_types::ORGANIZATION
+                } else {
+                    owner_types::USER
+                }
             ));
         }
         match result {
@@ -1870,10 +1874,10 @@ fn owner_is_org_from_items(value: &Value, repo_id: &str) -> Option<bool> {
 fn owner_type_from_repo_object(item: &Value) -> Option<bool> {
     let owner_type = item
         .get(field_names::OWNER)
-        .and_then(|o| o.get("type"))
+        .and_then(|o| o.get(field_names::TYPE))
         .and_then(|v| v.as_str())?;
 
-    Some(owner_type.eq_ignore_ascii_case("Organization"))
+    Some(owner_type.eq_ignore_ascii_case(owner_types::ORGANIZATION))
 }
 
 fn repo_id_from_repo_object(item: &Value) -> Option<String> {
