@@ -1631,9 +1631,16 @@ pub(crate) fn search_result_total_count(response: &Value) -> Option<u64> {
 /// the traversal shared by `is_mcp_text_wrapper` and `backend::mcp_wrapped_text`.
 pub(crate) fn mcp_first_content_item(response: &Value) -> Option<&Value> {
     response
-        .get("content")
+        .get(field_names::CONTENT)
         .and_then(|v| v.as_array())
         .and_then(|arr| arr.first())
+}
+
+/// Returns `content[i].resource.text` when the item carries embedded resource text.
+pub(crate) fn mcp_resource_text(item: &Value) -> Option<&str> {
+    item.get(field_names::RESOURCE)
+        .and_then(|resource| resource.get(field_names::TEXT))
+        .and_then(Value::as_str)
 }
 
 /// Returns true if the response is an MCP content wrapper where the text was not
@@ -1642,9 +1649,9 @@ pub(crate) fn mcp_first_content_item(response: &Value) -> Option<&Value> {
 /// JSON (e.g. plain-text error messages or human-readable summaries).
 pub(crate) fn is_mcp_text_wrapper(response: &Value) -> bool {
     mcp_first_content_item(response)
-        .and_then(|item| item.get("type"))
+        .and_then(|item| item.get(field_names::TYPE))
         .and_then(|t| t.as_str())
-        .is_some_and(|t| t == "text")
+        .is_some_and(|t| t == field_names::TEXT_CONTENT_TYPE)
 }
 
 /// Returns true if `tool_name` is one of the `search_pull_requests` tool

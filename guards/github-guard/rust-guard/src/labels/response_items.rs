@@ -512,15 +512,10 @@ pub fn label_response_items(
             let file_integrity_shared: SharedLabels = file_integrity.into();
 
             let has_resource_text = actual_response
-                .get("content")
+                .get(field_names::CONTENT)
                 .and_then(Value::as_array)
                 .is_some_and(|content| {
-                    content.iter().any(|item| {
-                        item.get("resource")
-                            .and_then(|resource| resource.get(field_names::TEXT))
-                            .and_then(Value::as_str)
-                            .is_some()
-                    })
+                    content.iter().any(|item| mcp_resource_text(item).is_some())
                 });
             if items_limited.is_empty() && has_resource_text {
                 labeled_items.push(LabeledItem {

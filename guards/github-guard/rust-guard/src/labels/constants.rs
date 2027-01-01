@@ -63,8 +63,8 @@ pub mod policy_integrity {
 #[cfg(test)]
 mod tests {
     use super::{
-        desc_default, desc_prefix, field_names, method_values, policy_integrity, tool_names,
-        ORG_FIELD_ALIASES, SENSITIVE_PATH_PREFIXES, UI_GET_ACCESS_SENSITIVE_METHODS,
+        desc_default, desc_prefix, field_names, method_values, owner_types, policy_integrity,
+        tool_names, ORG_FIELD_ALIASES, SENSITIVE_PATH_PREFIXES, UI_GET_ACCESS_SENSITIVE_METHODS,
         UI_GET_GITHUB_APPROVED_METHODS, UI_GET_REPO_SCOPED_METHODS, UNKNOWN_LABEL_FALLBACK,
         URL_FALLBACK_FIELDS,
     };
@@ -104,7 +104,13 @@ mod tests {
         assert_eq!(field_names::TYPE, "type");
         assert_eq!(field_names::VISIBILITY, "visibility");
         assert_eq!(field_names::PATH, "path");
+        assert_eq!(field_names::CONTENT, "content");
+        assert_eq!(field_names::RESOURCE, "resource");
+        assert_eq!(field_names::STRUCTURED_CONTENT, "structuredContent");
         assert_eq!(field_names::TEXT, "text");
+        assert_eq!(field_names::TEXT_CONTENT_TYPE, "text");
+        assert_eq!(owner_types::ORGANIZATION, "Organization");
+        assert_eq!(owner_types::USER, "User");
         assert_eq!(UNKNOWN_LABEL_FALLBACK, "unknown");
     }
 
@@ -391,7 +397,11 @@ pub mod field_names {
     pub const TAG_NAME: &str = "tag_name";
     pub const NAME: &str = "name";
     pub const PATH: &str = "path";
+    pub const CONTENT: &str = "content";
+    pub const RESOURCE: &str = "resource";
+    pub const STRUCTURED_CONTENT: &str = "structuredContent";
     pub const TEXT: &str = "text";
+    pub const TEXT_CONTENT_TYPE: &str = "text";
     pub const TYPE: &str = "type";
 }
 
@@ -412,6 +422,12 @@ pub mod method_values {
 
 /// Fallback identifier used in labels when a response item lacks an expected field.
 pub const UNKNOWN_LABEL_FALLBACK: &str = "unknown";
+
+/// Canonical GitHub repository `owner.type` values.
+pub mod owner_types {
+    pub const ORGANIZATION: &str = "Organization";
+    pub const USER: &str = "User";
+}
 
 /// Canonical repo `visibility` field string values, used to avoid silent
 /// typos when matching against the visibility string returned by the API.
